@@ -1,0 +1,61 @@
+# Progress report — 2026-11-30
+
+## Latest session: formal Hardware and Connectivity Qualification
+
+Completed desk research and comparison matrix for ESP8266, classic ESP32 and ESP32-C3; documented SIM800/2G examples, LTE candidate qualification, mTLS memory/validation gates, reconnect tests, OTA/rollback, secure provisioning and claim, cost allowances and production concerns. New authoritative document: hardware-connectivity-qualification.md. Synchronized README, requirements precedence, both earlier architecture reviews, ADRs 011–014 and this report; previous documents and implementation preserved.
+
+Recommendations: ESP32-C3; SIM800C for an operator-qualified 2G lab only; regional A7672 LTE Cat-1 family for production qualification, exact variant pending target markets. Outbound Wi-Fi/MQTT mTLS, configurable domain, cloud queues and conservative unknown outcomes remain. No new firmware, infrastructure, dependencies or hardware purchases.
+
+New user evidence: the user personally tested SIM800 successfully on their local network. Recorded as user-reported prototype evidence, not independently reproduced or a claim of SIM800C identity. The existing tested SIM800 can remain the local prototype modem while exact variant/operator, coverage of tests and service-lifetime evidence are collected. Production LTE recommendation remains conditional and does not invalidate that local success.
+
+Roadmap: HCQ-0 desk assessment complete; HCQ-1 market/SKU/RFQ pending, then bench TLS/power, reliability/claim, OTA/recovery and operator pilot gates. Estimated execution 4–6 engineer-weeks plus procurement/operator delays after authorization. Target countries/operators remain unknown; sample sunset notices are not an approved launch-market matrix. Hardware cost allowances are not supplier quotes.
+
+GitHub destination verified as Parsa1212ah/MsgFlow; its initial main branch contained only a blank README. Publication preserves that existing history and includes the complete local foundation/documents. Actual publish and verification outcome is reported in the session response; this document does not assert an unobserved push.
+
+Verification: `npm test` rerun — 8 passed, 0 failed. SHA-256 hashes of existing planner and test source match pre-edit values; no source/test edits in this session. Remote-content verification is reported after publication. No MCU, TLS, modem, OTA, power or operator tests have run. Earlier session notes below are historical.
+
+## Latest session: home gateway architecture revision
+
+Completed: reviewed prior decisions and primary manufacturer/protocol documentation; added [revision 2 assessment](home-gateway-architecture.md) and [requirement amendment](requirements-home-gateway.md). Updated README, original review/brief precedence notices and ADR register (007–010 plus amendments). All existing source/test files and earlier deliverables are preserved.
+
+Decisions: ESP8266 + SIM800 is the requested qualification target; Wi-Fi carries outbound cloud traffic, SIM800 carries 2G SMS. Prefer MQTT/TLS with configurable DNS endpoint, bounded per-segment commands and cloud-owned offline queues. Keep modular monolith/outbox, tenant isolation and no-resend unknown semantics. Replace Linux/SQLite agent assumptions with embedded firmware/flash-journal design. Multiple customers/devices are now MVP scope.
+
+Current phase: Phase 0 architecture revision delivered; further implementation deferred as requested. Next: exact hardware/operator inventory and TLS/power feasibility gates, followed by bounded contracts/journal simulation. Final domain/infrastructure can be supplied later without changing the architecture. No firmware, infrastructure or dependencies added.
+
+Verification this session: reran `npm test` on the preserved implementation — 8 passed, 0 failed. No firmware build, typecheck, broker integration or hardware tests ran; this was a documentation-only revision.
+
+Remaining issues: ESP8266 NRND and limited heap; SIM800 2G availability; exact board/flash/modem/firmware and power profile unknown; mTLS footprint, trusted-time bootstrap, flash atomicity and OTA/recovery require bench evidence. No hardware or integration verification claimed. The previous session report below is historical; its SQLite agent next step is superseded.
+
+## Completed
+
+- Inspected an empty Git repository with no commits, source, dependencies or repository AGENTS.md. Git status required a command-scoped safe.directory override because the sandbox identity differs from the owner; no global Git configuration was changed.
+- Preserved the complete user brief in requirements.md.
+- Researched manufacturer hardware documentation and official software requirements; wrote the 24-part engineering review and six architecture decisions.
+- Began phase 2 with a dependency-free TypeScript SMS segment planner and eight unit tests. No production service was created.
+
+## Files
+
+README.md, .gitignore, package.json, docs/requirements.md, docs/engineering-review.md, docs/decisions/README.md, docs/progress.md, packages/sms-core/src/segments.ts, tests/segments.test.ts.
+
+## Verification observed
+
+- Runtime: Node 22.21.0, npm 10.9.4, Python 3.11.2.
+- `npm test`: 8 passed, 0 failed. Includes 1,200 packing/reconstruction cases within one test.
+- Docker is not on PATH. No PostgreSQL, Redis, MQTT, API or hardware integration tests ran.
+- TypeScript compiler was not found on PATH. Typecheck, lint and build are not configured or claimed passed. Node type stripping only executes the TypeScript source.
+
+## Decisions and limitations
+
+Modular monolith, tenant-scoped PostgreSQL, transactional outbox, certificate-authenticated MQTT, durable agent submission evidence and no automatic retry of unknown outcomes. Hardware recommendation is conditional on operator and exact carrier qualification. v1 text supports GSM-7 and BMP UCS-2; non-BMP text is explicitly rejected. Exact software patches must be resolved and verified before adding third-party services.
+
+## Current phase and next work
+
+Phase 0 review delivered; phase 2 software foundation started. Phase 1 procurement/HIL remains pending.
+
+1. Resolve and lock compiler/linter dependencies and add strict typecheck/build gates.
+2. Implement runtime-validated MQTT contracts, command expiry and payload identity tests.
+3. Implement durable SQLite agent journal, mock modem and crash/replay tests around submission boundary.
+4. Add container services with mTLS/ACL integration tests, then backend tenant schema/outbox and authenticated API.
+5. Qualify hardware in parallel once country, operator, available equipment and budget are known.
+
+No purchases, deployment, credentials, physical modem tests or live SMS sends occurred. MVP acceptance remains outstanding.

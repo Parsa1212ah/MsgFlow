@@ -1,0 +1,73 @@
+# Architecture decision register
+
+2026-11-30. Accepted decisions apply to future implementation; they do not assert that services exist.
+
+Revision 2: [home gateway assessment](../home-gateway-architecture.md) supersedes original hardware/agent/transport assumptions. ADR-007 through ADR-010 define the current direction. Original decision text is retained for traceability.
+
+Revision 3: [HCQ](../hardware-connectivity-qualification.md) and ADR-011–014 now govern hardware recommendation, qualification and update strategy. ADR-007's ESP8266 target is superseded as the recommended new-product MCU. ADR-008's token fallback is not the default for C3: qualify mTLS first. No hardware acceptance or firmware implementation is implied.
+
+## ADR-001: Modular monolith — accepted
+
+Revision 2: multiple tenants/devices are now an MVP requirement; the modular monolith/outbox decision still applies. One modem/SIM remains the per-device limit, not a platform limit.
+
+Context: one gateway needs coherent transactions, not distributed service ownership. Decision: NestJS modules, with a separate worker process sharing domain code, PostgreSQL and a transactional outbox. Alternative: microservices. Consequence: simpler consistency and operations; scale workers independently before splitting services.
+
+## ADR-002: Durable submission boundary — accepted
+
+Context: MQTT QoS and queue retries cannot guarantee exactly-once cellular transmission. Decision: persist commands and segment submission intent on device; uncertain outcomes stop automatic retries. PostgreSQL keeps attempts and evidence separately. Alternative: retry all timeouts. Consequence: some messages require manual reconciliation, preventing silent duplicate sends.
+
+## ADR-003: MQTT device certificates — amended, feasibility gate
+
+Revision 2: mTLS remains preferred, but ESP8266 memory/handshake feasibility must be measured. ADR-008 specifies the compatibility profile and controlled alternative evaluation. Do not assume a Linux TLS implementation fits the MCU.
+
+Context: a compromised device must not impersonate another gateway. Decision: unique client certificate, broker-bound identity, exact device topic ACL, TLS and application result acknowledgement. Alternative: shared broker password. Consequence: certificate provisioning/renewal/revocation are mandatory operational work.
+
+## ADR-004: Prototype hardware — superseded by ADR-007
+
+Decision: Raspberry Pi 4 + Quectel EG25-G Mini PCIe on powered USB carrier, Ethernet uplink first. Alternative: SIM7600 regional USB board or industrial SBC. Reason: documented Linux/AT support and hardware abstraction. Procurement requires country/operator, exact carrier power/reset data, price/availability and certification verification. No hardware has been tested.
+
+## ADR-005: Encoding policy — accepted
+
+Decision: GSM default alphabet plus extension table; otherwise strict UCS-2 BMP text. Six-byte UDH with 8-bit concatenation reference gives 153 septets or 67 UCS-2 units per multipart segment. Never split a GSM escape sequence. Reject non-BMP emoji and unpaired surrogates explicitly in v1; do not pretend UTF-16 surrogate pairs are universally supported UCS-2. Persian BMP text is supported. No normalization/transliteration. Reference reuse requires bounded per-SIM allocation in the future PDU adapter. National language shift tables and binary SMS are deferred.
+
+Alphabet reference: [ETSI TS 123 038 / 3GPP TS 23.038](https://www.etsi.org/deliver/etsi_ts/123000_123099/123038/18.00.00_60/ts_123038v180000p.pdf). Segment capacities assume the stated concatenation header; extra UDH fields require recalculation.
+
+## ADR-006: Software release selection — accepted with validation gate
+
+Revision 2: Node/TypeScript applies to cloud and existing tests only. Embedded firmware is C/C++ with a pinned qualified SDK/toolchain; SQLite/systemd are not MCU dependencies.
+
+Decision: target Node 24 LTS, strict TypeScript ESM; Nest/PostgreSQL/Prisma/Redis/BullMQ/Next baseline in review. Use dependency-free Node tests for first pure domain package. Installed Node 22.21 can execute these tests; stripping types is not typechecking. Resolve and lock exact third-party patches before adding services; current Nest generator exceeds installed runtime requirements. No dependency or deployment compatibility is claimed from documentation alone.
+
+## ADR-007: Home device hardware profile — hardware recommendation superseded by ADR-011/012
+
+Context: customer-owned home hardware replaces a centrally operated Linux gateway. Decision: qualify ESP8266 + SIM800 with outbound Wi-Fi cloud connectivity, UART modem abstraction, finite flash journal and watchdog. SIM800 is 2G; ESP8266 is NRND. Alternative supported MCU/LTE hardware should be evaluated before manufacturing, without silently changing the requested target. Consequence: operator coverage, power, TLS memory and lifecycle gates precede product commitment. Domain and hosting remain configurable. See assessment for manufacturer sources.
+
+## ADR-008: MCU transport — proposed pending bench validation
+
+Decision: prefer MQTT 3.1.1 over verified TLS with per-device mTLS, clean sessions and cloud-owned backlog; MQTT 5 is optional, not required. Compare HTTPS polling if measured constraints require it. Token-over-verified-TLS is an explicit fallback evaluation if mTLS cannot fit, never a shared fleet credential. Commands are never retained. One segment per command and 2 KiB total packet ceiling replace 32 KiB body packets. Consequence: application expiry, reconciliation and acknowledgements supply reliability independently of broker sessions. Endpoint and CA rotation need configuration and tests.
+
+## ADR-009: Bounded embedded execution journal — accepted design, unimplemented
+
+Decision: cloud owns unsent work; device journals execution boundaries, results and incoming events with torn-write detection and bounded storage. Unknown outcomes never auto-resend. Reconnection replays results before new commands; execution tombstones plus expiry and trusted time guard late duplicates. Alternative SQLite/Linux storage does not apply to ESP8266. Consequence: flash endurance/power-cut tests and capacity backpressure are release gates; no unlimited offline or exactly-once claim.
+
+## ADR-010: Customer ownership and fleet isolation — accepted design, unimplemented
+
+Decision: per-device bootstrap/operational identities, authenticated one-time claim, physical confirmation, unique active owner, ownership generation, exact topic ACL and server-side tenant authorization. Customer-selected device/default only; no cross-customer SIM routing. Transfer/reset must revoke old access and reconcile pending commands. Consequence: multi-tenant/multi-device tests enter MVP; complexity of advanced routing remains deferred.
+
+## ADR-011: Prefer ESP32-C3 — recommended, bench qualification pending
+
+Context: ESP8266 memory, lifecycle and secure recovery constraints are material for unattended customer devices. Decision: recommend a supported ESP32-C3 module with at least 4 MiB flash, selecting 8 MiB if measured image/journal layout requires it. Classic ESP32 remains an alternate; ESP8266 is existing-hardware experimentation only. Consequence: C/C++ ESP-IDF firmware is planned, exact SKU/SDK and memory/power tests are mandatory. No purchase or toolchain implementation in this phase.
+
+## ADR-012: Separate GSM prototype from production modem — recommended, operator gate
+
+Decision: SIM800C is a conditional 2G reference prototype; prefer a SIMCom A7672 regional LTE Cat-1 candidate for production qualification. No global suffix is selected without country/operator data. LTE-only SMS, PDU/Unicode, firmware and operator-plan compatibility must be proven, not inferred from LTE/VoLTE labels. Consequence: 2G sunset, regional bands, price/lifecycle quotes and real-network tests can block SKU approval while software architecture remains independent.
+
+Evidence update: user reports successful local SIM800 testing. Retain that existing module for the local prototype; exact variant/operator and test scope are unspecified. SIM800C is a documented reference recommendation, not an assertion about the user's module. No repeat test or long-term network guarantee is inferred.
+
+## ADR-013: Formal HCQ phase — accepted workflow
+
+Decision: insert HCQ-0 desk assessment through HCQ-5 operator pilot ahead of further product implementation. Measure TLS/heap/power, reconnects, flash durability, ownership and OTA/recovery. All benchmarks and cost allowances are labeled estimates until observed/quoted. Consequence: docs-only work now; later test firmware/infrastructure requires the next work instruction, and production awaits recorded gate sign-off. Existing planner/tests remain unchanged.
+
+## ADR-014: Signed dual-slot OTA and controlled recovery — proposed, unimplemented
+
+Decision: qualify inactive-slot HTTPS updates, signed firmware, secure boot/flash encryption, bounded first-boot verification and rollback to a still-permitted image. Separate journal/config, maintain rollback-compatible data, stage signing-key rotation, and advance anti-rollback security versions deliberately. Physical service recovery must be tested with final eFuse/debug restrictions. Consequence: no assumed factory-image capacity or unrestricted UART recovery; irreversible provisioning is a later explicit manufacturing step.
