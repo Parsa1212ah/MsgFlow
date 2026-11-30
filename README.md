@@ -1,12 +1,16 @@
 # MsgFlow
 
-Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud, in early development. Current recommendation: ESP32-C3 with a region-qualified LTE Cat-1 SMS modem; SIM800C is a conditional 2G laboratory reference. Neither hardware path is bench-qualified yet.
+Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **The first prototype uses the user's existing ESP32 development board + SIM800C with ESP-IDF.** No ESP32-C3/ESP8266 switch is planned for this prototype. Exact ESP32 board and modem carrier remain to be identified.
 
 ## Current state
 
-The formal Hardware and Connectivity Qualification (HCQ) phase is defined. Desk assessment is complete; formal bench work and further firmware/infrastructure implementation have not started. The existing Phase 2 foundation is preserved: a pure TypeScript SMS segmentation planner and its unit tests. Backend, dashboard, embedded firmware, MQTT runtime, persistence, real modem adapter and deployment are **not implemented**. The user reports successful independent SIM800 operation on their local network; exact variant/operator and test coverage are pending. No repository implementation or engineering-run hardware test is claimed from that report.
+Phase A software preparation: an ESP-IDF 5.5.2 diagnostic project and opt-in UART jumper test are implemented. Physical Phase A validation is pending; Phases B–F have not started. The TypeScript SMS planner/tests are preserved. AT modem driver/registration, SMS firmware, Wi-Fi/MQTT, provisioning, backend and dashboard remain unimplemented. The user's prior local SIM800 success is recorded separately from repository/HIL verification.
 
-- [Current hardware/connectivity qualification](docs/hardware-connectivity-qualification.md): MCU comparison, operator/2G risks, TLS, OTA/recovery, provisioning, cost matrix and formal qualification gates. Revision 3 takes precedence over earlier hardware recommendations and milestone order.
+- [Current firmware architecture and A–F roadmap](docs/firmware-architecture.md)
+- [Phase A wiring, power and HIL specification](hardware/prototype/esp32-sim800c.md)
+- [ESP-IDF build instructions](firmware/esp32/README.md)
+
+- [Prior hardware/connectivity qualification](docs/hardware-connectivity-qualification.md): risk/test research retained; revision 4 overrides MCU choice and phase order.
 - [Home gateway architecture](docs/home-gateway-architecture.md): outbound connectivity, protocol evaluation, provisioning, offline reliability and fleet scaling; original ESP8266 target is superseded by the revision 3 recommendation.
 - [Current requirement amendment](docs/requirements-home-gateway.md): overrides conflicting original hardware/deployment requirements.
 - [Original engineering review](docs/engineering-review.md): retained baseline; superseded sections are explicitly identified.

@@ -1,0 +1,17 @@
+menu "MsgFlow Phase A"
+config MSGFLOW_BOARD_CONFIRMED
+    bool "Exact classic ESP32 board and GPIO25/26 availability confirmed"
+    default n
+    help
+        Confirm the actual board schematic before enabling any peripheral test.
+config MSGFLOW_MODEM_DISCONNECTED
+    bool "SIM800C and level converter disconnected from UART test pins"
+    default n
+config MSGFLOW_UART_LOOPBACK
+    bool "Run one finite GPIO25 TX to GPIO26 RX physical jumper test"
+    depends on IDF_TARGET_ESP32 && MSGFLOW_BOARD_CONFIRMED && MSGFLOW_MODEM_DISCONNECTED
+    default n
+    help
+        Connect only GPIO25 to GPIO26 on the verified ESP32 board.
+        This sends binary test data. Never enable with the modem connected.
+endmenu

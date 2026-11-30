@@ -1,5 +1,7 @@
 # Hardware and Connectivity Qualification (HCQ)
 
+> Revision 4 (2026-11-30) supersedes conflicting hardware and sequencing statements below: the user selected the existing ESP32 + SIM800C, with ESP-IDF and gated Phases A-F. No C3/ESP8266 migration. See [current firmware architecture](firmware-architecture.md) and [hardware wiring/HIL specification](../hardware/prototype/esp32-sim800c.md). Phase A software preparation is authorized; physical acceptance remains pending. Earlier recommendations are preserved as history.
+
 Revision 3 — 2026-11-30. **Desk assessment complete; bench qualification not started.** No firmware, infrastructure, purchases or network hardware tests are included in this revision. This document supersedes hardware recommendations and sequencing in revisions 1–2, while preserving their history and the completed SMS planner.
 
 **User-reported evidence, 2026-11-30:** the user personally tested a SIM800 module and reports that it works successfully with the local mobile network. This is positive evidence for continuing the existing local SIM800 prototype. Country/operator, exact module/firmware, SIM plan, test date, send/receive/encoding coverage and delivery reports were not specified. Do not relabel the tested module as SIM800C, infer a country, or claim the engineering team reproduced the test. Formal HCQ evidence and network-lifetime checks remain pending.

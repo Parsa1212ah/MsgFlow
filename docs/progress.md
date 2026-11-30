@@ -1,5 +1,13 @@
 # Progress report — 2026-11-30
 
+## Current session: Phase A ESP32 + SIM800C foundation
+
+User selected the existing ESP32 board and SIM800C. Revision 4 / ADR-015 overrides earlier C3/8266/LTE prototype recommendations. Reviewed the existing requirements, architecture, qualification and decisions; preserved previous documentation and SMS source/tests.
+
+Implemented an ESP-IDF 5.5.2 Phase A project with safe chip/flash/heap/reset diagnostics and a separately enabled finite UART loopback component. Default image configures no modem pins/networking. Added current firmware architecture/A–F plan and conditional hardware pin/power/wiring/HIL specification. AT driver/init/registration is explicitly queued for Phase B after physical Phase A acceptance; SMS/Wi-Fi/MQTT/cloud/OTA remain later phases.
+
+Verification: IDF 5.5.2 safe and enabled-loopback images both built successfully with compiler cache disabled. Generated configs confirm the safe image disables hardware-test gates and the opt-in image enables all three. Existing `npm test` passed 8/8 and both source SHA-256 hashes match the preserved baseline. No physical boot, loopback, power or modem tests were executed. Previous cache-enabled attempts stalled and were interrupted; a PowerShell argument-parsing attempt was corrected by quoting -D arguments and explicitly invoking Python. No global SDK/Git configuration was changed. Exact board/carrier/supply details are pending; final header-level wiring and physical Phase A sign-off are blocked on those facts and test access. Do not mark Phase A complete or advance to B yet.
+
 ## Latest session: formal Hardware and Connectivity Qualification
 
 Completed desk research and comparison matrix for ESP8266, classic ESP32 and ESP32-C3; documented SIM800/2G examples, LTE candidate qualification, mTLS memory/validation gates, reconnect tests, OTA/rollback, secure provisioning and claim, cost allowances and production concerns. New authoritative document: hardware-connectivity-qualification.md. Synchronized README, requirements precedence, both earlier architecture reviews, ADRs 011–014 and this report; previous documents and implementation preserved.

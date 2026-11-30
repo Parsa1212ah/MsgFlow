@@ -1,5 +1,7 @@
 # Requirement amendment: customer home gateways
 
+> Revision 4 (2026-11-30) supersedes conflicting hardware and sequencing statements below: the user selected the existing ESP32 + SIM800C, with ESP-IDF and gated Phases A-F. No C3/ESP8266 migration. See [current firmware architecture](firmware-architecture.md) and [hardware wiring/HIL specification](../hardware/prototype/esp32-sim800c.md). Phase A software preparation is authorized; physical acceptance remains pending. Earlier recommendations are preserved as history.
+
 Revision 2, 2026-11-30. This amendment supersedes conflicting portions of the [preserved original brief](requirements.md). All other requirements remain active. Design and acceptance details: [home gateway assessment](home-gateway-architecture.md).
 
 Revision 3 qualification amendment: the user requests formal comparison and qualification before implementation. [HCQ](hardware-connectivity-qualification.md) recommends ESP32-C3 and a region-qualified LTE Cat-1 production candidate, while retaining SIM800C as a conditional laboratory reference. The ESP8266 + SIM800 target below is historical input, not a finalized procurement mandate. Required HCQ evidence includes TLS memory/validation, operator viability, reconnection, signed OTA/rollback, secure claim/provisioning and cost/production review. Firmware and infrastructure implementation remain deferred. Country/operator and exact SKU acceptance are pending.

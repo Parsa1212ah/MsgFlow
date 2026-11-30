@@ -1,5 +1,7 @@
 # MsgFlow engineering review
 
+> Revision 4 (2026-11-30) supersedes conflicting hardware and sequencing statements below: the user selected the existing ESP32 + SIM800C, with ESP-IDF and gated Phases A-F. No C3/ESP8266 migration. See [current firmware architecture](firmware-architecture.md) and [hardware wiring/HIL specification](../hardware/prototype/esp32-sim800c.md). Phase A software preparation is authorized; physical acceptance remains pending. Earlier recommendations are preserved as history.
+
 Date: 2026-11-30. Phase 0 design baseline; proposed features below are not implemented unless listed in README. Original requirements: [project brief](requirements.md).
 
 > Current hardware and milestone authority is [revision 3 HCQ](hardware-connectivity-qualification.md): ESP32-C3 recommended, SIM800C lab-only conditional path, LTE Cat-1 production qualification, and mandatory evidence gates before implementation. Revision 2 remains the home/fleet architecture baseline except where HCQ supersedes it.

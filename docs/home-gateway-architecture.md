@@ -1,5 +1,7 @@
 # Distributed home gateway assessment — revision 2
 
+> Revision 4 (2026-11-30) supersedes conflicting hardware and sequencing statements below: the user selected the existing ESP32 + SIM800C, with ESP-IDF and gated Phases A-F. No C3/ESP8266 migration. See [current firmware architecture](firmware-architecture.md) and [hardware wiring/HIL specification](../hardware/prototype/esp32-sim800c.md). Phase A software preparation is authorized; physical acceptance remains pending. Earlier recommendations are preserved as history.
+
 Date: 2026-11-30. Status: proposed architecture and qualification plan, not firmware implementation. This revision takes precedence over conflicting hardware, agent and transport assumptions in the [original engineering review](engineering-review.md). [Requirement amendment](requirements-home-gateway.md) defines the new product scope. Existing SMS segmentation and tests remain unchanged.
 
 > Revision 3: [Hardware and Connectivity Qualification](hardware-connectivity-qualification.md) now governs MCU/modem recommendation, security/update qualification and milestone order. ESP32-C3 replaces ESP8266 as the recommended new-product MCU; SIM800C remains a conditional 2G lab reference and regional LTE Cat-1 is the preferred production qualification path. ESP8266-specific budgets and firmware directory examples below are historical. Outbound connectivity, cloud queues, bounded commands, tenant isolation and conservative execution semantics remain active. No hardware is qualified and no firmware implementation has started.

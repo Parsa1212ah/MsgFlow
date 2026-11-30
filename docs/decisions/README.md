@@ -1,5 +1,7 @@
 # Architecture decision register
 
+**Current authority: revision 4, ADR-015 and [firmware architecture](../firmware-architecture.md). Existing ESP32 + SIM800C is selected by the user. Earlier ESP32-C3/LTE recommendations are historical future-product research, not current prototype instructions.**
+
 2026-11-30. Accepted decisions apply to future implementation; they do not assert that services exist.
 
 Revision 2: [home gateway assessment](../home-gateway-architecture.md) supersedes original hardware/agent/transport assumptions. ADR-007 through ADR-010 define the current direction. Original decision text is retained for traceability.
@@ -54,7 +56,7 @@ Decision: cloud owns unsent work; device journals execution boundaries, results 
 
 Decision: per-device bootstrap/operational identities, authenticated one-time claim, physical confirmation, unique active owner, ownership generation, exact topic ACL and server-side tenant authorization. Customer-selected device/default only; no cross-customer SIM routing. Transfer/reset must revoke old access and reconcile pending commands. Consequence: multi-tenant/multi-device tests enter MVP; complexity of advanced routing remains deferred.
 
-## ADR-011: Prefer ESP32-C3 — recommended, bench qualification pending
+## ADR-011: Prefer ESP32-C3 — superseded for this prototype by ADR-015
 
 Context: ESP8266 memory, lifecycle and secure recovery constraints are material for unattended customer devices. Decision: recommend a supported ESP32-C3 module with at least 4 MiB flash, selecting 8 MiB if measured image/journal layout requires it. Classic ESP32 remains an alternate; ESP8266 is existing-hardware experimentation only. Consequence: C/C++ ESP-IDF firmware is planned, exact SKU/SDK and memory/power tests are mandatory. No purchase or toolchain implementation in this phase.
 
@@ -71,3 +73,7 @@ Decision: insert HCQ-0 desk assessment through HCQ-5 operator pilot ahead of fur
 ## ADR-014: Signed dual-slot OTA and controlled recovery — proposed, unimplemented
 
 Decision: qualify inactive-slot HTTPS updates, signed firmware, secure boot/flash encryption, bounded first-boot verification and rollback to a still-permitted image. Separate journal/config, maintain rollback-compatible data, stage signing-key rotation, and advance anti-rollback security versions deliberately. Physical service recovery must be tested with final eFuse/debug restrictions. Consequence: no assumed factory-image capacity or unrestricted UART recovery; irreversible provisioning is a later explicit manufacturing step.
+
+## ADR-015: Existing ESP32 + SIM800C and gated A–F implementation — accepted
+
+User decision: use the existing ESP32 development board and SIM800C, not C3/8266. ESP-IDF 5.5.2 is installed and is the Phase A build baseline. Exact board/carrier remains unknown. Implement safe diagnostics and a separately enabled finite UART loopback; no modem pin drive by default. Conditional classic ESP32 profile uses UART1 GPIO25/26, reserving GPIO27 for later transistor PWRKEY control. Final physical wiring requires board confirmation. Phase B AT driver/initialization follows only after Phase A hardware acceptance; C SMS, D Wi-Fi/mTLS, E cloud registration/execution, F resilience/OTA. Previous HCQ evidence requirements remain applicable without forcing a hardware replacement. Preserve existing SMS planner/tests and uncertain-send protection. No automatic flash, eFuse change or raw credential logging.

@@ -1,0 +1,51 @@
+# Firmware architecture and phase gates — revision 4
+
+2026-11-30. User-selected primary platform: **existing ESP32 + SIM800C**, ESP-IDF. ESP32-C3 is not selected; ESP8266 is a possible later comparison only. This revision supersedes prior MCU/modem recommendations and the HCQ implementation sequence. Keep HCQ risks/test criteria as qualification inputs.
+
+## Implemented Phase A boundary
+
+`firmware/esp32`: ESP-IDF project, safe diagnostic main, isolated board-support component and optional finite UART loopback. Default configuration drives no modem pins and initializes no networking. Exact ESP32 board remains unknown; classic `esp32` is a compile profile only. See [wiring and HIL](../hardware/prototype/esp32-sim800c.md). Phase A cannot be called complete until physical acceptance is recorded.
+
+## Planned module boundaries (not implemented yet)
+
+```mermaid
+flowchart TD
+  App[Application supervisor] --> Commands[Validated command executor / journal]
+  Commands --> Modem[SIM800C semantic driver]
+  Modem --> AT[AT transaction engine / URC parser]
+  AT --> UART[ESP-IDF UART transport]
+  UART --> Board[Board pins / power controls]
+  App --> Cloud[MQTT protocol adapter]
+  Cloud --> Network[Wi-Fi / TLS lifecycle]
+  Cloud --> Commands
+  Network --> Identity[Provisioned identity / trust / config]
+```
+
+Hardware code does not import MQTT. SIM800C driver returns typed readiness/registration/failure events, never publishes cloud messages. Executor decides retries and journals irreversible submission; transport does not retry SMS. Fixed memory limits, finite waits and explicit overflow/error states are requirements, not implemented capabilities of the Phase A diagnostic.
+
+Phase B AT driver design: separate serial transport, byte/line parser, command scheduler and semantic modem state machine. One outstanding AT command; recognize echo, OK/ERROR/+CME ERROR/+CMS ERROR and URCs independently, including interleaved/fragmented input. Bounded line/frame sizes with error recovery. Initialization sequence will synchronize AT, disable echo, configure error reporting, read modem identity, check CPIN, registration and signal. Never blindly submit SIM PIN or force reset repeatedly. Registration distinguishes home/roaming/searching/denied/unknown with a deadline; roaming is a policy choice. Actual SIM800C AT manual/firmware must be checked before implementing commands. No driver or network-registration success is claimed in Phase A.
+
+Phase C: tested PDU codec and segment-level submission/receive assembler, with shared fixtures from preserved TypeScript planner. Persian/UCS-2, GSM extensions and multipart boundaries must agree across languages. Persist submission_started before irreversible modem write; uncertain timeout/reboot becomes unknown, never auto-resend. Keep incoming evidence until durable acknowledgement; no silent modem-storage deletion. This durability requirement applies before live send tests, even though broader resilience is Phase F.
+
+Phase D preparation: configurable Wi-Fi credentials, broker hostname/port, server name/trust and credential reference; no final domain/default credential. ESP-IDF Wi-Fi event lifecycle + MQTT over verified TLS, preferably unique client certificate, QoS 1 with application dedup. Reconnect with bounded jitter, re-resolve DNS, replay durable results before readiness; cloud retains offline backlog. Wrong name/CA/expiry rejected; credible clock bootstrap required. No Wi-Fi or MQTT implementation in Phase A.
+
+Phase E provisioning: separate factory device identity from owner claim, physical proof-of-possession setup window, authenticated one-time claim, atomic tenant binding, exact-topic ACL, rotation/revocation and ownership generation. Secrets provisioned locally or through authenticated enrollment, never source/sdkconfig/logs. Store encrypted credentials with security settings matched to actual ESP32 silicon; eFuse changes are a separate reviewed manufacturing action. Key protection and setup protocol must be validated on this exact ESP32, not assumed from C3 features.
+
+Phase F: watchdog/recovery limits, reconnect/power-cut fault injection, capacity/flash wear, staged signed OTA, dual slots/rollback compatibility and protected journal; exact flash layout waits for measured board capacity and image size. No OTA, eFuse provisioning, broker, public deployment or automated SMS sending now.
+
+## Revised roadmap / acceptance
+
+| Phase | Deliverable | Gate |
+| --- | --- | --- |
+| A (current) | Buildable diagnostics, verified board/wiring/power, UART loopback | Both build configurations pass and A1–A6 physical evidence recorded |
+| B | Modular SIM800C AT engine, initialization, registration | Parser unit tests, timeout/URC tests, real SIM readiness + registration |
+| C | Outgoing/incoming Persian/multipart SMS | Codec vectors, no-repeat unknown behavior, real authorized send/receive |
+| D | Wi-Fi and MQTT/TLS | Credential/hostname negative tests, reconnect tests, measured heap |
+| E | Device registration and cloud execution | Ownership/ACL isolation, durable command/result dedup end to end |
+| F | Recovery, OTA and integration hardening | Power-cut/soak/rollback evidence; production gates still apply |
+
+Do not advance from A to B on a compiler success alone. The immediate AT-driver tasks are queued for B under the user's incremental strategy, not silently omitted.
+
+## Automated and physical verification
+
+Retain `npm test` for the 8 existing cloud planner tests. Build default and explicitly enabled loopback images independently with IDF 5.5.2; inspect generated configs for correct gates. Build is not a hardware test. On-board finite loopback is a deterministic HIL test, including missing-jumper negative path. Later parser tests use synthetic fragmented input and no modem; hardware tests validate electrical/radio behavior separately. Record toolchain version and firmware hash with physical results, never secrets. Hardware evidence lives alongside the procedure, marked NOT RUN until observed.
