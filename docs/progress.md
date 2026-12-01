@@ -1,5 +1,18 @@
 # Progress report
 
+## 2026-12-01: separate SIM800C UART1 AT diagnostic
+
+Implemented an opt-in diagnostic build for the user-verified ESP32/SIM800C assembly. It uses UART1 GPIO25 TX/GPIO26 RX at 9600 8N1 and sends only `AT`, `ATI`, `AT+CPIN?`, and `AT+CSQ`. Each command is bounded to three attempts with a two-second response window. Timestamped logs include TX labels, sanitized RX classifications, CPIN state, parsed CSQ values, timeouts and errors; identification, unexpected lines and modem error details are redacted. The diagnostic stops and cleans up on failure. It never controls PWRKEY, submits a PIN, sends SMS, changes modem settings or starts background operation.
+
+Added independent Kconfig gates and `sdkconfig.at.defaults`. Default SAFE_BOOT gates remain disabled and its behavior is preserved. ESP-IDF 5.5.2 SAFE_BOOT and AT diagnostic builds passed; physical UART/AT execution was not performed. Flashing instructions are in `firmware/esp32/README.md`.
+
+## 2026-12-01: wiring, first AT-test readiness and flash review
+
+Reviewed GPIO/UART code, Kconfig, defaults and safe generated configuration. UART1 TX25/RX26 remains intended; GPIO27 is future PWRKEY only. Extended the existing hardware authority with a bounded first-AT procedure and prerequisite power/translator/wiring verification. Recorded updated user-supplied safe boot as partial A3 evidence, not modem validation.
+
+Installed IDF 5.5.2 source confirms the 2 MiB header limits usable size despite 4 MiB detection. Recommend a later deliberate 4 MiB configuration, retaining DIO/40 MHz and current partitions. No firmware, configuration, defaults or test gates changed. Documentation-only review: no build rerun, serial access, flash write or physical testing. First AT exchange remains pending verified wiring and a separately gated diagnostic implementation.
+
+
 ## 2026-12-01: safe firmware diagnostic logging
 
 Reviewed all current ESP32 firmware: only safe startup and gated UART loopback exist. Added module-tagged application stages, chip/reset/flash metadata, free/minimum/largest heap, read-only GPIO configuration, explicit inactive modem/AT/SIM/registration/Wi-Fi/MQTT-TLS states, and detailed gated UART initialization/TX/RX/timeout/verification/cleanup diagnostics. Added the direct GPIO component dependency. Cleanup failures now prevent a false loopback PASS. No raw payloads or credentials are logged. Existing SAFE_BOOT marker and no-peripheral-initialization behavior remain; no hardware gate defaults changed.

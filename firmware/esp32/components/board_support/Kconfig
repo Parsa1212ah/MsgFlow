@@ -14,4 +14,17 @@ config MSGFLOW_UART_LOOPBACK
     help
         Connect only GPIO25 to GPIO26 on the verified ESP32 board.
         This sends binary test data. Never enable with the modem connected.
+config MSGFLOW_AT_DIAGNOSTIC
+    bool "Run bounded SIM800C AT diagnostic on UART1"
+    depends on IDF_TARGET_ESP32 && MSGFLOW_BOARD_CONFIRMED && MSGFLOW_MODEM_WIRING_VERIFIED && !MSGFLOW_MODEM_DISCONNECTED && !MSGFLOW_UART_LOOPBACK
+    default n
+    help
+        Requires verified modem wiring, supply, and UART voltage compatibility.
+        Sends only AT, ATI, AT+CPIN?, and AT+CSQ. No SMS or automatic operation.
+config MSGFLOW_MODEM_WIRING_VERIFIED
+    bool "SIM800C power, ground, UART crossing and voltage compatibility verified"
+    default n
+    help
+        Explicit physical gate for the separate AT diagnostic. Keep disabled in
+        SAFE_BOOT and in loopback builds.
 endmenu

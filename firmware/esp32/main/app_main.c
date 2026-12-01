@@ -50,14 +50,24 @@ void app_main(void)
         ESP_LOGW("gpio", "snapshot_unavailable error=%s", esp_err_to_name(gpio_result));
     }
     ESP_LOGI("gpio", "snapshot_complete; configuration is not wiring or voltage verification");
+#ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
+    ESP_LOGI("sim800c", "state=DIAGNOSTIC_PENDING bounded read-only AT sequence configured");
+    ESP_LOGI("at", "commands=AT,ATI,AT+CPIN?,AT+CSQ raw identification and payload logging prohibited");
+#else
     ESP_LOGI("sim800c", "state=NOT_INITIALIZED driver_not_implemented; no UART AT traffic");
     ESP_LOGI("at", "state=INACTIVE no commands/responses/timeouts observed; raw payload logging prohibited");
     ESP_LOGW("sim", "state=NOT_QUERIED SIM presence/PIN/readiness unknown");
-    ESP_LOGW("registration", "state=NOT_QUERIED operator/network registration unknown");
+#endif
+    ESP_LOGW("registration", "state=NOT_QUERIED network registration command is outside this diagnostic");
     ESP_LOGI("wifi", "state=NOT_INITIALIZED client_not_implemented; no credentials loaded");
     ESP_LOGI("mqtt_tls", "state=NOT_INITIALIZED client_not_implemented; DNS/TLS/auth not attempted");
-    ESP_LOGI("phase_a", "No modem commands, Wi-Fi, MQTT or credentials in this image");
-#ifdef CONFIG_MSGFLOW_UART_LOOPBACK
+#ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
+    ESP_LOGI("phase_a", "AT diagnostic enabled; no SMS, Wi-Fi, MQTT or credentials in this image");
+    ESP_LOGW(TAG, "stage=opt_in_at_diagnostic verified wiring and power required");
+    const esp_err_t result = board_sim800c_at_diagnostic();
+    if (result != ESP_OK) ESP_LOGE("sim800c", "AT_DIAGNOSTIC_FAIL: %s", esp_err_to_name(result));
+    else ESP_LOGI("sim800c", "AT_DIAGNOSTIC_PASS");
+#elif defined(CONFIG_MSGFLOW_UART_LOOPBACK)
     ESP_LOGW(TAG, "stage=opt_in_loopback build flags assert board confirmed and modem disconnected; not physical proof");
     const esp_err_t result = board_uart_loopback();
     if (result != ESP_OK) {
@@ -68,6 +78,7 @@ void app_main(void)
     }
     ESP_LOGI("phase_a", "UART_LOOPBACK_PASS");
 #else
+    ESP_LOGI("phase_a", "No modem commands, Wi-Fi, MQTT or credentials in this image");
     ESP_LOGI("uart", "state=NOT_INITIALIZED UART1 hardware test disabled; console UART is separate");
     ESP_LOGI("phase_a", "SAFE_BOOT: peripheral pins untouched; loopback disabled");
 #endif

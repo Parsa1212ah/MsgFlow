@@ -6,11 +6,11 @@ Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **
 
 ## Current state
 
-Phase A software preparation: an ESP-IDF 5.5.2 diagnostic project and opt-in UART jumper test are implemented. Startup and gated UART diagnostics are documented in the firmware README. Physical Phase A validation is pending; Phases Bâ€“F have not started. The TypeScript SMS planner/tests are preserved. AT modem driver/registration, SMS firmware, Wi-Fi/MQTT, provisioning, backend and dashboard remain unimplemented. The user's prior local SIM800 success is recorded separately from repository/HIL verification.
+Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and a separate bounded SIM800C AT diagnostic. The AT image sends only `AT`, `ATI`, `AT+CPIN?`, and `AT+CSQ` after explicit build gates; it is not automatic modem operation. Physical AT execution is pending. The production AT driver/registration flow, SMS firmware, Wi-Fi/MQTT, provisioning, backend and dashboard remain unimplemented. The TypeScript SMS planner/tests are preserved.
 
 - [Current firmware architecture and Aâ€“F roadmap](docs/firmware-architecture.md)
 - [First-time setup and secure ownership design](docs/device-onboarding.md): browser flow, state machine, local HTTPS/PKI gate, API/MQTT contracts, reset/transfer and LED/button behavior. Architecture only; not implemented.
-- [Authoritative wiring table](hardware/prototype/esp32-sim800c.md#conditional-pin-assignments), [power requirements](hardware/prototype/esp32-sim800c.md#power-and-protection), and [board photos/markings needed](hardware/prototype/esp32-sim800c.md#inspection-evidence-required). Proposed pins are not verified for the exact boards.
+- [Authoritative wiring table](hardware/prototype/esp32-sim800c.md#conditional-pin-assignments), [power requirements](hardware/prototype/esp32-sim800c.md#power-and-protection), and [first AT diagnostic procedure](hardware/prototype/esp32-sim800c.md#first-at-diagnostic--implemented-execution-pending). The user reports the assembly verified; repository maintainers have not independently measured it.
 - [ESP-IDF build instructions](firmware/esp32/README.md)
 
 - [Prior hardware/connectivity qualification](docs/hardware-connectivity-qualification.md): risk/test research retained; revision 4 overrides MCU choice and phase order.

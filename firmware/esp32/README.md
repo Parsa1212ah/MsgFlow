@@ -34,8 +34,45 @@ Read-only GPIO configuration snapshots for 25/26/27 report routing, input/output
 
 Only an explicitly enabled loopback build logs UART driver installation, parameters, pin routing, flushing, transmit length, TX wait, bounded receive, byte counts, verification and cleanup errors. Test payload bytes are omitted. All original compile-time safety gates remain; compilation is not permission to flash/run it, especially while SIM800C is connected. UART1 modem/test initialization is distinct from the console UART initialized by ESP-IDF.
 
-SIM800C driver, AT engine, SIM/network queries, Wi-Fi and MQTT/TLS are not implemented. Logs truthfully report NOT_INITIALIZED, INACTIVE or NOT_QUERIED; they do not simulate responses or report disconnected/absent as though queried. Actual AT exchanges, SIM state transitions and network connection events cannot be logged until their gated implementations exist. SAFE_BOOT sends no AT commands and accesses no credentials.
+The production SIM800C driver, network registration flow, Wi-Fi and MQTT/TLS are not implemented. SAFE_BOOT reports them as inactive and sends no AT commands. A separate finite diagnostic build can issue only `AT`, `ATI`, `AT+CPIN?`, and `AT+CSQ`; it is not linked into automatic production behavior.
 
 Future driver logging contract: allowlisted command labels (not full AT strings), transaction sequence, duration, byte counts, parsed OK/ERROR/CME/CMS numeric result and timeout stage only. Never dump raw modem responses/URCs, command parameters, SIM identifiers, phone numbers, SMS/PDU content, PINs, SSIDs/passwords, claim codes, tokens, private keys or MQTT payloads. Wi-Fi/MQTT/TLS adapters must log sanitized state/reason codes and validation outcomes at their actual event boundaries; failed or unattempted TLS must never be reported as authenticated. Do not enable verbose vendor transport logs without reviewing their secret exposure.
 
-Hardware validation pending for this revision: capture safe boot with all diagnostic tags; verify GPIO configuration and absence of modem traffic; with separately approved board/modem-disconnected setup test loopback PASS, removed-jumper timeout and cleanup. No new firmware image was flashed during implementation. Earlier user-supplied safe-boot output is evidence for the previous image only.
+Hardware validation pending for this revision: run the AT diagnostic on the verified assembly and capture its sanitized result. Building the image does not prove UART or modem behavior. No image was flashed during implementation.
+
+## Separate SIM800C AT diagnostic
+
+Build from an activated ESP-IDF 5.5.2 PowerShell in this directory:
+
+```powershell
+python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-at '-DSDKCONFIG=sdkconfig.at' '-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.at.defaults' '-DIDF_TARGET=esp32' build
+```
+
+The dedicated preset enables `MSGFLOW_BOARD_CONFIRMED`, `MSGFLOW_MODEM_WIRING_VERIFIED`, and `MSGFLOW_AT_DIAGNOSTIC`. It leaves the modem-disconnected binary loopback disabled. The default `sdkconfig.defaults` leaves all hardware diagnostics disabled, so rebuilding `build-safe` preserves SAFE_BOOT.
+
+The diagnostic configures UART1 on GPIO25 TX and GPIO26 RX at 9600 baud, 8N1, without flow control. It sends `AT`, `ATI`, `AT+CPIN?`, and `AT+CSQ` in that order. Each command has a two-second response window and at most three attempts. It stops on timeout, UART failure, `ERROR`, `+CME ERROR`, or `+CMS ERROR`, then deletes the UART driver and resets GPIO25/26. It never toggles PWRKEY, resets the modem, sends SMS, enters a PIN, changes modem settings, or starts background operation.
+
+Logs include ESP-IDF timestamps, command labels, attempts, byte counts, timeouts, final `OK`/`ERROR`, allowlisted CPIN state, and parsed CSQ RSSI/BER values. ATI text and unexpected lines are redacted. An `AT_DIAGNOSTIC_PASS` means all four commands returned `OK`; it does not prove network registration or SMS service.
+
+With the verified hardware powered and the modem started, flash and monitor COM5:
+
+```powershell
+python "$env:IDF_PATH/tools/idf.py" -B build-at -p COM5 flash monitor
+```
+
+Exit the monitor with `Ctrl+]`. To restore SAFE_BOOT, rebuild if needed and flash its separate output:
+
+```powershell
+idf.py --no-ccache -B build-safe -DIDF_TARGET=esp32 build
+idf.py -B build-safe -p COM5 flash monitor
+```
+
+## Flash capacity review — recommendation only
+
+The user's updated SAFE_BOOT log detects 4096 KiB but reports a 2048 KiB image header. sdkconfig.defaults explicitly sets CONFIG_ESPTOOLPY_FLASHSIZE_2MB=y; current sdkconfig and safe generated configuration retain it. This was the conservative default for an unidentified board. Installed ESP-IDF 5.5.2 esp_flash_spi_init.c compares detected size with the header and limits the default chip's usable size to the header; esp_flash_get_size therefore returns 2097152 bytes. This is not evidence that half the flash is defective.
+
+Recommend 4 MiB for this detected board: CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y, retaining DIO/40 MHz. No configuration is changed here. Before a later deliberate change, record board identity and optionally corroborate capacity using esptool flash_id in a maintenance session (it can reset the board; do not run during modem activity). Use menuconfig > Serial flasher config > Flash size > 4 MB for the intended build config; synchronize sdkconfig.defaults for reproducibility. Changing defaults alone does not override existing sdkconfig. Rebuild and flash the consistent generated bootloader/application set in that later session and check the new boot log. Do not erase flash or manually patch headers to suppress the warning.
+
+Capacity and partition layout are separate: the existing single app partition remains 1 MiB at 0x10000. Selecting 4 MiB does not enlarge it or add OTA slots. Preserve the current partition layout; later OTA/partition changes require a data-preservation review. The current 2 MiB image boots and can remain in use pending the deliberate change.
+
+See the [gated first AT diagnostic procedure](../../hardware/prototype/esp32-sim800c.md#first-at-diagnostic--implemented-execution-pending). SAFE_BOOT is not an AT bridge.

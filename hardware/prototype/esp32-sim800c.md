@@ -113,7 +113,7 @@ Commands terminate CR; responses may arrive fragmented with CR/LF, echoes and un
 
 ## Phase A physical acceptance record
 
-All entries are **NOT RUN / PENDING**, not inferred from a compile or the user's prior SIM800 success.
+User-provided 2026-12-01 output confirms the updated SAFE_BOOT image completed on a dual-core ESP32 revision 1.0, with 4 MiB detected/2 MiB configured flash and loopback disabled. This is partial A3 evidence only. Board/carrier identification, electrical checks, loopback, modem power/UART and repeatability remain pending.
 
 | ID | Procedure | Required evidence |
 | --- | --- | --- |
@@ -126,4 +126,20 @@ All entries are **NOT RUN / PENDING**, not inferred from a compile or the user's
 
 Use only your own test hardware/SIM. No SMS transmission is part of Phase A. AT-driven registration, SMS and cloud tests belong to later gates. If A5 requires a diagnostic modem harness that does not yet exist, retain it as pending rather than proceeding to Phase B claiming A is complete.
 
-Record date/operator/module firmware (when obtainable), instrument settings, observations and pass/fail per item in a new evidence file with secrets/phone numbers removed. This session supplies no physical evidence. Final exact header-level wiring cannot be issued until A1 resolves the unknown hardware.
+Record date/operator/module firmware (when obtainable), instrument settings, observations and pass/fail per item in a new evidence file with secrets/phone numbers removed. Only the user-supplied safe-boot output is recorded runtime evidence; no modem or loopback test evidence has been supplied. Final exact header-level wiring cannot be issued until A1 resolves the unknown hardware.
+
+## First AT diagnostic — implemented, execution pending
+
+Code review: UART_NUM_1, GPIO25 TX, GPIO26 RX, 9600 baud, 8N1, no flow control are configured only inside the gated binary loopback. GPIO27 is reserved, not driven. UART0 GPIO1/3 is the console. SAFE_BOOT does not initialize UART1; typing AT into idf_monitor does not forward it to SIM800C. Keep the existing default test gates disabled. Never run the binary loopback with SIM800C attached or assert MODEM_DISCONNECTED when that is false.
+
+The user reports that the ESP32/SIM800C wiring and power supply have been verified and tested. This authorizes preparation of the diagnostic build; repository maintainers have not independently inspected or measured the assembly.
+
+1. Before flashing, recheck actual board/carrier labels, GPIO availability, supply input rating, UART levels/translator and PWRKEY circuitry against the conditional wiring table above.
+2. With power off, remove the GPIO25-to-GPIO26 jumper. Wire GPIO25 through qualified translation to modem RXD; modem TXD through qualified translation to GPIO26; connect common ground. Leave GPIO27 disconnected. Check continuity/polarity/shorts.
+3. Independently validate supply and translator, including overshoot, burst-current droop, thresholds and either-side-unpowered backfeeding. Fit the appropriate GSM antenna before modem startup; do not route modem supply current through ESP32.
+4. Use the carrier's documented power button/start circuit. For confirmed bare PWRKEY only, sink to GND for at least one second then release; do not connect 3.3 V or hold low permanently. Do not repeatedly toggle power. LEDs do not prove registration.
+5. Build the separate `sdkconfig.at.defaults` diagnostic described in `firmware/esp32/README.md`. It uses UART1 GPIO25/26, 9600 8N1 and no flow control. Do not use the binary loopback image with the modem attached.
+6. After modem startup, send uppercase AT followed by CR (AT\r). Proposed diagnostic policy: wait up to 2 seconds per attempt, no more than three attempts with pauses. This is not a universal modem startup deadline. Parse complete OK/ERROR lines separately from echo/URCs. Stop on exhausted attempts; inspect power/startup, crossing, baud and levels instead of retrying or power-cycling indefinitely.
+7. Record sanitized attempt count, elapsed time, UART errors and parsed result, never raw replies/URCs. OK proves basic bidirectional AT communication only. Later approved Phase B read-only AT+CPIN?, AT+CREG? and AT+CSQ checks establish SIM/registration/signal status separately; never submit a PIN automatically or log identifiers/location fields.
+
+The diagnostic is opt-in and separate from SAFE_BOOT. Its firmware build passed, but no image was flashed and no UART response was observed during implementation. Physical AT communication remains unverified until the user runs it and supplies the monitor output.

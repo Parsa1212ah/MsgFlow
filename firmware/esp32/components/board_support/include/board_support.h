@@ -3,3 +3,5 @@
 
 /** Finite hardware test, not a modem driver. Requires a physical TX/RX jumper. */
 esp_err_t board_uart_loopback(void);
+/** Finite, opt-in SIM800C read-only AT diagnostic. */
+esp_err_t board_sim800c_at_diagnostic(void);
