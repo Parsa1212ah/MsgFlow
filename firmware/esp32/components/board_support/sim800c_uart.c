@@ -15,7 +15,12 @@ esp_err_t sim800c_uart_open(void)
         .source_clk = UART_SCLK_DEFAULT,
     };
     esp_err_t err = uart_driver_install(SIM800C_UART_PORT, 1024, 0, 0, NULL, 0);
-    if (err == ESP_OK) err = uart_param_config(SIM800C_UART_PORT, &config);
+    /* A failed install does not give us ownership of an existing driver. */
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "driver install failed error=%s", esp_err_to_name(err));
+        return err;
+    }
+    err = uart_param_config(SIM800C_UART_PORT, &config);
     if (err == ESP_OK) err = uart_set_pin(SIM800C_UART_PORT, SIM800C_UART_TX, SIM800C_UART_RX,
                                           UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (err != ESP_OK) {

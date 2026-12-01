@@ -266,6 +266,7 @@ esp_err_t board_sim800c_sms_test(void)
 
     err = sim800c_uart_open();
     if (err != ESP_OK) {
+        memset(s_segments, 0, sizeof(s_segments));
         nvs_close(journal);
         return err;
     }

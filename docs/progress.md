@@ -1,5 +1,37 @@
 # Progress report
 
+## 2026-12-01: hardware-test preparation and diagnostic hardening
+
+Reviewed local history and GitHub main at 9e6d5c0, current ESP-IDF sources/configs,
+hardware authority and previous UART/AT/SIM/registration/CSQ evidence. Kept
+ESP32 + SIM800C, UART1 GPIO25/26, ESP-IDF, SAFE_BOOT and existing one-shot NVS
+policy. Wi-Fi and MQTT over TLS remain planned.
+
+Fixed verified paths: AT+CSQ could pass on OK without a valid signal response;
+it now requires valid RSSI/BER and labels 99 unknown. UART install failure no
+longer deletes a driver it did not acquire or resets its pins. SMS UART-open
+failure now clears the static encoded payload workspace. Added 19 host C
+regression scenarios using actual diagnostic/UART code with mocked responses.
+
+Added the practical hardware checklist, setup/build/flash/monitor commands,
+completed evidence, pending send/receipt/recovery tests and inbound-SMS blocker.
+Updated ESP-SIM/RelayNode identity and exact MsgFlow.relaynode.ir hostname.
+Replaced a tracked literal SMS destination with local input and synthetic test
+fixtures. Credential-pattern inspection of 112 historical blobs and current
+files found no private-key/token/password matches; this is a pattern-based
+check, not a guarantee. The historical destination remains in existing commits;
+no history rewrite or force-push was performed.
+
+Verification: npm test 11/11; host C regression scenarios 19/19. ESP-IDF 5.5.2
+SAFE_BOOT 0x23380, AT 0x32810, SMS 0x38c10 and loopback 0x2a660 bytes: all builds
+completed and fit the 1 MiB app partition. Generated configs retain separate
+safety gates. Object inspection confirms the SMS test entry frame is 64 bytes
+and the PDU encoder frame 1584 bytes; this is not full runtime stack proof.
+SMS compilation used a synthetic destination; rebuild before manual sending.
+No flashing, serial connection, physical SMS or receipt verification occurred.
+Physical retest of the prior stack fix remains pending. Push outcome is reported
+after publication rather than assumed here.
+
 ## 2026-12-01: physical SMS test crash diagnosis and stack fix
 
 User-supplied runtime evidence shows the modem preflight passed (`AT`, SIM READY, home registration and CSQ 31), then the first SMS image panicked in `nvs_flash_init` before `AT+CMGF=0`, `AT+CMGS` or Ctrl+Z. The backtrace and frame layout identify main-task stack exhaustion: the ten-segment PDU array reserved several KiB in `board_sim800c_sms_test`, corrupting heap metadata before NVS allocated its partition table. Therefore this run submitted no SMS and provides no modem-acceptance or receipt evidence.

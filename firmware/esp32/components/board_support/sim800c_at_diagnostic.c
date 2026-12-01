@@ -15,6 +15,21 @@
 #if defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) || defined(CONFIG_MSGFLOW_SMS_TEST)
 static const char *TAG = "sim800c_at";
 
+static bool parse_csq(const char *line, long *rssi, long *ber)
+{
+    if (strncmp(line, "+CSQ: ", 6)) return false;
+    const char *start = line + 6;
+    char *end;
+    *rssi = strtol(start, &end, 10);
+    if (end == start || *end != ',') return false;
+    start = end + 1;
+    *ber = strtol(start, &end, 10);
+    if (end == start) return false;
+    while (*end == ' ' || *end == '\t') ++end;
+    return !*end && ((*rssi >= 0 && *rssi <= 31) || *rssi == 99) &&
+           ((*ber >= 0 && *ber <= 7) || *ber == 99);
+}
+
 static int parse_creg_stat(const char *line)
 {
     int first = -1, second = -1;
@@ -48,13 +63,11 @@ static void log_sanitized_line(const char *command, const char *line, size_t len
         ESP_LOGI(TAG, "RX command=%s bytes=%u cpin_state=%s", command,
                  (unsigned)length, known ? state : "OTHER");
     } else if (!strncmp(line, "+CSQ: ", 6)) {
-        char *end = NULL;
-        long rssi = strtol(line + 6, &end, 10);
-        long ber = -1;
-        if (end && *end == ',') ber = strtol(end + 1, &end, 10);
-        if (rssi >= 0 && rssi <= 99 && ber >= 0 && ber <= 99 && end && *end == 0) {
+        long rssi, ber;
+        if (parse_csq(line, &rssi, &ber)) {
             ESP_LOGI(TAG, "RX command=%s bytes=%u rssi=%ld ber=%ld", command,
                      (unsigned)length, rssi, ber);
+            if (rssi == 99 || ber == 99) ESP_LOGW(TAG, "signal value=UNKNOWN (99), not measured quality");
         } else {
             ESP_LOGW(TAG, "RX command=%s bytes=%u response=MALFORMED_CSQ", command,
                      (unsigned)length);
@@ -89,6 +102,7 @@ esp_err_t board_sim800c_at_diagnostic(void)
     ESP_LOGI(TAG, "bounded read-only diagnostic started");
     const char *commands[] = {"AT", "ATI", "AT+CPIN?", "AT+CREG?", "AT+CSQ"};
     for (unsigned c=0; c<5; ++c) {
+        const bool signal_query = !strcmp(commands[c], "AT+CSQ");
         const bool sim_query = !strcmp(commands[c], "AT+CPIN?");
         const bool registration_query = !strcmp(commands[c], "AT+CREG?");
         const unsigned max_attempts = registration_query ? 6 : 3;
@@ -110,6 +124,8 @@ esp_err_t board_sim800c_at_diagnostic(void)
             }
             char line[96]; size_t used=0;
             bool response_complete = false;
+            bool signal_seen = false;
+            bool signal_invalid = false;
             bool sim_state_seen = false;
             bool sim_ready = false;
             int registration_stat = -1;
@@ -130,9 +146,15 @@ esp_err_t board_sim800c_at_diagnostic(void)
                     if (registration_query && !strncmp(line, "+CREG: ", 7)) {
                         registration_stat = parse_creg_stat(line);
                     }
+                    if (signal_query && !strncmp(line, "+CSQ:", 5)) {
+                        long rssi, ber;
+                        signal_seen = true;
+                        if (!parse_csq(line, &rssi, &ber)) signal_invalid = true;
+                    }
                     if (!strcmp(line,"OK")) {
                         response_complete = true;
-                        if (sim_query) ok=sim_state_seen && sim_ready;
+                        if (signal_query) ok=signal_seen && !signal_invalid;
+                        else if (sim_query) ok=sim_state_seen && sim_ready;
                         else if (!registration_query) ok=true;
                         else if (registration_stat == 1 || registration_stat == 5) ok=true;
                         break;
@@ -143,7 +165,11 @@ esp_err_t board_sim800c_at_diagnostic(void)
                 } else if (used<sizeof(line)-1) line[used++]=(char)ch;
                 else { ESP_LOGE(TAG,"RX line overflow command=%s",commands[c]); err=ESP_ERR_INVALID_SIZE; goto done; }
             }
-            if (sim_query && response_complete && !ok) {
+            if (signal_query && response_complete && !ok) {
+                ESP_LOGE(TAG, "malformed or missing +CSQ response");
+                err=ESP_ERR_INVALID_RESPONSE;
+                goto done;
+            } else if (sim_query && response_complete && !ok) {
                 ESP_LOGE("sim", "SIM is not READY; no PIN entry attempted");
                 err=ESP_ERR_INVALID_STATE;
                 goto done;

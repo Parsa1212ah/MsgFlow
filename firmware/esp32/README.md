@@ -1,5 +1,9 @@
 # ESP32 Phase A firmware
 
+ESP-SIM is the RelayNode project; MsgFlow remains its firmware repository.
+Main domain: `relaynode.ir`. Project subdomain: `MsgFlow.relaynode.ir`.
+See the [hardware test checklist](../../docs/hardware-testing.md).
+
 **Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** [Approval record](../../docs/decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
 
 Baseline: installed ESP-IDF **5.5.2**, classic `esp32` compile target. Exact user's board remains unconfirmed; this is not a board identification. No C3/8266 migration. See [hardware specification](../../hardware/prototype/esp32-sim800c.md) before connecting hardware.
@@ -76,7 +80,8 @@ The image never logs the destination, message or PDU. It never retries a segment
 From an activated ESP-IDF 5.5.2 PowerShell, use these single-line commands. The destination is supplied only to the local build and must not be committed:
 
 ```powershell
-python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-sms "-DSDKCONFIG=sdkconfig.sms" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.sms.defaults" "-DIDF_TARGET=esp32" "-DMSGFLOW_SMS_TEST_DESTINATION=09332926862" build
+$smsDestination = Read-Host "Authorized test destination (local only)"
+python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-sms "-DSDKCONFIG=sdkconfig.sms" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.sms.defaults" "-DIDF_TARGET=esp32" "-DMSGFLOW_SMS_TEST_DESTINATION=$smsDestination" build
 python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-sms -p COM5 flash monitor
 ```
 

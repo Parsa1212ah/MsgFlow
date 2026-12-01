@@ -1,5 +1,9 @@
 # MsgFlow
 
+Firmware repository for **ESP-SIM**, the RelayNode Communication project.
+Parent domain: `relaynode.ir`; dedicated project subdomain: `MsgFlow.relaynode.ir`.
+[Hardware testing checklist](docs/hardware-testing.md).
+
 Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **The first prototype uses the user's existing ESP32 development board + SIM800C with ESP-IDF.** No ESP32-C3/ESP8266 switch is planned for this prototype. Exact ESP32 board and modem carrier remain to be identified.
 
 **Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** See [ADR-019: decision provenance and approval boundary](docs/decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).

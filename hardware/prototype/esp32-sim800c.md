@@ -4,7 +4,7 @@
 
 Revision 4, 2026-11-30. **Existing ESP32 board + SIM800C are the selected prototype.** Exact board/carrier identification and physical validation remain pending. This is a conditional signal-level wiring specification, not approval to connect unidentified header pins. No ESP32-C3/ESP8266 substitution.
 
-Wiring clarification updated 2026-12-01. **This file is the single authoritative wiring document; no duplicate `docs/hardware-wiring.md` is needed.** Use “Conditional pin assignments” for connections, “Power and protection” for supplies, and “Inspection evidence required” before assembly. No connection has been verified on the user's exact boards.
+Wiring clarification updated 2026-12-01. **This file is the single authoritative wiring document; no duplicate `docs/hardware-wiring.md` is needed.** Use “Conditional pin assignments” for connections, “Power and protection” for supplies, and “Inspection evidence required” before assembly. The user reports the assembly verified, and supplied UART/AT/SIM/registration results. Independent electrical measurements and exact board/carrier identification remain pending; these diagnostic results do not replace the power and level-compatibility gates below.
 
 ## Identification gate
 
