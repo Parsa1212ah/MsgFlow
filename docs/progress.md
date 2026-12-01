@@ -1,5 +1,11 @@
 # Progress report
 
+## 2026-12-01: wiring documentation clarification
+
+Reviewed existing hardware specification, firmware GPIO/Kconfig, README and roadmap. Expanded hardware/prototype/esp32-sim800c.md in place as the single wiring authority; no duplicate hardware-wiring file created. Connection table now includes roles/GPIO proposals, signal direction, voltage domain, required components, mandatory/optional status, supplies/common ground, reset/PWRKEY and unused status/control signals. Added unsafe-connection guidance and exact board/PSU photo/marking checklist; updated README/firmware/roadmap section links.
+
+No pin reassignment or source changes. GPIO25 TX / GPIO26 RX remain conditional classic-ESP32 proposals; GPIO27 is future transistor PWRKEY only. Exact headers, supply input, logic conversion and component values remain unresolved. SIM800C flow-control directions checked against the vendor pin table; no hardware tests performed. Existing prior test results are preserved, not reclassified as wiring verification. Documentation-only change; no firmware rebuild/test rerun needed.
+
 ## 2026-12-01: browser onboarding architecture (design only)
 
 Added docs/device-onboarding.md covering all nine requested deliverables: provisioning architecture, customer journey, state machine, security model, local/cloud API and MQTT interactions, recovery/reset/transfer, LED states, implementation gates and hardware additions. Updated requirements, README, firmware roadmap, hardware notes and ADR-016–018; older architecture notices point to the current design.

@@ -8,7 +8,7 @@ Phase A software preparation: an ESP-IDF 5.5.2 diagnostic project and opt-in UAR
 
 - [Current firmware architecture and A–F roadmap](docs/firmware-architecture.md)
 - [First-time setup and secure ownership design](docs/device-onboarding.md): browser flow, state machine, local HTTPS/PKI gate, API/MQTT contracts, reset/transfer and LED/button behavior. Architecture only; not implemented.
-- [Phase A wiring, power and HIL specification](hardware/prototype/esp32-sim800c.md)
+- [Authoritative wiring table](hardware/prototype/esp32-sim800c.md#conditional-pin-assignments), [power requirements](hardware/prototype/esp32-sim800c.md#power-and-protection), and [board photos/markings needed](hardware/prototype/esp32-sim800c.md#inspection-evidence-required). Proposed pins are not verified for the exact boards.
 - [ESP-IDF build instructions](firmware/esp32/README.md)
 
 - [Prior hardware/connectivity qualification](docs/hardware-connectivity-qualification.md): risk/test research retained; revision 4 overrides MCU choice and phase order.

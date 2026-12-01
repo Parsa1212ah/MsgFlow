@@ -2,6 +2,8 @@
 
 Revision 4, 2026-11-30. **Existing ESP32 board + SIM800C are the selected prototype.** Exact board/carrier identification and physical validation remain pending. This is a conditional signal-level wiring specification, not approval to connect unidentified header pins. No ESP32-C3/ESP8266 substitution.
 
+Wiring clarification updated 2026-12-01. **This file is the single authoritative wiring document; no duplicate `docs/hardware-wiring.md` is needed.** Use “Conditional pin assignments” for connections, “Power and protection” for supplies, and “Inspection evidence required” before assembly. No connection has been verified on the user's exact boards.
+
 ## Identification gate
 
 Onboarding revision 5 adds a proposed RGB status LED (three current-limited channels/appropriate driver), dedicated debounced momentary Setup button, and durable public setup/private claim labels. No new GPIO assignments are approved until the exact board is identified. Do not repurpose EN/BOOT or modem GPIO25/26/27 blindly. See [LED/reset definitions and hardware requirements](../../docs/device-onboarding.md). These components and firmware remain unimplemented; Phase A wiring is unchanged.
@@ -10,17 +12,32 @@ Record ESP32 module marking, development-board revision/schematic, fitted flash/
 
 ## Conditional pin assignments
 
-For a **confirmed classic ESP32 board exposing these unused GPIOs**:
+For a **confirmed classic ESP32 board exposing these unused GPIOs**. GPIO25/26/27 below are the existing project proposal, not newly inferred assignments or confirmed header locations. Until inspection, leave inter-board wiring disconnected. `NC` below means no ESP32 interconnect is assigned; carrier-required pull resistors/straps still follow its schematic.
 
-| Function | ESP32 signal | SIM800C signal / connection | Phase A behavior |
-| --- | --- | --- | --- |
-| Console/programming | Existing USB/UART0 | No modem connection | Diagnostics only |
-| Modem UART TX | UART1 routed to GPIO25 | Level converter → RXD | Untouched by default |
-| Modem UART RX | UART1 routed to GPIO26 | Level converter ← TXD | Untouched by default |
-| PWRKEY control, future | GPIO27 → gate/base resistor, pull-down | Open-drain transistor pulls PWRKEY low; never drives high | Not implemented; leave disconnected |
-| Signal ground | GND | Common signal reference to modem supply return | Required once wired |
-| Modem power | No ESP32 power pin | Dedicated regulated supply → verified carrier input or bare VBAT | Independently validated |
-| RTS/CTS, DTR, RI | Not assigned | Follow carrier/module unused-pin guidance | No sleep/flow-control assumption |
+| Function | ESP32 GPIO | ESP32 pin name / role | SIM800C signal (header unresolved) | Direction | Voltage / domain | Required connection / components | Requirement and current status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| UART transmit | **25 proposed** | IO25, software-routed UART1 TX | RXD (modem input) | ESP → modem | ESP 3.3 V; bare modem approx. 2.8 V logic domain; carrier level unknown | IO25 → qualified down-translator input → modem RXD. Translator supply/enable and decoupling per selected part | Mandatory for AT; proposed only; no direct connection approved |
+| UART receive | **26 proposed** | IO26, software-routed UART1 RX | TXD (modem output) | Modem → ESP | Bare modem logic → ESP 3.3 V input; validate thresholds, not nominal voltage alone | Modem TXD → qualified up-translator input → IO26. Existing onboard translation may change this | Mandatory for AT; proposed only |
+| Signal reference | None | GND | GND | Common reference | 0 V | ESP GND → modem GND/common supply return; low-impedance reference, no series resistor | Mandatory; exact header pads unconfirmed |
+| Modem supply + | **None** | Do not use any ESP GPIO/3V3 | Bare VBAT **or** documented carrier VIN | Dedicated PSU → modem | Bare: regulated 4.0 V target; carrier VIN unknown | PSU + → protection/regulation/decoupling → correct input; see power section | Mandatory; carrier input unresolved |
+| Modem supply return | None | ESP GND joins reference only | Modem GND / supply return | Modem → PSU return | 0 V | Modem GND → dedicated PSU negative with short power-rated return; do not carry modem current through ESP board | Mandatory |
+| ESP32 supply | None | Board USB connector, not GPIO | No modem power connection | Approved USB source → ESP board | Board-approved USB input, normally 5 V; MCU logic 3.3 V | Proper USB supply/cable; use board regulator; external VIN path requires schematic | Mandatory; exact board input/current rating pending |
+| Power-on key | **27 proposed, future** | IO27 output to transistor driver | PWRKEY | ESP driver → modem active-low key | ESP 3.3 V controls isolated sink; modem-side pull-up is not an ESP output supply | IO27 → gate/base resistor → open-drain/open-collector transistor; pull-down keeps off; source/emitter → GND, drain/collector → PWRKEY. Parts/values TBD | Remote control optional if documented manual/auto-start exists; leave disconnected now |
+| ESP hardware reset | Unassigned | EN / reset button (board-specific) | **No modem connection** | Local board control | ESP domain; not 5 V tolerant | Use existing board reset circuit; never join EN to PWRKEY or modem control | No new wire; not product factory reset |
+| Modem reset header | Unassigned | NC | Any carrier label RST/RESET: **unidentified** | Unknown until schematic | Unknown | Do not assume SIM800-family reset pin equivalence; identify function/polarity/driver before use | Not used; leave unconnected pending carrier inspection |
+| Modem operating status | Unassigned | NC / future input | STATUS, if exposed | Modem → future ESP input | Modem logic; carrier level unknown | Qualified input conditioning/translation if later used | Optional; no wire now |
+| Network LED output | Unassigned | NC | NETLIGHT, if exposed | Modem → LED/driver | Output drive limits are not a power rail | Existing carrier indicator only; external LED needs vendor-specified resistor/driver | Optional; no ESP wire now |
+| Ring/incoming indication | Unassigned | NC / future input | RI | Modem → future ESP input | Modem logic; validate carrier | Translation/input conditioning if later enabled | Optional; poll/URC design initially; no wire now |
+| Hardware flow control | Unassigned | NC / future UART CTS and RTS | SIM800C UART1_RTS input; UART1_CTS output | Host RTS → modem RTS input; modem CTS output → host CTS | Modem/ESP logic boundary | Both translated connections and matching AT/firmware config required; carrier labels must be checked against DCE signal definitions | Optional future feature; disabled, no GPIO assignment |
+| Carrier detect | Unassigned | NC / future input | DCD | Modem → host | Modem logic; carrier level unknown | Input conditioning if later used | Optional; no wire now |
+| Sleep control | Unassigned | NC / future output | DTR | Host → modem | Modem logic input | Carrier-defined bias; translated output if sleep control is later adopted | Optional; no sleep behavior enabled; do not invent a pull-up/down |
+| Logic reference output | None | **Not an ESP supply input** | VDD_EXT | Modem → approved low-load circuit only | Bare output approx. 2.8 V | Use only if an approved translator design requires it and load is within specification; never connect to ESP 3V3 | Optional; no wire in current plan |
+| Analog/power monitoring | Unassigned | NC | ADC / other exposed monitor pads | Depends on pad | Must verify each pad's range | No guessed divider or direct VBAT-to-ADC wire | Optional; use external instruments in Phase A |
+| Setup button / RGB LED | Unassigned | Product UX GPIOs TBD | No modem connection | Local input/outputs | ESP 3.3 V logic | Button bias/debounce/ESD; LED current resistors/driver selected after board inspection | Planned product hardware; not required for Phase A UART test |
+
+All named modem signals above refer to functional nets, **not asserted carrier header pin numbers**. Mandatory power/UART paths cannot be converted into a final assembly drawing until the actual carrier input and logic levels are identified. The translator module/IC, enable wiring, decoupling and protection part values are unresolved design items, not optional omissions for a bare-module connection.
+
+SIM_RST belongs to the SIM-card interface, not a modem reset input. SIM socket, RF antenna, audio, secondary UART/debug USB and unused module pads are carrier functions, not additional ESP32 wires in this plan. Do not connect any merely because a header exposes it.
 
 GPIO numbers are signal labels, **not header positions**. GPIO16/17 were deliberately not selected because WROVER configurations can reserve them. Avoid boot straps, flash pins and console UART for modem wiring. Confirm the actual board before adopting this profile. [Espressif DevKitC reference](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html)
 
@@ -38,9 +55,21 @@ SIM800C RF port ── matched GSM antenna; SIM socket ── test SIM
 
 **Phase A UART test wiring is different:** disconnect modem and translator completely; jumper ESP32 GPIO25 directly to GPIO26. Do not run binary loopback into the modem. Default firmware touches neither pin.
 
+Optional PWRKEY topology (design intent only; no approved transistor/resistor BOM yet):
+
+```text
+ESP IO27 -- resistor -- transistor gate/base
+                         |             drain/collector -- modem PWRKEY
+                     pull-down         source/emitter --- common GND
+                         |
+                     common GND
+```
+
+Do not install this before identifying whether the carrier already has a PWRKEY transistor/button circuit. The low pulse is a power-key action, not an unconditional reset; blindly repeating it may power the modem off.
+
 ## Power and protection
 
-SIM800C's hardware guide specifies 3.4–4.4 V VBAT, 4.0 V nominal, transmit bursts up to 2 A, a 2.8 V VDD_EXT output and PWRKEY pulled low for at least one second. It provides 3.3 V UART interface reference circuits. Those are bare-module characteristics, not carrier input ratings. [SIMCom SIM800C hardware design V1.05](https://simcom.ee/documents/SIM800C/SIM800C_Hardware_Design_V1.05.pdf)
+SIM800C's hardware guide specifies 3.4–4.4 V VBAT, 4.0 V nominal, transmit bursts up to 2 A, a 2.8 V VDD_EXT output and PWRKEY pulled low for at least one second. It provides 3.3 V UART interface reference circuits. Those are bare-module characteristics, not carrier input ratings. See sections 3.2, 4.1, 4.2, 4.5, 4.10–4.11 and 6.3 of [SIMCom SIM800C hardware design V1.05 (vendor document hosted by Waveshare)](https://files.waveshare.com/upload/f/fd/SIM800C_Hardware_Design_V1.05.pdf).
 
 For direct VBAT bench supply, target regulated 4.0 V with >=2 A transient capacity and engineering margin (a properly regulated 3 A-capable supply is a reasonable starting point). Measure at the modem pads: remain within specified rail range during startup/registration; use scope capture, not only a multimeter. Do not connect 5 V to bare VBAT or source modem bursts from ESP32 3V3/USB-board regulator. Carrier VIN can differ; its schematic controls.
 
@@ -49,6 +78,30 @@ Use short, low-resistance power wires and adequate ground return; do not route m
 Use a proper push-pull UART level converter/reference circuit with confirmed logic thresholds, direction and partial-power-down protection. Do not assume 3.3 V tolerance, use an arbitrary I2C level shifter, or power the modem from VDD_EXT. Verify translator supply requirements/loading and prevent backfeeding an unpowered side. An onboard translator must be identified before adding another. Manual PWRKEY or carrier auto-start is acceptable only per its documented design. Automatic GPIO PWRKEY timing is Phase B work.
 
 ESP32 power: use the development board's approved USB input for initial diagnostics. Do not combine USB and external 5 V feeds without verifying its power-path circuit. Separate modem power with common ground is the initial arrangement; a shared wall supply requires a properly designed two-rail power system.
+
+## Unsafe connections — do not make
+
+- **5 V → ESP32 GPIO, RX, TX or EN:** not approved; a 5 V USB supply does not make GPIOs 5 V tolerant.
+- **5 V → bare SIM800C VBAT**, or a guessed carrier VIN rating: may damage hardware. Do not confuse regulator input with module VBAT.
+- **ESP32 GPIO/3V3 → modem VBAT:** unsuitable modem current source. Do not assume the ESP32 USB/5V header can supply modem bursts either.
+- **Undersized supply/cable/current limit:** registration/transmission can brown out even if idle LEDs work. Validate >=2 A transient requirement at the modem rail; 3 A-rated source alone does not prove a good rail.
+- **TX → TX / RX → RX:** normally wrong; output-to-output contention can occur. Translate ESP TX → modem RX and modem TX → ESP RX; verify carrier labels are from modem perspective.
+- **Direct 3.3 V UART into an unidentified modem input**, generic divider in both directions, or arbitrary I2C level-shifter board: no guarantee of thresholds, direction or powered-off behavior.
+- **Signal wires with no common ground**, or tying positive rails together to “share ground”: incorrect. Only verified return/reference nodes join in the initial separate-supply arrangement.
+- **Driving PWRKEY high, tying it to EN, or leaving a transistor gate floating:** may cause backfeeding or unintended shutdown. Use a confirmed sink driver/manual circuit.
+- **Live rewiring/SIM insertion without a documented hot-swap procedure**, or running the binary jumper test with SIM800C attached: disconnect power and modem as instructed.
+
+## Inspection evidence required
+
+Provide clear photos of **both sides** of the ESP32 board and SIM800C carrier, with all header labels readable, plus close-ups of:
+
+1. ESP32 module shield marking (e.g. actual WROOM/WROVER/family designation), board name/revision, USB and power headers.
+2. SIM800C module label, carrier name/revision, VIN/VBAT/GND/RXD/TXD/PWRKEY/RESET labels, regulator IC markings, switches and any level-shifter components.
+3. Power adapter output label (volts/amps/polarity), any adjustable regulator/module markings and output setting, and the planned cable/connectors. A schematic/product link is especially useful.
+
+Cover SIM identifiers, phone numbers, claim codes, Wi-Fi passwords and other secrets in photos. Need model/schematic facts, not private account data.
+
+Unresolved: physical header positions; GPIO25/26/27 availability; carrier input voltage; UART levels/onboard conversion; translator part and component values; PWRKEY/RESET circuit/polarity; optional status/control exposure; PSU transient capability; LED/button GPIOs. Photos identify candidates, but electrical measurements and A1–A6 are still required before marking tested.
 
 ## UART contract for Phase B
 

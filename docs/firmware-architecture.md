@@ -50,6 +50,8 @@ Onboarding subdivisions (planned, not started): D0 browser HTTPS/captive/expired
 
 Do not advance from A to B on a compiler success alone. The immediate AT-driver tasks are queued for B under the user's incremental strategy, not silently omitted.
 
+Phase A wiring gate: resolve all items in the authoritative [inspection checklist](../hardware/prototype/esp32-sim800c.md#inspection-evidence-required), approve exact header mapping and translator/protection BOM, then execute A1–A6. Keep the [connection table](../hardware/prototype/esp32-sim800c.md#conditional-pin-assignments) in that original file; do not create competing pin maps in firmware or roadmap documents.
+
 ## Automated and physical verification
 
 Retain `npm test` for the 8 existing cloud planner tests. Build default and explicitly enabled loopback images independently with IDF 5.5.2; inspect generated configs for correct gates. Build is not a hardware test. On-board finite loopback is a deterministic HIL test, including missing-jumper negative path. Later parser tests use synthetic fragmented input and no modem; hardware tests validate electrical/radio behavior separately. Record toolchain version and firmware hash with physical results, never secrets. Hardware evidence lives alongside the procedure, marked NOT RUN until observed.
