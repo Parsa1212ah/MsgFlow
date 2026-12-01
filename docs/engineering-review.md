@@ -6,13 +6,13 @@
 
 Date: 2026-11-30. Phase 0 design baseline; proposed features below are not implemented unless listed in README. Original requirements: [project brief](requirements.md).
 
-> Current hardware and milestone authority is [revision 3 HCQ](hardware-connectivity-qualification.md): ESP32-C3 recommended, SIM800C lab-only conditional path, LTE Cat-1 production qualification, and mandatory evidence gates before implementation. Revision 2 remains the home/fleet architecture baseline except where HCQ supersedes it.
+> Current authority: [ADR-015/019](decisions/README.md) and [ESP32 firmware A–F roadmap](firmware-architecture.md). HCQ alternatives are unapproved research.
 
-> **Revision status: historical baseline with active amendment.** The [revision 2 home-gateway assessment](home-gateway-architecture.md) and [requirements amendment](requirements-home-gateway.md) are authoritative for the customer-owned ESP8266 + SIM800 deployment model. Sections 1–4 and 9–10 are extended to multiple home devices/tenants and ownership lifecycle. Hardware selection in 5–7, device runtime and MQTT entries in 8, transport profile in 11, Linux/SQLite agent in 12, and deployment/roadmap/hardware risks in 19–24 are superseded where they conflict. The architecture below is retained for decision history, not an instruction to build a Linux agent. Cloud stack, outbox, segmentation, conservative outcomes and tenant isolation remain applicable. No implementation changes accompany revision 2.
+> **Revision status: historical baseline with active amendment.** The [revision 2 home-gateway assessment](home-gateway-architecture.md) and [requirements amendment](requirements-home-gateway.md) are authoritative for the customer-owned ESP32 + SIM800C deployment model. Sections 1–4 and 9–10 are extended to multiple home devices/tenants and ownership lifecycle. Hardware selection in 5–7, device runtime and MQTT entries in 8, transport profile in 11, Linux/SQLite agent in 12, and deployment/roadmap/hardware risks in 19–24 are superseded where they conflict. The architecture below is retained for decision history, not an instruction to build a Linux agent. Cloud stack, outbox, segmentation, conservative outcomes and tenant isolation remain applicable. No implementation changes accompany revision 2.
 
 ## 1. Product understanding
 
-MsgFlow bridges authorized REST clients to physical SIM SMS through independently authenticated Linux gateways. PostgreSQL owns business state; devices own modem execution. A browser dashboard exposes the same tenant-scoped application services. The first installation has one gateway, modem and SIM, but tenant identity and hardware-independent contracts exist from the beginning. An SMS is not delivered merely because a queue or broker acknowledged it.
+MsgFlow bridges authorized REST clients to physical SIM SMS through independently authenticated ESP32 + SIM800C home gateways. PostgreSQL owns business state; devices own modem execution. A browser dashboard exposes the same tenant-scoped application services. The first installation has one gateway, modem and SIM, but tenant identity and hardware-independent contracts exist from the beginning. An SMS is not delivered merely because a queue or broker acknowledged it.
 
 ## 2. Functional requirements
 
@@ -22,7 +22,7 @@ Follow-on: controlled bulk submission, scheduler UI, webhook administration, add
 
 ## 3. Non-functional requirements
 
-Initial engineering targets (not measured guarantees): 95th percentile acceptance latency under 500 ms at 10 requests/s excluding carrier work; one serialized modem operation at a time; no loss of committed API requests during Redis outage; no automatic retransmission after an ambiguous modem submission. Bound all network waits and payloads. Recover after process restart without losing execution evidence. Target 24-hour offline result retention initially; storage exhaustion must stop accepting new work rather than discard unsynchronized results.
+Initial engineering targets (not measured guarantees): 95th percentile acceptance latency under 500 ms at 10 requests/s excluding carrier work; one serialized modem operation at a time; no loss of committed API requests during Redis outage; no automatic retransmission after an ambiguous modem submission. Bound all network waits and payloads. Recover after process restart without losing execution evidence. Use bounded, measured flash retention and cloud-owned offline queues; storage exhaustion must stop accepting new work rather than discard unsynchronized results.
 
 Require strict TypeScript, deterministic tests without hardware, structured redacted logs, accessible responsive UI, migrations and restore drills. Initial operational objectives: daily encrypted backups, RPO 24 hours and RTO 4 hours, subject to measured restore tests. Carrier delivery latency and delivery-report availability are outside service guarantees.
 
@@ -36,15 +36,15 @@ flowchart LR
   Worker --> Redis[(Redis / BullMQ)]
   Redis --> Worker
   Worker --> Broker[Mosquitto TLS]
-  Broker <--> Agent[Linux device agent + SQLite journal]
+  Broker <--> Agent[ESP32 ESP-IDF firmware + bounded flash journal]
   Agent --> Adapter[Modem adapter]
-  Adapter --> Modem[USB modem / SIM]
+  Adapter --> Modem[SIM800C over UART / SIM]
   Broker --> API
 ```
 
 API and worker are separate processes sharing domain modules, not independent microservices. Message creation, quota reservation, idempotency record and outbox event commit in one database transaction. The relay retries publication; queue jobs only reference identifiers. Worker claims a database attempt before publishing. Result ingestion is transactional and deduplicated. Redis is acceleration, never the only copy of a send request.
 
-## 5–7. Hardware options, comparison and recommendation
+## 5–7. Historical hardware comparison — unapproved alternatives
 
 | Candidate | Benefits | Tradeoffs / required evidence |
 | --- | --- | --- |
@@ -54,9 +54,9 @@ API and worker are separate processes sharing domain modules, not independent mi
 | Quectel EG25-G Mini PCIe on USB carrier | Manufacturer publishes band list, Linux serial support and AT interface documentation | Carrier must expose AT port, SIM and reset; firmware/operator SMS behavior still needs HIL |
 | SIMCom SIM7600 regional variant on USB carrier | Broad ecosystem and alternative supplier | Exact suffix matters: do not transfer SIM7600 non-H specs to E-H/G-H; obtain exact hardware and AT manuals |
 
-**Engineering recommendation:** Raspberry Pi 4, 2 GB, wired Ethernet initially, and EG25-G Mini PCIe on a documented powered USB carrier with SIM socket, LTE antennas and controllable reset. Use the Pi's official 5.1 V / 3 A supply and independently budget modem/carrier power; never feed bare-module VBAT from Pi GPIO. Prefer USB over UART for the first prototype to avoid logic-level wiring and simplify port discovery. Keep the SIM7600 regional variant as fallback.
+**Historical assistant recommendation, never approved:** Raspberry Pi 4, 2 GB, wired Ethernet initially, and EG25-G Mini PCIe on a documented powered USB carrier with SIM socket, LTE antennas and controllable reset. Use the Pi's official 5.1 V / 3 A supply and independently budget modem/carrier power; never feed bare-module VBAT from Pi GPIO. The historical alternative preferred USB over UART to avoid logic-level wiring and simplify port discovery. SIM7600 remains unapproved comparison research, not an automatic fallback.
 
-This is the selected prototype architecture, not approval to purchase a particular SKU. Country/operator, LTE SMS support (IMS or supported fallback), exact board revision, firmware, certifications and supply availability are procurement gates. No country is inferred from the computer timezone. The EG25-G specification lists LTE FDD B1/2/3/4/5/7/8/12/13/18/19/20/25/26/28; compare against the intended operator. Linux support in a vendor table is not proof that the selected OS/kernel/carrier combination works.
+The earlier claim that this was the selected prototype architecture was incorrect. These are comparison notes only; ESP32 + SIM800C is approved. The following acceptance considerations apply only if the user later approves evaluating this alternative. Country/operator, LTE SMS support (IMS or supported fallback), exact board revision, firmware, certifications and supply availability are procurement gates. No country is inferred from the computer timezone. The EG25-G specification lists LTE FDD B1/2/3/4/5/7/8/12/13/18/19/20/25/26/28; compare against the intended operator. Linux support in a vendor table is not proof that the selected OS/kernel/carrier combination works.
 
 Power acceptance: obtain the selected carrier's input-voltage/current specification and module burst-current requirements; size the regulated supply and cable for worst-case transmission, then measure voltage droop and resets under weak signal. Exact peak current is intentionally unasserted until carrier selection. Pricing, stock, regional approvals and lifecycle commitments need supplier quotes; no unverified price is used in the decision. Do not fabricate a custom PCB in the prototype phase.
 
@@ -73,9 +73,9 @@ Sources: [Pi power](https://www.raspberrypi.com/products/type-c-power-supply/), 
 | Backend | NestJS modular monolith | Current v12 generator needs newer Node than installed; do not run it here yet |
 | Database | PostgreSQL 17, Prisma | Prefer mature Prisma 7 line initially; validate selected patch, adapter and migrations before adoption |
 | Queue | BullMQ 5 + Redis 7.4 | BullMQ documents Redis >=6.2; test locks/restarts and licensing before commercial distribution |
-| Broker | Mosquitto 2, MQTT 5 TLS | Client certificates, deny-by-default ACL, persistent broker storage |
+| Broker | Mosquitto candidate, MQTT 3.1.1 over TLS | Client certificates, deny-by-default ACL, persistent broker storage |
 | Dashboard | Next.js 16, React matching its peer range, Tailwind 4, TanStack Query 5 | Install patched compatible releases and verify peer dependencies when phase begins |
-| Agent | Node/TypeScript on Linux; SQLite journal | Evaluate serial-port and SQLite ARM64 binaries before runtime integration |
+| Device firmware | C/C++ ESP-IDF on existing ESP32; SIM800C UART | Phase A physical validation, then gated B–F; bounded journal planned |
 | Infrastructure | Docker Compose, Linux, Nginx | Pin immutable image digests after integration validation |
 
 These are selected release lines, not an installed or audited dependency matrix. Exact third-party patches remain a software-foundation gate; official live docs already describe newer Nest/Prisma majors, so blind generator defaults would change the baseline. Local tests can run without third-party dependencies using Node's TypeScript stripping, which does not typecheck.
@@ -84,7 +84,7 @@ Sources: [Node lifecycle](https://github.com/nodejs/Release), [Nest migration re
 
 ## 9. Repository structure
 
-Create directories only when they contain real work. Target: apps/backend, apps/worker, apps/dashboard, apps/device-agent; packages/protocol and packages/sms-core; infrastructure/docker and infrastructure/mqtt; hardware/prototype; docs and tests. Avoid a generic utils package. Backend domain modules remain within backend until a concrete worker import warrants extraction. Shared protocol has no Nest/Prisma dependency.
+Create directories only when they contain real work. Target: apps/backend, apps/worker, apps/dashboard, firmware/esp32; packages/protocol and packages/sms-core; infrastructure/docker and infrastructure/mqtt; hardware/prototype; docs and tests. Avoid a generic utils package. Backend domain modules remain within backend until a concrete worker import warrants extraction. Shared protocol has no Nest/Prisma dependency.
 
 ## 10. Database architecture
 
@@ -109,7 +109,9 @@ Indexes: messages(org,created_at,id), messages(org,status,expires_at), inbox(org
 
 Migrations are reviewed SQL generated from Prisma, applied once by a release job. Expand/contract schema changes; no automatic destructive sync. Encrypted backups and restore drills precede production. Initial retention proposal: body/phone content 30 days, delivery events 90 days, operational logs 14 days, audit 180 days; validate contractual/legal needs before deployment. Dedup tombstones must outlive command expiry, broker replay window and API idempotency retention (initially 7 days). Purging body data must not erase replay protection. Financial tables are deferred; usage ledger is append-only and correction-based.
 
-## 11. MQTT protocol specification v1
+## 11. Historical MQTT draft — superseded transport limits
+
+Use the home-gateway architecture and current ESP32 firmware contract for implementation: MQTT 3.1.1 over TLS, 2 KiB complete packets, one segment per command, clean sessions and cloud-owned backlog. The older limits below are retained draft history only.
 
 Root `msgflow/v1/devices/{deviceId}`; device IDs are lowercase UUIDs provisioned by server. Broker certificate identity binds exactly one device; payload identity must match the authenticated topic. TLS >=1.2, server-name verification, device client certificates, revocation and renewal. Server identity uses separate explicit ACL rules. No client-controlled organization in topic authorization.
 
@@ -135,9 +137,9 @@ Source: [Mosquitto certificate identity and ACL configuration](https://www.mosqu
 
 Modules: validated configuration, certificate identity, MQTT transport, durable journal, command validator, executor, modem adapter, receive assembler, telemetry and supervisor. Modem interface exposes probe, SIM/registration/signal state, submit segment, receive events and delivery reports. Real serial adapter owns one AT command queue and separates asynchronous URCs from command responses; AT+CMGS prompt/body/terminator is a state machine, not line-based guessing.
 
-Persist intent and submission boundary with SQLite WAL/fsync before the irreversible modem write. On crash after this boundary, mark unknown and never automatically resend. Store all segment outcomes: a multipart SMS can be partially submitted. Journal errors disable sending. Restart replays stored results; same ID with changed content is rejected. Exact-once cellular transmission cannot be guaranteed across modem/power failure.
+Persist intent and submission boundary with a qualified bounded flash journal before the irreversible modem write. On crash after this boundary, mark unknown and never automatically resend. Store all segment outcomes: a multipart SMS can be partially submitted. Journal errors disable sending. Restart replays stored results; same ID with changed content is rejected. Exact-once cellular transmission cannot be guaranteed across modem/power failure.
 
-Recover transport separately from modem: reconnect jitter, at most three modem recovery actions in 15 minutes, then quarantine and alert. USB ports resolved by stable identity, not ttyUSB index. Run unprivileged with dialout access and systemd watchdog; hardware watchdog complements process monitoring. Signed OTA manifest and rollback are future interfaces only. SIM PIN is a secret and retries must not exhaust PIN attempts.
+Recover transport separately from modem: reconnect jitter, at most three modem recovery actions in 15 minutes, then quarantine and alert. Use the confirmed ESP32 board profile and ESP-IDF UART adapter; firmware watchdog and bounded task recovery replace Linux udev/systemd. Signed OTA manifest and rollback are future interfaces only. SIM PIN is a secret and retries must not exhaust PIN attempts.
 
 ## 13. Backend modules and message lifecycle
 
@@ -203,11 +205,13 @@ CI gates: reproducible install, typecheck, lint, unit tests, build, integration 
 
 ## 19. Deployment architecture
 
-Development Compose will include backend, worker, dashboard, PostgreSQL, Redis and Mosquitto, private network and persistent volumes. Bind local developer entry points to loopback; broker TLS remains mandatory for integrated device tests. Staging uses distinct certificates, data and domain. Production initially one Linux host with Nginx HTTPS, firewall exposing only 443 and MQTT TLS 8883; SSH restricted to management network. Compose restart policies, healthchecks, non-root apps and resource limits. Database/Redis have no public published ports.
+Development Compose will include backend, worker, dashboard, PostgreSQL, Redis and Mosquitto, private network and persistent volumes. Bind local developer entry points to loopback; broker TLS remains mandatory for integrated device tests. Staging uses distinct certificates, data and domain. Cloud hosting proposal (not device hardware): initially one Linux host with Nginx HTTPS, firewall exposing only 443 and MQTT TLS 8883; SSH restricted to management network. Compose restart policies, healthchecks, non-root apps and resource limits. Database/Redis have no public published ports.
 
 Release flow: CI artifact → staging migration/tests → backup → reviewed production migration → rollout → readiness verification; application rollback only if schema remains compatible. Document restore commands and measure restore time. Monitor queue age, unknown outcomes, modem recovery count, last heartbeat, DB/Redis health, outbox lag, certificate expiry and disk space. Distinguish liveness from dependency readiness. No production configuration is claimed deployed.
 
-## 20–21. Roadmap and MVP gates
+## 20–21. Historical Phase 0 roadmap — superseded
+
+The table below records the original planning sequence, not authorization to proceed. Active hardware and firmware work follows [ESP32 + SIM800C Phases A–F](firmware-architecture.md). Phase A physical acceptance remains pending.
 
 | Phase | Dependencies | Deliverable / acceptance |
 | --- | --- | --- |
@@ -221,16 +225,16 @@ Release flow: CI artifact → staging migration/tests → backup → reviewed pr
 | 7 production | security/restore/load/operator review | TLS deployment, restore evidence, monitoring and runbooks |
 | 8 expansion | verified MVP | multi-gateway/modem, plans/usage, SDKs, advanced routing and signed OTA |
 
-MVP completion requires all 26 acceptance points in the project brief, including actual modem/SIM registration, real send/receive, dashboard login/key creation and critical failure tests. Completing a simulator or these documents is not MVP completion. Phase 1 is blocked on hardware facts; independent phase 2 foundation starts after this review is written.
+MVP completion requires all 26 acceptance points in the project brief, including actual modem/SIM registration, real send/receive, dashboard login/key creation and critical failure tests. Completing a simulator or these documents is not MVP completion. The historical phase numbers do not bypass the active A–F gates.
 
 ## 22–23. Risks, mitigations and open questions
 
-Blocking hardware procurement: deployment country/operator and permitted plan; existing SBC/modem inventory; budget and supplier region. Blocking production: deployment host/domain, secret custody, email service, retention/legal requirements and operator approval. These do not block pure software foundations.
+Blocking hardware procurement: deployment country/operator and permitted plan; exact existing ESP32/SIM800C board and power inventory; budget and supplier region. Blocking production: deployment host/domain, secret custody, email service, retention/legal requirements and operator approval. These do not block pure software foundations.
 
-Highest engineering risks: LTE SMS/IMS firmware incompatibility (operator HIL); ambiguous submission (durable journal/no retry); power instability (measured power budget); multipart partial delivery (segment-level evidence); tenant isolation (DB + API tests); service outages (outbox/replay); outdated local runtime (patch before network deployment). No invented certification, price, delivery success or throughput measurement is accepted as evidence.
+Highest engineering risks: SIM800C 2G availability/lifetime (operator HIL); ambiguous submission (durable journal/no retry); power instability (measured power budget); multipart partial delivery (segment-level evidence); tenant isolation (DB + API tests); service outages (outbox/replay); outdated local runtime (patch before network deployment). No invented certification, price, delivery success or throughput measurement is accepted as evidence.
 
 Pending product inputs: allowed recipient countries, expected daily segment volume, destination consent workflow and retention preference. Conservative defaults are deny-unconfigured destinations, bulk disabled, one SIM worker and 10 segments/message. Credentials, purchases and live SMS sending require concrete operator/device configuration and user authorization.
 
 ## 24. Architecture decisions
 
-See [ADR register](decisions/README.md). Accepted: modular monolith; PostgreSQL source of truth with outbox; mTLS MQTT and durable device dedup; conservative unknown status; explicit GSM-7/UCS-2 policy; USB modem abstraction. Conditional: exact hardware SKU/operator and third-party patch matrix. Deferred: billing, OTA implementation, multi-region and complex routing.
+See [ADR register](decisions/README.md). Accepted: modular monolith; PostgreSQL source of truth with outbox; mTLS MQTT and durable device dedup; conservative unknown status; explicit GSM-7/UCS-2 policy; SIM800C UART modem abstraction. Conditional: exact hardware SKU/operator and third-party patch matrix. Deferred: billing, OTA implementation, multi-region and complex routing.

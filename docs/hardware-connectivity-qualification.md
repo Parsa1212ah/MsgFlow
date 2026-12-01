@@ -4,15 +4,17 @@
 
 > Revision 4 (2026-11-30) supersedes conflicting hardware and sequencing statements below: the user selected the existing ESP32 + SIM800C, with ESP-IDF and gated Phases A-F. No C3/ESP8266 migration. See [current firmware architecture](firmware-architecture.md) and [hardware wiring/HIL specification](../hardware/prototype/esp32-sim800c.md). Phase A software preparation is authorized; physical acceptance remains pending. Earlier recommendations are preserved as history.
 
-Revision 3 — 2026-11-30. **Desk assessment complete; bench qualification not started.** No firmware, infrastructure, purchases or network hardware tests are included in this revision. This document supersedes hardware recommendations and sequencing in revisions 1–2, while preserving their history and the completed SMS planner.
+Revision 3 — 2026-11-30. **Desk assessment complete; bench qualification not started.** No firmware, infrastructure, purchases or network hardware tests are included in this revision. This document records historical research for revisions 1–2; ADR-015/019 now govern hardware and sequencing, while preserving their history and the completed SMS planner.
 
 **User-reported evidence, 2026-11-30:** the user personally tested a SIM800 module and reports that it works successfully with the local mobile network. This is positive evidence for continuing the existing local SIM800 prototype. Country/operator, exact module/firmware, SIM plan, test date, send/receive/encoding coverage and delivery reports were not specified. Do not relabel the tested module as SIM800C, infer a country, or claim the engineering team reproduced the test. Formal HCQ evidence and network-lifetime checks remain pending.
 
-## Engineering decision
+## Approved direction and historical alternatives
 
-Recommend **ESP32-C3**, using a currently supported certified module with at least 4 MiB flash; prefer an 8 MiB ordering option if the measured dual-image/diagnostic layout needs it. Use ESP-IDF C/C++ and ESP-MQTT with pinned, supported versions selected during the later implementation gate. Do not select a generic “ESP32” board without an exact orderable part/revision.
+**Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** The following C3/LTE proposal was assistant research, not user approval. Its cost and chip-specific figures must not be presented as measurements or a BOM for the existing ESP32 prototype.
 
-For a **GSM-only laboratory prototype**, retain **SIM800C** as the documented reference variant, conditional on actual local 2G service. For a **new customer product**, prefer qualification of **SIMCom A7672 LTE Cat-1 family**, choosing the regional suffix only after country/operator inputs. A7672E is an EMEA candidate, not a worldwide recommendation. LTE SMS behavior must be proven with 2G fallback disabled; an LTE data connection alone is not evidence that SMS works without 2G. No modem is production-approved yet.
+Historical, unapproved recommendation: **ESP32-C3**, using a currently supported certified module with at least 4 MiB flash; prefer an 8 MiB ordering option if the measured dual-image/diagnostic layout needs it. Use ESP-IDF C/C++ and ESP-MQTT with pinned, supported versions selected during the later implementation gate. Identify the existing ESP32 board before final wiring or flashing; this does not authorize selecting a replacement.
+
+For a **GSM-only laboratory prototype**, retain **SIM800C** as the documented reference variant, conditional on actual local 2G service. Historical production alternative, requiring explicit approval before adoption: **SIMCom A7672 LTE Cat-1 family**, choosing the regional suffix only after country/operator inputs. A7672E is an EMEA candidate, not a worldwide recommendation. LTE SMS behavior must be proven with 2G fallback disabled; an LTE data connection alone is not evidence that SMS works without 2G. No modem is production-approved yet.
 
 Keep outbound Wi-Fi → DNS → MQTT/TLS with unique device certificates, cloud-owned queues, durable local execution records and conservative unknown outcomes. No customer static IP, port forwarding or inbound cloud connection is required. Final domain, endpoint ports and hosting remain configuration.
 
@@ -20,7 +22,7 @@ Keep outbound Wi-Fi → DNS → MQTT/TLS with unique device certificates, cloud-
 
 Numbers refer to the named chip/module, not application free heap or complete board power. ESP32 is a family: classic ESP32 and ESP32-C3 are compared separately.
 
-| Criterion | ESP8266EX / ESP-WROOM-02 profile | Classic ESP32 / WROOM-32E | ESP32-C3 module — recommended |
+| Criterion | ESP8266EX / ESP-WROOM-02 profile | Classic ESP32 / WROOM-32E | ESP32-C3 module — unapproved alternative |
 | --- | --- | --- | --- |
 | CPU | Single Xtensa L106, up to 160 MHz [S1] | Dual Xtensa LX6, up to 240 MHz [S3] | Single RISC-V, up to 160 MHz [S2] |
 | RAM | Vendor documents roughly 50 kB heap+data available in connected-station setup; not total SRAM [S1] | 520 kB SRAM total; SDK/tasks reduce usable space [S3] | 400 kB SRAM total, including 16 kB cache; not 400 kB free heap [S2] |
@@ -32,7 +34,7 @@ Numbers refer to the named chip/module, not application free heap or complete bo
 | Power | Always-connected Wi-Fi costs far more than sleep figures; benchmark complete assembly | More compute available; no assumption that peak/average exceeds C3 in every workload | Datasheet examples: RX 84 mA, TX peak 335 mA at specified RF mode; deep sleep 5 µA [S2] |
 | Module cost evidence | Older does not guarantee cheaper; distributor price/stock not reliably retrieved | Manufacturer sample reference $2.50 [S8] | Manufacturer sample reference $1.90, not a delivered quote [S7] |
 | Lifecycle | NRND; series commitment 15 years from Jan 2014 [S1,S5] | Series commitment 15 years from Jan 2016 [S5] | C3 series commitment 12 years from Jan 2021 [S5]; some individual variants are EOL/NRND [S2] |
-| Decision | Existing-board experiment only | Viable alternate if already stocked or extra peripherals needed | Best balance for new gateway qualification |
+| Current disposition | Future comparison only | Existing ESP32 is approved; exact module still unknown | Unapproved research only |
 
 Longevity arithmetic corresponds approximately to 2029/2031/2033 anniversaries, **not guaranteed SKU stock, security support or service life from purchase**. Obtain supplier PCN/EOL terms for the exact module. In particular, do not buy ESP32-C3FN4 merely because “C3” is recommended: the current datasheet marks that chip variant EOL. The precise module BOM and internal chip must be verified.
 
@@ -54,9 +56,9 @@ SIM800C's published GSM bands are 850/900/1800/1900 MHz with SMS text and PDU mo
 
 | Modem option | Benefit | Qualification burden | Recommendation |
 | --- | --- | --- | --- |
-| SIM800C | Documented GSM SMS, simple UART reference | 2G lifespan, modem supply bursts, variant/firmware differences | Temporary lab/limited-market option only |
-| A7672 regional LTE Cat-1 | Migration path away from 2G-only product; regional bands [S14] | Exact suffix, firmware, AT/PDU support, IMS or other operator SMS transport, certification and power | Preferred production qualification family |
-| Existing SIM7600/EG25-G candidates | Earlier documented alternatives retained | Cost, carrier board and regional/operator validation | Fallback if Cat-1 candidate fails; not deleted from history |
+| SIM800C | Documented GSM SMS, simple UART reference | 2G lifespan, modem supply bursts, variant/firmware differences | Approved initial prototype; market lifetime remains a release gate |
+| A7672 regional LTE Cat-1 | Migration path away from 2G-only product; regional bands [S14] | Exact suffix, firmware, AT/PDU support, IMS or other operator SMS transport, certification and power | Unapproved production research |
+| Existing SIM7600/EG25-G candidates | Earlier documented alternatives retained | Cost, carrier board and regional/operator validation | Unapproved alternatives; no automatic fallback |
 
 Do not call LTE Cat-1 “GSM-only,” equate VoLTE with verified SMS, or substitute LTE-M/NB-IoT without checking SMS support. For A7672, obtain exact AT/SMS/IMS application notes and run a true LTE-only test. SIMCom's family page has regional/optional bands and is not a guarantee of a particular firmware's SMS behavior [S14]. No manufacturer lifecycle commitment or firm price was verified for the chosen cellular SKU; request both in the RFQ.
 
@@ -101,7 +103,7 @@ Canary rollout, pause controls, version telemetry and download hash/size limits 
 
 ## Secure provisioning and ownership claim
 
-Manufacturing identity and customer ownership are distinct. Provision each device with a random identity and unique key/certificate (prefer device-generated key and controlled CSR enrollment); record serial, hardware revision and certificate fingerprint. Never publish Wi-Fi passwords, private keys or claim codes in logs or test artifacts. Evaluate C3 key-protection facilities; flash encryption mitigates extraction but is not a tamper-proof guarantee.
+Manufacturing identity and customer ownership are distinct. Provision each device with a random identity and unique key/certificate (prefer device-generated key and controlled CSR enrollment); record serial, hardware revision and certificate fingerprint. Never publish Wi-Fi passwords, private keys or claim codes in logs or test artifacts. Evaluate the identified ESP32 variant’s key-protection facilities; flash encryption mitigates extraction but is not a tamper-proof guarantee.
 
 For initial customer setup, use a short physical-button window with an authenticated local provisioning channel. ESP-IDF Security 2 offers SRP6a plus AES-GCM [S18]; qualify its client UX over BLE or SoftAP. Unique proof-of-possession secret, separate from ownership claim token, protects Wi-Fi configuration. BLE/native companion requirements versus browser/SoftAP usability must be resolved before choosing final setup UI; no mobile app is implicitly added to MVP. Disable provisioning after timeout/success.
 
@@ -128,23 +130,25 @@ One-off dev-board/carrier prototype allowance: roughly $45–90 for SIM800 path 
 
 RFQ gate: get two traceable supplier quotes with quantity breaks, exact revision, lead time, PCN/EOL terms, certifications, warranty and country of origin. Avoid untraceable recycled modules. Verify antenna keep-outs and enclosure detuning, thermal margins, ESD, RF coexistence and burst-power integrity. Certified radio modules do not automatically certify the complete product; determine applicable radio/EMC/safety/environmental obligations for each sales region with a test lab. No claim of legal compliance is made. SIM800 power design must tolerate documented ~2 A transmit bursts at its specified rail; do not apply a breakout's input voltage to a bare module [S19].
 
-## Formal qualification gates and revised milestones
+## Qualification evidence mapped to the approved roadmap
+
+The [ESP32 + SIM800C A–F roadmap](firmware-architecture.md) controls implementation order. HCQ rows below are evidence categories, not a replacement roadmap or authorization to implement different hardware. Phase A software preparation exists; physical acceptance remains pending.
 
 Effort estimates assume one experienced engineer, available boards/SIMs and timely operator answers; they are not calendar commitments. Stages requiring firmware or infrastructure remain **planned only**, pending the next work instruction. Overall HCQ execution approximately 4–6 engineer-weeks, plus procurement/operator lead time; minimum soak periods contribute elapsed time.
 
 | Gate / estimate | Deliverable | Exit evidence |
 | --- | --- | --- |
 | HCQ-0 — desk assessment, completed | this matrix, recommendation, risks and sources | documentation synchronized; no hardware qualification claimed |
-| HCQ-1 — market/BOM freeze, 2–3 days | country/operator matrix, exact C3 and modem SKUs, supplier quotes | operator lifespan/plan check; LTE-only SMS requirements; prototype procurement list |
+| HCQ-1 — market/BOM freeze, 2–3 days | country/operator matrix, exact existing ESP32 board and SIM800C carrier, supplier quotes | operator lifespan/plan check; board/power inventory; prototype component list |
 | HCQ-2 — bench feasibility, 4–6 days | power/UART/Wi-Fi/TLS measurements | rail stays in specification under weak-signal TX; genuine mTLS, wrong-cert rejection; RAM gates and stack margins pass |
 | HCQ-3 — reliability/provisioning, 5–7 days | disconnect and claim/replay evidence | 1,000 reconnects; two tenants/multiple devices; expired/revoked identity and stolen/reused claim rejection; no duplicate sends |
 | HCQ-4 — update/recovery, 3–5 days | image layout, signed update and recovery evidence | tampered/wrong-target image rejected, power-cut rollback, journal preservation, controlled anti-rollback tests |
-| HCQ-5 — operator pilot, 5–7 days including soak | per-operator SMS record + qualification report | >=72-hour soak; real incoming/outgoing Persian/English/multipart; SIM removal/full-storage/power-loss; LTE candidate passes without 2G |
+| HCQ-5 — operator pilot, 5–7 days including soak | per-operator SMS record + qualification report | >=72-hour soak; real incoming/outgoing Persian/English/multipart; SIM removal/full-storage/power-loss; any future LTE testing requires explicit approval |
 | After HCQ sign-off | protocol/journal implementation, cloud fleet foundation, dashboard integration | prior product roadmap resumes using measured limits |
 
 For each qualified modem/operator pair, capture SIM plan/host network, MCC/MNC, firmware, band, registration mode, measured signal, power rail trace, send/receive outcome and delivery-report availability. At least two units per candidate should undergo power-cut/recovery tests; one lucky dev board is insufficient. Unknown submission tests must show zero automatic second submissions, even if this means unresolved outcomes. Standard tests remain hardware-independent; HIL records are separate.
 
-Risk register: **critical** 2G sunset and unproven LTE-only SMS; **high** power instability, duplicate-send boundary, identity provisioning/OTA recovery and flash corruption; **medium** Wi-Fi compatibility, credential expiry, supply variation and underestimated certification cost. Owners: hardware lead for power/RF/BOM; firmware lead for memory/journal/OTA; backend/security lead for ownership/ACL; product lead for operators/support period. One engineer may hold multiple roles, but each gate needs recorded evidence and explicit disposition.
+Risk register: **critical** SIM800C 2G availability/sunset (LTE-only SMS remains an unapproved-alternative research risk); **high** power instability, duplicate-send boundary, identity provisioning/OTA recovery and flash corruption; **medium** Wi-Fi compatibility, credential expiry, supply variation and underestimated certification cost. Owners: hardware lead for power/RF/BOM; firmware lead for memory/journal/OTA; backend/security lead for ownership/ACL; product lead for operators/support period. One engineer may hold multiple roles, but each gate needs recorded evidence and explicit disposition.
 
 ## Sources and evidence limits
 

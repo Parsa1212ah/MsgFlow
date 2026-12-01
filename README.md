@@ -2,6 +2,8 @@
 
 Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **The first prototype uses the user's existing ESP32 development board + SIM800C with ESP-IDF.** No ESP32-C3/ESP8266 switch is planned for this prototype. Exact ESP32 board and modem carrier remain to be identified.
 
+**Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** See [ADR-019: decision provenance and approval boundary](docs/decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
+
 ## Current state
 
 Phase A software preparation: an ESP-IDF 5.5.2 diagnostic project and opt-in UART jumper test are implemented. Physical Phase A validation is pending; Phases B–F have not started. The TypeScript SMS planner/tests are preserved. AT modem driver/registration, SMS firmware, Wi-Fi/MQTT, provisioning, backend and dashboard remain unimplemented. The user's prior local SIM800 success is recorded separately from repository/HIL verification.

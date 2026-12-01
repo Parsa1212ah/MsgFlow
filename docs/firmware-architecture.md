@@ -1,5 +1,7 @@
 # Firmware architecture and phase gates — revision 4
 
+**Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** [Approval record](decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
+
 Revision 5 (2026-12-01) adds the [browser onboarding/security architecture](device-onboarding.md). Hardware choice and A–F gates remain unchanged. No provisioning code is implemented; D0–D2/E1–E2 below are design-stage subdivisions for later work.
 
 2026-11-30. User-selected primary platform: **existing ESP32 + SIM800C**, ESP-IDF. ESP32-C3 is not selected; ESP8266 is a possible later comparison only. This revision supersedes prior MCU/modem recommendations and the HCQ implementation sequence. Keep HCQ risks/test criteria as qualification inputs.

@@ -6,9 +6,9 @@ Revision 5, 2026-12-01: ADR-016–018 and [onboarding architecture](../device-on
 
 2026-11-30. Accepted decisions apply to future implementation; they do not assert that services exist.
 
-Revision 2: [home gateway assessment](../home-gateway-architecture.md) supersedes original hardware/agent/transport assumptions. ADR-007 through ADR-010 define the current direction. Original decision text is retained for traceability.
+Revision 2: [home gateway assessment](../home-gateway-architecture.md) supersedes original hardware/agent/transport assumptions. ADR-007 records the historical ESP8266 proposal; ADR-015/019 govern hardware. Original decision text is retained for traceability.
 
-Revision 3: [HCQ](../hardware-connectivity-qualification.md) and ADR-011–014 now govern hardware recommendation, qualification and update strategy. ADR-007's ESP8266 target is superseded as the recommended new-product MCU. ADR-008's token fallback is not the default for C3: qualify mTLS first. No hardware acceptance or firmware implementation is implied.
+Revision 3: [HCQ](../hardware-connectivity-qualification.md) and ADR-011–014 record historical recommendations and qualification research, not hardware approval. ADR-007's ESP8266 target is superseded as the recommended new-product MCU. For the approved ESP32, qualify mTLS first; alternatives require explicit review. No hardware acceptance or firmware implementation is implied.
 
 ## ADR-001: Modular monolith — accepted
 
@@ -22,13 +22,13 @@ Context: MQTT QoS and queue retries cannot guarantee exactly-once cellular trans
 
 ## ADR-003: MQTT device certificates — amended, feasibility gate
 
-Revision 2: mTLS remains preferred, but ESP8266 memory/handshake feasibility must be measured. ADR-008 specifies the compatibility profile and controlled alternative evaluation. Do not assume a Linux TLS implementation fits the MCU.
+Current target: mTLS on ESP32; memory/handshake feasibility must be measured on the identified board. ADR-008 specifies the compatibility profile and controlled alternative evaluation. Do not assume a Linux TLS implementation fits the MCU.
 
 Context: a compromised device must not impersonate another gateway. Decision: unique client certificate, broker-bound identity, exact device topic ACL, TLS and application result acknowledgement. Alternative: shared broker password. Consequence: certificate provisioning/renewal/revocation are mandatory operational work.
 
-## ADR-004: Prototype hardware — superseded by ADR-007
+## ADR-004: Raspberry Pi research — never approved; corrected by ADR-019
 
-Decision: Raspberry Pi 4 + Quectel EG25-G Mini PCIe on powered USB carrier, Ethernet uplink first. Alternative: SIM7600 regional USB board or industrial SBC. Reason: documented Linux/AT support and hardware abstraction. Procurement requires country/operator, exact carrier power/reset data, price/availability and certification verification. No hardware has been tested.
+Assistant-proposed alternative, never approved by the user: Raspberry Pi 4 + Quectel EG25-G Mini PCIe on powered USB carrier, Ethernet uplink first. Alternative: SIM7600 regional USB board or industrial SBC. Reason: documented Linux/AT support and hardware abstraction. Procurement requires country/operator, exact carrier power/reset data, price/availability and certification verification. No hardware has been tested.
 
 ## ADR-005: Encoding policy — accepted
 
@@ -42,9 +42,9 @@ Revision 2: Node/TypeScript applies to cloud and existing tests only. Embedded f
 
 Decision: target Node 24 LTS, strict TypeScript ESM; Nest/PostgreSQL/Prisma/Redis/BullMQ/Next baseline in review. Use dependency-free Node tests for first pure domain package. Installed Node 22.21 can execute these tests; stripping types is not typechecking. Resolve and lock exact third-party patches before adding services; current Nest generator exceeds installed runtime requirements. No dependency or deployment compatibility is claimed from documentation alone.
 
-## ADR-007: Home device hardware profile — hardware recommendation superseded by ADR-011/012
+## ADR-007: Earlier ESP8266 home-device proposal — superseded by ADR-015
 
-Context: customer-owned home hardware replaces a centrally operated Linux gateway. Decision: qualify ESP8266 + SIM800 with outbound Wi-Fi cloud connectivity, UART modem abstraction, finite flash journal and watchdog. SIM800 is 2G; ESP8266 is NRND. Alternative supported MCU/LTE hardware should be evaluated before manufacturing, without silently changing the requested target. Consequence: operator coverage, power, TLS memory and lifecycle gates precede product commitment. Domain and hosting remain configurable. See assessment for manufacturer sources.
+Context: customer-owned home hardware replaces a centrally operated Linux gateway. Historical proposal: qualify ESP8266 + SIM800 with outbound Wi-Fi cloud connectivity, UART modem abstraction, finite flash journal and watchdog. SIM800 is 2G; ESP8266 is NRND. Any future alternate MCU/LTE evaluation requires explicit user approval. Consequence: operator coverage, power, TLS memory and lifecycle gates precede product commitment. Domain and hosting remain configurable. See assessment for manufacturer sources.
 
 ## ADR-008: MCU transport — proposed pending bench validation
 
@@ -52,7 +52,7 @@ Decision: prefer MQTT 3.1.1 over verified TLS with per-device mTLS, clean sessio
 
 ## ADR-009: Bounded embedded execution journal — accepted design, unimplemented
 
-Decision: cloud owns unsent work; device journals execution boundaries, results and incoming events with torn-write detection and bounded storage. Unknown outcomes never auto-resend. Reconnection replays results before new commands; execution tombstones plus expiry and trusted time guard late duplicates. Alternative SQLite/Linux storage does not apply to ESP8266. Consequence: flash endurance/power-cut tests and capacity backpressure are release gates; no unlimited offline or exactly-once claim.
+Decision: cloud owns unsent work; device journals execution boundaries, results and incoming events with torn-write detection and bounded storage. Unknown outcomes never auto-resend. Reconnection replays results before new commands; execution tombstones plus expiry and trusted time guard late duplicates. Alternative SQLite/Linux storage does not apply to the ESP32 firmware. Consequence: flash endurance/power-cut tests and capacity backpressure are release gates; no unlimited offline or exactly-once claim.
 
 ## ADR-010: Customer ownership and fleet isolation — accepted design, unimplemented
 
@@ -60,17 +60,17 @@ Decision: per-device bootstrap/operational identities, authenticated one-time cl
 
 ## ADR-011: Prefer ESP32-C3 — superseded for this prototype by ADR-015
 
-Context: ESP8266 memory, lifecycle and secure recovery constraints are material for unattended customer devices. Decision: recommend a supported ESP32-C3 module with at least 4 MiB flash, selecting 8 MiB if measured image/journal layout requires it. Classic ESP32 remains an alternate; ESP8266 is existing-hardware experimentation only. Consequence: C/C++ ESP-IDF firmware is planned, exact SKU/SDK and memory/power tests are mandatory. No purchase or toolchain implementation in this phase.
+Context: ESP8266 memory, lifecycle and secure recovery constraints are material for unattended customer devices. Historical assistant recommendation, not adopted: consider a supported ESP32-C3 module with at least 4 MiB flash, selecting 8 MiB if measured image/journal layout requires it. In that historical comparison classic ESP32 was called an alternate; ADR-015 now makes the existing ESP32 primary. ESP8266 remains future comparison research only. Consequence: C/C++ ESP-IDF firmware is planned, exact SKU/SDK and memory/power tests are mandatory. No purchase or toolchain implementation in this phase.
 
-## ADR-012: Separate GSM prototype from production modem — recommended, operator gate
+## ADR-012: LTE modem comparison — unapproved alternative research
 
-Decision: SIM800C is a conditional 2G reference prototype; prefer a SIMCom A7672 regional LTE Cat-1 candidate for production qualification. No global suffix is selected without country/operator data. LTE-only SMS, PDU/Unicode, firmware and operator-plan compatibility must be proven, not inferred from LTE/VoLTE labels. Consequence: 2G sunset, regional bands, price/lifecycle quotes and real-network tests can block SKU approval while software architecture remains independent.
+Historical assistant recommendation: compare SIM800C with a SIMCom A7672 regional LTE Cat-1 candidate. This was not approval to replace SIM800C, which is the approved prototype modem. Any alternate modem work requires explicit user approval. No global suffix is selected without country/operator data. LTE-only SMS, PDU/Unicode, firmware and operator-plan compatibility must be proven, not inferred from LTE/VoLTE labels. Consequence: 2G sunset, regional bands, price/lifecycle quotes and real-network tests can block SKU approval while software architecture remains independent.
 
 Evidence update: user reports successful local SIM800 testing. Retain that existing module for the local prototype; exact variant/operator and test scope are unspecified. SIM800C is a documented reference recommendation, not an assertion about the user's module. No repeat test or long-term network guarantee is inferred.
 
 ## ADR-013: Formal HCQ phase — accepted workflow
 
-Decision: insert HCQ-0 desk assessment through HCQ-5 operator pilot ahead of further product implementation. Measure TLS/heap/power, reconnects, flash durability, ownership and OTA/recovery. All benchmarks and cost allowances are labeled estimates until observed/quoted. Consequence: docs-only work now; later test firmware/infrastructure requires the next work instruction, and production awaits recorded gate sign-off. Existing planner/tests remain unchanged.
+Decision: insert HCQ-0 desk assessment through HCQ-5 operator pilot ahead of further product implementation. Measure TLS/heap/power, reconnects, flash durability, ownership and OTA/recovery. All benchmarks and cost allowances are labeled estimates until observed/quoted. Historical consequence: this assessment was documentation only; ADR-015 subsequently authorized Phase A, and production awaits recorded gate sign-off. Existing planner/tests remain unchanged.
 
 ## ADR-014: Signed dual-slot OTA and controlled recovery — proposed, unimplemented
 
@@ -91,3 +91,13 @@ Wi-Fi configuration remains device-local; factory identity authenticates hardwar
 ## ADR-018: Configuration reset is not ownership release — accepted design, unimplemented
 
 Local reset clears Wi-Fi/sessions/preferences after deliberate button confirmation, retaining factory identity, ownership and unresolved submission evidence. Repeated connectivity failure does not expose an owned device's AP automatically. Resale requires authenticated owner release, credential revocation, journal/data reconciliation, generation change and fresh claim; offline transfer stays pending. This prevents theft via reset and duplicate sends from erased evidence, at the cost of a separate explicit release workflow.
+
+## ADR-019: Hardware approval and provenance — accepted
+
+2026-12-01, explicit user correction. The approved initial prototype is the existing **ESP32 + SIM800C**, running **ESP-IDF** in a standalone customer-home device. Home Wi-Fi supplies the outbound internet connection to a configurable cloud domain using **MQTT over TLS**; SIM800C supplies cellular SMS. Cellular internet fallback is not part of this approval. Exact board/carrier, power interface and pin mapping still require inspection and physical validation.
+
+Investigation: the preserved original brief's section 5 contained “One Linux-based SBC” and SIM7600/Quectel candidates. It did not select Raspberry Pi 4 or EG25-G. The assistant introduced that specific combination in engineering-review.md sections 5–7, then incorrectly wrote “selected prototype architecture” and recorded it as a decision in ADR-004. That was an assistant inference promoted to approval, not a user decision. Subsequent amendment headers left contradictory current-authority statements in place. The user's explicit hardware instructions are controlling; the original brief is retained as historical source material, not hardware authorization.
+
+Disposition: Pi/EG25-G, industrial SBC, ESP32-C3, ESP8266 and alternative LTE modem comparisons are retained as unapproved research. No different MCU, Linux SBC or modem may be introduced into implementation, procurement or the active roadmap without explicit user approval. A qualification failure blocks the affected gate and is reported to the user; it does not authorize an automatic hardware substitution.
+
+Implementation authority remains ADR-015 and firmware-architecture.md: A hardware validation, B SIM800C AT/registration, C SMS, D Wi-Fi/TLS/MQTT, E cloud registration/execution, F reliability/OTA/integration. Existing software, tests, onboarding design and uncertain-submission protection are preserved. Phase A physical acceptance remains pending; no new wiring or hardware test result is asserted by this correction.

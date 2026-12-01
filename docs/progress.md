@@ -1,5 +1,14 @@
 # Progress report
 
+## 2026-12-01: hardware decision provenance correction
+
+Investigated the preserved brief, Phase 0 review and ADR history. The brief named a generic Linux SBC and modem candidates; the assistant introduced Pi 4 + EG25-G and incorrectly labeled its recommendation selected. No user approval supported that wording. ADR-004 is corrected to an unapproved alternative and ADR-019 records the cause and controlling user instruction.
+
+Approved: existing ESP32 + SIM800C, ESP-IDF, standalone home deployment, Wi-Fi internet and outbound MQTT over TLS. Synchronized requirements, reviews, comparisons, README, hardware and firmware references. C3/ESP8266/Linux/LTE comparisons remain historical research; no MCU/SBC/modem substitution without explicit user approval. Qualification failure blocks a gate rather than authorizing a replacement. Active roadmap remains A–F with physical Phase A pending.
+
+Documentation only: no code, tests, pin assignments or credentials changed; no physical tests performed. Verification: npm test passed 8/8; SMS source and test SHA-256 hashes match the preserved baseline. No firmware rebuild was needed for documentation-only changes. Earlier dated recommendations below describe assistant research, not approved hardware decisions.
+
+
 ## 2026-12-01: wiring documentation clarification
 
 Reviewed existing hardware specification, firmware GPIO/Kconfig, README and roadmap. Expanded hardware/prototype/esp32-sim800c.md in place as the single wiring authority; no duplicate hardware-wiring file created. Connection table now includes roles/GPIO proposals, signal direction, voltage domain, required components, mandatory/optional status, supplies/common ground, reset/PWRKEY and unused status/control signals. Added unsafe-connection guidance and exact board/PSU photo/marking checklist; updated README/firmware/roadmap section links.
@@ -24,11 +33,11 @@ Verification: IDF 5.5.2 safe and enabled-loopback images both built successfully
 
 ## Latest session: formal Hardware and Connectivity Qualification
 
-Completed desk research and comparison matrix for ESP8266, classic ESP32 and ESP32-C3; documented SIM800/2G examples, LTE candidate qualification, mTLS memory/validation gates, reconnect tests, OTA/rollback, secure provisioning and claim, cost allowances and production concerns. New authoritative document: hardware-connectivity-qualification.md. Synchronized README, requirements precedence, both earlier architecture reviews, ADRs 011–014 and this report; previous documents and implementation preserved.
+Completed desk research and comparison matrix for ESP8266, classic ESP32 and ESP32-C3; documented SIM800/2G examples, LTE candidate qualification, mTLS memory/validation gates, reconnect tests, OTA/rollback, secure provisioning and claim, cost allowances and production concerns. Research document: hardware-connectivity-qualification.md (hardware authority is now ADR-015/019). Synchronized README, requirements precedence, both earlier architecture reviews, ADRs 011–014 and this report; previous documents and implementation preserved.
 
-Recommendations: ESP32-C3; SIM800C for an operator-qualified 2G lab only; regional A7672 LTE Cat-1 family for production qualification, exact variant pending target markets. Outbound Wi-Fi/MQTT mTLS, configurable domain, cloud queues and conservative unknown outcomes remain. No new firmware, infrastructure, dependencies or hardware purchases.
+Historical assistant recommendations, never approved as hardware selection: ESP32-C3; SIM800C for an operator-qualified 2G lab only; regional A7672 LTE Cat-1 family for production qualification, exact variant pending target markets. Outbound Wi-Fi/MQTT mTLS, configurable domain, cloud queues and conservative unknown outcomes remain. No new firmware, infrastructure, dependencies or hardware purchases.
 
-New user evidence: the user personally tested SIM800 successfully on their local network. Recorded as user-reported prototype evidence, not independently reproduced or a claim of SIM800C identity. The existing tested SIM800 can remain the local prototype modem while exact variant/operator, coverage of tests and service-lifetime evidence are collected. Production LTE recommendation remains conditional and does not invalidate that local success.
+New user evidence: the user personally tested SIM800 successfully on their local network. Recorded as user-reported prototype evidence, not independently reproduced or a claim of SIM800C identity. The existing tested SIM800 can remain the local prototype modem while exact variant/operator, coverage of tests and service-lifetime evidence are collected. The unapproved production LTE research remains conditional and does not invalidate that local success.
 
 Roadmap: HCQ-0 desk assessment complete; HCQ-1 market/SKU/RFQ pending, then bench TLS/power, reliability/claim, OTA/recovery and operator pilot gates. Estimated execution 4–6 engineer-weeks plus procurement/operator delays after authorization. Target countries/operators remain unknown; sample sunset notices are not an approved launch-market matrix. Hardware cost allowances are not supplier quotes.
 

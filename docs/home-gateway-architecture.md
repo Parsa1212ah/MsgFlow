@@ -6,17 +6,17 @@
 
 Date: 2026-11-30. Status: proposed architecture and qualification plan, not firmware implementation. This revision takes precedence over conflicting hardware, agent and transport assumptions in the [original engineering review](engineering-review.md). [Requirement amendment](requirements-home-gateway.md) defines the new product scope. Existing SMS segmentation and tests remain unchanged.
 
-> Revision 3: [Hardware and Connectivity Qualification](hardware-connectivity-qualification.md) now governs MCU/modem recommendation, security/update qualification and milestone order. ESP32-C3 replaces ESP8266 as the recommended new-product MCU; SIM800C remains a conditional 2G lab reference and regional LTE Cat-1 is the preferred production qualification path. ESP8266-specific budgets and firmware directory examples below are historical. Outbound connectivity, cloud queues, bounded commands, tenant isolation and conservative execution semantics remain active. No hardware is qualified and no firmware implementation has started.
+> HCQ retains alternative hardware research and qualification criteria. It does not select hardware or override ADR-015/019 and the firmware A–F roadmap.
 
 ## Recommendation and decision changes
 
-Adopt a cloud-managed fleet of customer-owned devices, each with one ESP8266, one SIM800-family modem and one SIM initially. The ESP8266 uses home Wi-Fi for cloud connectivity; SIM800 provides cellular SMS. No GPRS internet fallback is assumed. Keep a hardware-independent protocol so a later MCU or LTE modem can be qualified without changing customer API contracts.
+Adopt a cloud-managed fleet of customer-owned devices, each with the existing ESP32, one SIM800C modem and one SIM initially. The ESP32 uses home Wi-Fi for cloud connectivity; SIM800 provides cellular SMS. No GPRS internet fallback is assumed. Keep a hardware-independent protocol so any explicitly user-approved future hardware can be qualified without changing customer API contracts.
 
 Recommend outbound MQTT over TLS, subject to a hardware feasibility gate. Keep the backend modular monolith, PostgreSQL/outbox, Redis/BullMQ, tenant isolation and conservative SMS outcome model. Do not restart the repository or port the TypeScript package onto the MCU.
 
-| Original decision | Revision / reason |
+| Earlier proposal / assumption | Current direction / reason |
 | --- | --- |
-| Pi + EG25-G, Linux, LTE prototype | ESP8266 + SIM800 qualification target; SIM800 requires 2G, not LTE |
+| Pi + EG25-G/Linux proposal (never approved) | Existing ESP32 + SIM800C with ESP-IDF; SIM800C requires 2G, not LTE |
 | Node agent, SQLite, systemd, USB | C/C++ firmware, bounded flash journal, MCU watchdog and UART adapter |
 | One gateway platform MVP | Multiple tenants and devices in MVP; one modem/SIM per device, no cross-customer routing |
 | MQTT 5 with persistent 24-hour session | MQTT 3.1.1 compatibility profile, clean sessions, cloud-owned offline backlog; MQTT 5 optional later |
@@ -28,6 +28,8 @@ Recommend outbound MQTT over TLS, subject to a hardware feasibility gate. Keep t
 
 ## Hardware feasibility and product risks
 
+ESP8266-specific measurements below are retained alternative research, not ESP32 budgets or implementation instructions. Qualify the actual ESP32 board with the current firmware and wiring specifications.
+
 Espressif lists ESP8266EX as NRND, up to 160 MHz, with roughly 50 kB available heap plus data in the documented connected-station configuration. It uses external flash and 2.4 GHz Wi-Fi. These are vendor constraints, not measured free heap for MsgFlow. Exact module and flash size must be identified. [ESP8266EX datasheet](https://documentation.espressif.com/0a-esp8266ex_datasheet_en.html)
 
 The ESP8266 Arduino BearSSL documentation describes approximately 6 kB secondary stack and 22 kB per-connection buffers. MFLN can reduce buffers only when negotiated with a compatible server; shrinking an MQTT packet does not constrain TLS record size. TLS handshakes and client authentication must be profiled alongside UART handling. Use one TLS connection at a time, bounded allocations and certificate chains; never use insecure certificate acceptance. [BearSSL documentation](https://arduino-esp8266.readthedocs.io/en/latest/esp8266wifi/bearssl-client-secure-class.html)
@@ -38,7 +40,7 @@ SIMCom's SIM800 hardware guide describes transmit bursts up to 2 A. Design a ded
 
 | Risk | Consequence | Qualification / mitigation |
 | --- | --- | --- |
-| 2G unavailable or withdrawn | No SMS even with working Wi-Fi | Per-country/operator coverage and service-lifetime checks before sales; qualify LTE alternative separately |
+| 2G unavailable or withdrawn | No SMS even with working Wi-Fi | Per-country/operator coverage and service-lifetime checks before sales; report market blockers; alternative modem qualification needs explicit user approval |
 | Small/fragmented heap | TLS failure, reset, missed UART data | Measure minimum free heap and largest block through repeated handshakes, receive bursts and modem operations |
 | TLS CPU stalls / blocking AT code | UART overrun or watchdog reset | Nonblocking state machine, bounded RX ring, hardware UART, short cooperative work slices; handshake only when modem is idle where possible |
 | Flash exhaustion / wear | Lost results or duplicate risk | Append-only journal, CRC/commit records, bounded compaction and endurance budget; never write every heartbeat |
@@ -47,7 +49,7 @@ SIMCom's SIM800 hardware guide describes transmit bursts up to 2 A. Design a ded
 | Physical credential extraction | Device impersonation | Unique revocable credentials, minimal scopes, suspicious-session alerts; no tamper-proof claim |
 | Fleet update failure | Unserviceable devices | Signed release design and wired recovery initially; OTA/rollback requires measured partition and bootloader support |
 
-For production hardware, ESP8266 lifecycle and RAM constraints plus SIM800's 2G dependence are significant concerns. Recommendation: qualify the requested combination for a constrained prototype, and compare a currently supported MCU and LTE modem before manufacturing commitment. No replacement hardware is silently selected here, and NRND is not a claim that existing ESP8266 devices cannot work.
+Qualify the existing ESP32 + SIM800C for the initial prototype. SIM800C 2G availability and service lifetime remain release gates. ESP8266 lifecycle research does not justify replacing the approved ESP32; any alternative MCU or modem requires explicit user approval.
 
 ## Cloud and network architecture
 
@@ -59,8 +61,8 @@ flowchart LR
   DB --> Worker[Fair per-device scheduler]
   Worker <--> Queue[(Redis / BullMQ)]
   Worker --> Broker[MQTT TLS endpoint]
-  HomeA[Home A ESP8266] -->|Outbound TLS through NAT| Broker
-  HomeB[Home B ESP8266] -->|Outbound TLS through NAT| Broker
+  HomeA[Home A ESP32 + SIM800C] -->|Outbound TLS through NAT| Broker
+  HomeB[Home B ESP32 + SIM800C] -->|Outbound TLS through NAT| Broker
   HomeA <--> SIMA[UART / SIM800 / SIM]
   HomeB <--> SIMB[UART / SIM800 / SIM]
   Broker --> Ingest[Result / event ingestion]
@@ -143,11 +145,13 @@ Capacity is measured by concurrent sockets, TLS handshakes/s, messages/s, DB wri
 
 ## Firmware and repository plan
 
-Retain packages/sms-core and tests unchanged. Add firmware/esp8266 only during implementation, with a pinned C/C++ SDK/toolchain and explicit board flash layout. Keep cloud code in TypeScript. Shared schema fixtures and golden PDU/segmentation vectors cross the language boundary; do not assume native code imports the TS package. Firmware modules: provisioning/config, identity/TLS, MQTT, protocol validation, durable journal, AT state machine, SIM800 profiles, receive spool and diagnostics/watchdog. Abstract modem operations so model-specific commands, baud/pin setup, storage selection and delivery-report support are capability-driven and server-allowlisted, not guessed from a family name.
+Retain packages/sms-core and tests unchanged. Use the existing firmware/esp32 ESP-IDF project and explicit, board-qualified flash layout. Keep cloud code in TypeScript. Shared schema fixtures and golden PDU/segmentation vectors cross the language boundary; do not assume native code imports the TS package. Firmware modules: provisioning/config, identity/TLS, MQTT, protocol validation, durable journal, AT state machine, SIM800 profiles, receive spool and diagnostics/watchdog. Abstract modem operations so model-specific commands, baud/pin setup, storage selection and delivery-report support are capability-driven and server-allowlisted, not guessed from a family name.
 
-OTA remains unimplemented. Design signed manifests, authenticated download, anti-rollback policy and wired rescue before distributing unattended devices. ESP8266 Arduino supports signed updates, but physical serial reflashing remains possible; signed OTA is not equivalent to hardware-rooted secure boot. Test actual flash partition/update failure behavior before promising rollback. [ESP8266 OTA documentation](https://arduino-esp8266.readthedocs.io/en/latest/ota_updates/readme.html)
+OTA remains unimplemented. Design signed manifests, authenticated download, anti-rollback policy and wired rescue before distributing unattended devices. Historical alternative research: ESP8266 Arduino supports signed updates, but physical serial reflashing remains possible; signed OTA is not equivalent to hardware-rooted secure boot. Test actual flash partition/update failure behavior before promising rollback. [ESP8266 OTA documentation](https://arduino-esp8266.readthedocs.io/en/latest/ota_updates/readme.html)
 
-## Implementation sequence and acceptance gates
+## Historical revision 2 sequence — superseded by current A–F gates
+
+Use [firmware architecture](firmware-architecture.md) for all future implementation. The following table preserves assessment history only; its stage letters are not the current A–F phases.
 
 | Stage | Work | Required evidence before moving on |
 | --- | --- | --- |
@@ -159,8 +163,8 @@ OTA remains unimplemented. Design signed manifests, authenticated download, anti
 | F — integrated pilot | home Wi-Fi + real modem/operator, dashboard and APIs | real send/inbox/Persian/multipart, public-IP/router/cloud resets, DNS change, 72-hour soak and measured power/heap |
 | G — customer release | onboarding usability, security update/recovery, operator qualification and infrastructure | support matrix, signed release/recovery evidence, load limits, backup/restore and customer documentation |
 
-No implementation beyond documentation is authorized by this assessment step. Existing unit tests validate only the preserved planner; simulator tests cannot prove flash atomicity, RF behavior or TLS memory fit. Production go/no-go depends on B/F/G, especially viable 2G service and lifecycle support.
+This assessment originally authorized documentation only; subsequent ADR-015 authorized Phase A software preparation. Physical Phase A acceptance is still pending. Existing unit tests validate only the preserved planner; simulator tests cannot prove flash atomicity, RF behavior or TLS memory fit. Production go/no-go depends on B/F/G, especially viable 2G service and lifecycle support.
 
 ## Inputs needed later, without blocking this design
 
-Exact ESP8266 board/module and flash size; SIM800 variant, breakout schematic and firmware; intended countries/operators; expected daily segment volume and offline duration; provisioning/manufacturing method; supported home-router/security modes. Domain, hosting, certificates and credentials are deliberately deferred and configurable. No purchase, deployment, live SMS or claim of hardware qualification is made here.
+Exact existing ESP32 board/module and flash size; SIM800C carrier, breakout schematic and firmware; intended countries/operators; expected daily segment volume and offline duration; provisioning/manufacturing method; supported home-router/security modes. Domain, hosting, certificates and credentials are deliberately deferred and configurable. No purchase, deployment, live SMS or claim of hardware qualification is made here.

@@ -1,5 +1,7 @@
 # ESP32 Phase A firmware
 
+**Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** [Approval record](../../docs/decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
+
 Baseline: installed ESP-IDF **5.5.2**, classic `esp32` compile target. Exact user's board remains unconfirmed; this is not a board identification. No C3/8266 migration. See [hardware specification](../../hardware/prototype/esp32-sim800c.md) before connecting hardware.
 
 Use the existing specification's [Conditional pin assignments](../../hardware/prototype/esp32-sim800c.md#conditional-pin-assignments), [Power and protection](../../hardware/prototype/esp32-sim800c.md#power-and-protection) and [Inspection evidence required](../../hardware/prototype/esp32-sim800c.md#inspection-evidence-required) sections as the single wiring authority. Firmware GPIO25/26 are a conditional test profile, not proof of header compatibility; GPIO27 PWRKEY control is not implemented. Do not infer extra pins from SDK defaults.

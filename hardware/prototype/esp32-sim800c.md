@@ -1,5 +1,7 @@
 # Phase A: ESP32 + SIM800C hardware interface
 
+**Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** [Approval record](../../docs/decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
+
 Revision 4, 2026-11-30. **Existing ESP32 board + SIM800C are the selected prototype.** Exact board/carrier identification and physical validation remain pending. This is a conditional signal-level wiring specification, not approval to connect unidentified header pins. No ESP32-C3/ESP8266 substitution.
 
 Wiring clarification updated 2026-12-01. **This file is the single authoritative wiring document; no duplicate `docs/hardware-wiring.md` is needed.** Use “Conditional pin assignments” for connections, “Power and protection” for supplies, and “Inspection evidence required” before assembly. No connection has been verified on the user's exact boards.

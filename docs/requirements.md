@@ -6,7 +6,9 @@
 
 > Preserved original brief. The [customer home gateway amendment](requirements-home-gateway.md) supersedes the Linux SBC/LTE-first hardware, single-gateway platform MVP and associated agent assumptions. Read the amendment and [revision 2 assessment](home-gateway-architecture.md) for current requirements. The original text below remains for traceability.
 
-> Revision 3 adds a formal [Hardware and Connectivity Qualification phase](hardware-connectivity-qualification.md) before firmware/infrastructure implementation. Its hardware recommendations and qualification gates take precedence; previous code and original requirements remain preserved.
+> Historical HCQ recommendations are research only; they do not override the approved ESP32 + SIM800C direction. See [ADR-019](decisions/README.md#adr-019-hardware-approval-and-provenance--accepted) for provenance and the explicit approval rule.
+
+> **Archived source text below:** Linux/SBC/LTE instructions in this original brief are superseded, not current implementation requirements. The brief did not approve Raspberry Pi 4 + EG25-G.
 
 ## Role
 
