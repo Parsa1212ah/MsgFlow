@@ -22,6 +22,14 @@
 static const char *TAG = "sms_test";
 static const char TEST_MESSAGE[] =
     "سلام! این یک پیام آزمایشی از دستگاه MsgFlow مبتنی بر ESP32 و SIM800C است.";
+/*
+ * Keep the maximum multipart workspace out of app_main's task stack. Ten PDU
+ * buffers are several KiB and reserving them in this function's stack frame
+ * can corrupt adjacent heap metadata before the first statement executes.
+ * The diagnostic is single-shot/single-threaded and wipes this storage after
+ * encoding/submission.
+ */
+static msgflow_sms_pdu_segment_t s_segments[MSGFLOW_SMS_MAX_SEGMENTS];
 
 static esp_err_t persist_test_state(nvs_handle_t journal, uint8_t state, const char *label)
 {
@@ -242,13 +250,13 @@ esp_err_t board_sim800c_sms_test(void)
         nvs_close(journal);
         return err;
     }
-    msgflow_sms_pdu_segment_t segments[MSGFLOW_SMS_MAX_SEGMENTS];
     size_t segment_count = 0;
     const uint8_t concat_reference = (uint8_t)esp_random();
     err = msgflow_sms_encode_ucs2_submit(destination, TEST_MESSAGE, concat_reference,
-                                         segments, &segment_count);
+                                         s_segments, &segment_count);
     memset(destination, 0, sizeof(destination));
     if (err != ESP_OK) {
+        memset(s_segments, 0, sizeof(s_segments));
         ESP_LOGE(TAG, "PDU encoding failed error=%s", esp_err_to_name(err));
         nvs_close(journal);
         return err;
@@ -264,7 +272,7 @@ esp_err_t board_sim800c_sms_test(void)
     err = command_expect_ok("AT+CMGF=0", 2000);
     if (err == ESP_OK) {
         for (size_t i = 0; i < segment_count; ++i) {
-            err = submit_segment(&segments[i], i + 1, segment_count, journal);
+            err = submit_segment(&s_segments[i], i + 1, segment_count, journal);
             if (err != ESP_OK) {
                 ESP_LOGE(TAG, "stopping multipart sequence failed_segment=%u no_resend=true",
                          (unsigned)(i + 1));
@@ -272,7 +280,7 @@ esp_err_t board_sim800c_sms_test(void)
             }
         }
     }
-    memset(segments, 0, sizeof(segments));
+    memset(s_segments, 0, sizeof(s_segments));
     const esp_err_t close_err = sim800c_uart_close();
     if (err == ESP_OK && close_err != ESP_OK) err = close_err;
     if (err == ESP_OK) {

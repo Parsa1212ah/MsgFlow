@@ -1,5 +1,11 @@
 # Progress report
 
+## 2026-12-01: physical SMS test crash diagnosis and stack fix
+
+User-supplied runtime evidence shows the modem preflight passed (`AT`, SIM READY, home registration and CSQ 31), then the first SMS image panicked in `nvs_flash_init` before `AT+CMGF=0`, `AT+CMGS` or Ctrl+Z. The backtrace and frame layout identify main-task stack exhaustion: the ten-segment PDU array reserved several KiB in `board_sim800c_sms_test`, corrupting heap metadata before NVS allocated its partition table. Therefore this run submitted no SMS and provides no modem-acceptance or receipt evidence.
+
+Moved the fixed multipart workspace to static storage and retained explicit wiping after encoding/submission. This preserves bounded memory, one-shot behavior and SAFE_BOOT. Verification and commit identity are reported after execution; the corrected image still requires a new physical run.
+
 ## 2026-12-01: first one-shot Persian SMS transmission image
 
 Implemented an opt-in ESP32 + SIM800C test image without changing SAFE_BOOT or enabling production modem operation. Iranian mobile normalization is independent of SMS encoding and accepts the four approved local/international forms while rejecting malformed input. A fixed-memory encoder creates GSM PDU-mode SMS-SUBMIT frames with UCS-2 and concatenation UDH; the exact 73-unit Persian message produces two parts (67 + 6). The UART flow selects `AT+CMGF=0`, supplies the TPDU length excluding the SMSC length, waits for the prompt, sends Ctrl+Z once, and requires `+CMGS` plus final `OK` with bounded timeouts and sanitized errors.
