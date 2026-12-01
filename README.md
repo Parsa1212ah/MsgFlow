@@ -6,7 +6,7 @@ Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **
 
 ## Current state
 
-Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and a separate bounded SIM800C AT diagnostic. The AT image sends only `AT`, `ATI`, `AT+CPIN?`, `AT+CREG?`, and `AT+CSQ` after explicit build gates; it is not automatic modem operation. User-supplied output confirms UART, identity response, SIM readiness and signal queries passed; execution of the new registration query is pending. The production AT driver, SMS firmware, Wi-Fi/MQTT, provisioning, backend and dashboard remain unimplemented. The TypeScript SMS planner/tests are preserved.
+Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and a separate bounded SIM800C AT diagnostic. User-supplied output confirms UART, SIM readiness, home registration and signal queries. Phase C preparation adds an independently gated, one-shot Persian multipart PDU transmission image with an NVS no-resend journal; it is not automatic production modem operation, and no physical send is claimed from repository verification. The production AT engine, inbound SMS, Wi-Fi/MQTT, provisioning, backend and dashboard remain unimplemented. The TypeScript SMS planner/tests are preserved and now include Iranian-number normalization.
 
 - [Current firmware architecture and Aâ€“F roadmap](docs/firmware-architecture.md)
 - [First-time setup and secure ownership design](docs/device-onboarding.md): browser flow, state machine, local HTTPS/PKI gate, API/MQTT contracts, reset/transfer and LED/button behavior. Architecture only; not implemented.

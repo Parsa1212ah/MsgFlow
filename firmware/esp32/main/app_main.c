@@ -23,7 +23,9 @@ void app_main(void)
 {
     ESP_LOGI(TAG, "stage=app_entry IDF=%s reset_reason=%d", esp_get_idf_version(),
              (int)esp_reset_reason());
-#ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
+#ifdef CONFIG_MSGFLOW_SMS_TEST
+    ESP_LOGI(TAG, "stage=safety_policy one-shot authorized SMS test; no automatic resend or background operation");
+#elif defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC)
     ESP_LOGI(TAG, "stage=safety_policy bounded allowlisted AT diagnostic; no SMS, network clients or credential access");
 #else
     ESP_LOGI(TAG, "stage=safety_policy no modem commands, network initialization or credential access");
@@ -54,22 +56,36 @@ void app_main(void)
         ESP_LOGW("gpio", "snapshot_unavailable error=%s", esp_err_to_name(gpio_result));
     }
     ESP_LOGI("gpio", "snapshot_complete; configuration is not wiring or voltage verification");
-#ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
+#ifdef CONFIG_MSGFLOW_SMS_TEST
+    ESP_LOGI("sim800c", "state=SMS_TEST_PENDING bounded preflight and PDU submission configured");
+    ESP_LOGI("at", "commands=AT,ATI,AT+CPIN?,AT+CREG?,AT+CSQ,AT+CMGF=0,AT+CMGS; payloads redacted");
+#elif defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC)
     ESP_LOGI("sim800c", "state=DIAGNOSTIC_PENDING bounded read-only AT sequence configured");
-    ESP_LOGI("at", "commands=AT,ATI,AT+CPIN?,AT+CSQ raw identification and payload logging prohibited");
+    ESP_LOGI("at", "commands=AT,ATI,AT+CPIN?,AT+CREG?,AT+CSQ raw identification and payload logging prohibited");
 #else
     ESP_LOGI("sim800c", "state=NOT_INITIALIZED driver_not_implemented; no UART AT traffic");
     ESP_LOGI("at", "state=INACTIVE no commands/responses/timeouts observed; raw payload logging prohibited");
     ESP_LOGW("sim", "state=NOT_QUERIED SIM presence/PIN/readiness unknown");
 #endif
-#ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
+#if defined(CONFIG_MSGFLOW_SMS_TEST) || defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC)
     ESP_LOGI("registration", "state=DIAGNOSTIC_PENDING command=AT+CREG? bounded polling enabled");
 #else
     ESP_LOGW("registration", "state=NOT_QUERIED network registration command is outside SAFE_BOOT");
 #endif
     ESP_LOGI("wifi", "state=NOT_INITIALIZED client_not_implemented; no credentials loaded");
     ESP_LOGI("mqtt_tls", "state=NOT_INITIALIZED client_not_implemented; DNS/TLS/auth not attempted");
-#ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
+#ifdef CONFIG_MSGFLOW_SMS_TEST
+    ESP_LOGW(TAG, "stage=opt_in_sms_test physical receipt must be verified separately");
+    esp_err_t result = board_sim800c_at_diagnostic();
+    if (result != ESP_OK) {
+        ESP_LOGE("sms_test", "PREFLIGHT_FAIL: %s; no SMS submitted", esp_err_to_name(result));
+    } else {
+        ESP_LOGI("sms_test", "preflight passed; entering one-shot PDU submission test");
+        result = board_sim800c_sms_test();
+        if (result != ESP_OK) ESP_LOGE("sms_test", "SMS_TEST_STOPPED: %s", esp_err_to_name(result));
+        else ESP_LOGW("sms_test", "MODEM_ACCEPTED_ALL_SEGMENTS receipt_verified=false test_success=false");
+    }
+#elif defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC)
     ESP_LOGI("phase_a", "AT diagnostic enabled; no SMS, Wi-Fi, MQTT or credentials in this image");
     ESP_LOGW(TAG, "stage=opt_in_at_diagnostic verified wiring and power required");
     const esp_err_t result = board_sim800c_at_diagnostic();

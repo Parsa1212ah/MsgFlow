@@ -33,6 +33,15 @@ test('Persian, mixed text and UCS-2 boundaries', () => {
   }
 });
 
+test('exact MsgFlow Persian transmission message requires two UCS-2 parts', () => {
+  const message = 'سلام! این یک پیام آزمایشی از دستگاه MsgFlow مبتنی بر ESP32 و SIM800C است.';
+  const result = planSms(message);
+  assert.equal(result.encoding, 'UCS-2');
+  assert.equal(result.units, 73);
+  assert.deepEqual(result.segments.map(part => part.units), [67, 6]);
+  assert.equal(result.segments.map(part => part.text).join(''), message);
+});
+
 test('Greek GSM characters and non-GSM accented letters differ', () => {
   assert.equal(planSms('ΔΦΓΛΩΠΨΣΘΞ').encoding, 'GSM-7');
   assert.equal(planSms('á').encoding, 'UCS-2');

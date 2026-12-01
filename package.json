@@ -5,6 +5,6 @@
   "type": "module",
   "engines": { "node": ">=22.21.0" },
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/segments.test.ts"
+    "test": "node --experimental-strip-types --test tests/segments.test.ts tests/phone-numbers.test.ts"
   }
 }

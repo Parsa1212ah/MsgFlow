@@ -1,5 +1,13 @@
 # Progress report
 
+## 2026-12-01: first one-shot Persian SMS transmission image
+
+Implemented an opt-in ESP32 + SIM800C test image without changing SAFE_BOOT or enabling production modem operation. Iranian mobile normalization is independent of SMS encoding and accepts the four approved local/international forms while rejecting malformed input. A fixed-memory encoder creates GSM PDU-mode SMS-SUBMIT frames with UCS-2 and concatenation UDH; the exact 73-unit Persian message produces two parts (67 + 6). The UART flow selects `AT+CMGF=0`, supplies the TPDU length excluding the SMSC length, waits for the prompt, sends Ctrl+Z once, and requires `+CMGS` plus final `OK` with bounded timeouts and sanitized errors.
+
+Submission safety: NVS consumes the one-shot test before modem interaction and journals each segment attempt/acceptance. Nothing retries after Ctrl+Z; timeout/reset becomes unknown and later boots refuse an automatic resend. Modem acceptance is logged separately from physical delivery, which remains NOT RUN/NOT VERIFIED in this environment.
+
+Verification: `npm test` passed 11/11, including all requested number forms/invalid inputs and the exact message segmentation. ESP-IDF 5.5.2 SMS image built at 0x38a00 bytes and SAFE_BOOT at 0x23380 bytes, both within the 1 MiB app partition. Generated configuration confirms SMS gates only in `build-sms`; SAFE_BOOT has none. No firmware was flashed and no SMS was physically sent by repository tooling. Exact manual build/flash and receipt-verification steps are in `firmware/esp32/README.md`.
+
 ## 2026-12-01: bounded SIM800C network-registration diagnostic
 
 User-supplied monitor output confirms physical UART1 communication at 9600 8N1, successful `AT`/`ATI`, SIM READY, `+CSQ: 30,0`, and clean diagnostic completion. Extended the separate diagnostic with `AT+CREG?`. It reports not registered, home, searching, denied, unknown and roaming states; accepts home/roaming, stops immediately on denied or malformed data, and polls other valid states at most six times with five-second intervals. A non-READY SIM stops without automatic PIN entry. SAFE_BOOT and production behavior remain unchanged. Build verification is recorded after execution; no firmware was flashed by repository tooling.

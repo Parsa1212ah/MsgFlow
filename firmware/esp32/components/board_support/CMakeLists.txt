@@ -1,2 +1,11 @@
-idf_component_register(SRCS "board_support.c" "sim800c_at_diagnostic.c" INCLUDE_DIRS "include"
-    REQUIRES esp_driver_uart esp_driver_gpio esp_timer)
+idf_component_register(SRCS "board_support.c" "sim800c_uart.c" "sim800c_at_diagnostic.c"
+    "sim800c_sms_test.c" INCLUDE_DIRS "include"
+    REQUIRES esp_driver_uart esp_driver_gpio esp_timer esp_hw_support nvs_flash phone_normalization sms_pdu)
+
+if(CONFIG_MSGFLOW_SMS_TEST)
+    if(NOT DEFINED MSGFLOW_SMS_TEST_DESTINATION OR MSGFLOW_SMS_TEST_DESTINATION STREQUAL "")
+        message(FATAL_ERROR "MSGFLOW_SMS_TEST_DESTINATION is required for the SMS test build")
+    endif()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE
+        "MSGFLOW_SMS_TEST_DESTINATION=\"${MSGFLOW_SMS_TEST_DESTINATION}\"")
+endif()

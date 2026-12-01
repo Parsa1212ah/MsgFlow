@@ -13,4 +13,8 @@ firmware/esp32/sdkconfig
 firmware/esp32/sdkconfig.old
 firmware/esp32/sdkconfig.loopback
 firmware/esp32/sdkconfig.loopback.old
+firmware/esp32/sdkconfig.at
+firmware/esp32/sdkconfig.at.old
+firmware/esp32/sdkconfig.sms
+firmware/esp32/sdkconfig.sms.old
 firmware/esp32/managed_components/

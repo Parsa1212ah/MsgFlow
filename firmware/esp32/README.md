@@ -34,7 +34,7 @@ Read-only GPIO configuration snapshots for 25/26/27 report routing, input/output
 
 Only an explicitly enabled loopback build logs UART driver installation, parameters, pin routing, flushing, transmit length, TX wait, bounded receive, byte counts, verification and cleanup errors. Test payload bytes are omitted. All original compile-time safety gates remain; compilation is not permission to flash/run it, especially while SIM800C is connected. UART1 modem/test initialization is distinct from the console UART initialized by ESP-IDF.
 
-The production SIM800C driver, network registration flow, Wi-Fi and MQTT/TLS are not implemented. SAFE_BOOT reports them as inactive and sends no AT commands. A separate finite diagnostic build can issue only `AT`, `ATI`, `AT+CPIN?`, `AT+CREG?`, and `AT+CSQ`; it is not linked into automatic production behavior.
+The production SIM800C driver, Wi-Fi and MQTT/TLS are not implemented. SAFE_BOOT reports them as inactive and sends no AT commands. A separate finite diagnostic build can issue only `AT`, `ATI`, `AT+CPIN?`, `AT+CREG?`, and `AT+CSQ`; it is not linked into automatic production behavior. A second, explicitly selected one-shot image adds the first SMS transmission test described below.
 
 Future driver logging contract: allowlisted command labels (not full AT strings), transaction sequence, duration, byte counts, parsed OK/ERROR/CME/CMS numeric result and timeout stage only. Never dump raw modem responses/URCs, command parameters, SIM identifiers, phone numbers, SMS/PDU content, PINs, SSIDs/passwords, claim codes, tokens, private keys or MQTT payloads. Wi-Fi/MQTT/TLS adapters must log sanitized state/reason codes and validation outcomes at their actual event boundaries; failed or unattempted TLS must never be reported as authenticated. Do not enable verbose vendor transport logs without reviewing their secret exposure.
 
@@ -66,6 +66,21 @@ Exit the monitor with `Ctrl+]`. To restore SAFE_BOOT, rebuild if needed and flas
 idf.py --no-ccache -B build-safe -DIDF_TARGET=esp32 build
 idf.py -B build-safe -p COM5 flash monitor
 ```
+
+## One-shot Persian PDU SMS test
+
+This is a manual Phase C engineering image, not production behavior. It retains the preflight AT/SIM/registration/signal checks, then uses SIM800C PDU mode (`AT+CMGF=0`) and UCS-2. The exact test text is 73 UCS-2 units and is encoded as two concatenated SMS-SUBMIT TPDUs (67 + 6 units). `AT+CMGS` receives the TPDU octet count excluding the SMSC-length octet. The firmware waits for the `>` prompt, writes the redacted PDU, sends Ctrl+Z once, then requires both `+CMGS: <reference>` and final `OK`. CMS/CME errors, malformed replies, UART errors and bounded prompt/result timeouts stop the sequence.
+
+The image never logs the destination, message or PDU. It never retries a segment after Ctrl+Z. Before the test begins it writes a one-shot journal in NVS; any later boot refuses to transmit again, including after an uncertain result or reset. Do not erase NVS merely to repeat a test: review the journal/result and unknown-outcome risk first.
+
+From an activated ESP-IDF 5.5.2 PowerShell, use these single-line commands. The destination is supplied only to the local build and must not be committed:
+
+```powershell
+python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-sms "-DSDKCONFIG=sdkconfig.sms" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.sms.defaults" "-DIDF_TARGET=esp32" "-DMSGFLOW_SMS_TEST_DESTINATION=09332926862" build
+python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-sms -p COM5 flash monitor
+```
+
+Flashing the SMS image is the final authorization step: after boot and successful preflight it attempts the two-part message immediately. Use only the already verified GPIO25/GPIO26 assembly, powered SIM800C and authorized destination. Expected TPDU lengths for this fixed vector are 153 and 31 octets. `MODEM_ACCEPTED` means SIM800C returned `+CMGS` and `OK`; it does not prove handset receipt. Record physical receipt separately, including whether both parts were reassembled correctly. Restore SAFE_BOOT with the commands in the previous section after collecting the log.
 
 ## Flash capacity review — recommendation only
 

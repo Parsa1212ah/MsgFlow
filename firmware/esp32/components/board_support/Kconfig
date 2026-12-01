@@ -1,4 +1,4 @@
-menu "MsgFlow Phase A"
+menu "MsgFlow hardware diagnostics"
 config MSGFLOW_BOARD_CONFIRMED
     bool "Exact classic ESP32 board and GPIO25/26 availability confirmed"
     default n
@@ -20,11 +20,19 @@ config MSGFLOW_AT_DIAGNOSTIC
     default n
     help
         Requires verified modem wiring, supply, and UART voltage compatibility.
-        Sends only AT, ATI, AT+CPIN?, and AT+CSQ. No SMS or automatic operation.
+        Sends only AT, ATI, AT+CPIN?, AT+CREG?, and AT+CSQ. No SMS or automatic operation.
 config MSGFLOW_MODEM_WIRING_VERIFIED
     bool "SIM800C power, ground, UART crossing and voltage compatibility verified"
     default n
     help
         Explicit physical gate for the separate AT diagnostic. Keep disabled in
         SAFE_BOOT and in loopback builds.
+config MSGFLOW_SMS_TEST
+    bool "Run one explicitly configured SIM800C PDU SMS transmission test"
+    depends on IDF_TARGET_ESP32 && MSGFLOW_BOARD_CONFIRMED && MSGFLOW_MODEM_WIRING_VERIFIED && !MSGFLOW_MODEM_DISCONNECTED && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_AT_DIAGNOSTIC
+    default n
+    help
+        One-shot test build only. Requires MSGFLOW_SMS_TEST_DESTINATION as a
+        CMake cache value. Sends a fixed Persian UCS-2 test message once per
+        segment and never retries after the Ctrl+Z submission boundary.
 endmenu

@@ -10,8 +10,9 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sim800c_uart.h"
 
-#ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
+#if defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) || defined(CONFIG_MSGFLOW_SMS_TEST)
 static const char *TAG = "sim800c_at";
 
 static int parse_creg_stat(const char *line)
@@ -77,20 +78,15 @@ static void log_sanitized_line(const char *command, const char *line, size_t len
 
 esp_err_t board_sim800c_at_diagnostic(void)
 {
-#if !defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) || !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
+#if (!defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) && !defined(CONFIG_MSGFLOW_SMS_TEST)) || \
+    !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
     !defined(CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED) || !defined(CONFIG_IDF_TARGET_ESP32)
     return ESP_ERR_INVALID_STATE;
 #else
-    const uart_port_t port = UART_NUM_1;
-    const uart_config_t cfg = {.baud_rate=9600, .data_bits=UART_DATA_8_BITS,
-        .parity=UART_PARITY_DISABLE, .stop_bits=UART_STOP_BITS_1,
-        .flow_ctrl=UART_HW_FLOWCTRL_DISABLE, .source_clk=UART_SCLK_DEFAULT};
-    esp_err_t err = uart_driver_install(port, 1024, 0, 0, NULL, 0);
+    const uart_port_t port = SIM800C_UART_PORT;
+    esp_err_t err = sim800c_uart_open();
     if (err != ESP_OK) return err;
-    err = uart_param_config(port, &cfg);
-    if (err == ESP_OK) err = uart_set_pin(port, GPIO_NUM_25, GPIO_NUM_26, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
-    if (err != ESP_OK) goto done;
-    ESP_LOGI(TAG, "UART1 ready TX=25 RX=26 9600 8N1; bounded read-only diagnostic");
+    ESP_LOGI(TAG, "bounded read-only diagnostic started");
     const char *commands[] = {"AT", "ATI", "AT+CPIN?", "AT+CREG?", "AT+CSQ"};
     for (unsigned c=0; c<5; ++c) {
         const bool sim_query = !strcmp(commands[c], "AT+CPIN?");
@@ -178,9 +174,8 @@ esp_err_t board_sim800c_at_diagnostic(void)
     err=ESP_OK;
 done:
     if (err!=ESP_OK) ESP_LOGE(TAG,"diagnostic stopped: %s",esp_err_to_name(err));
-    uart_driver_delete(port);
-    gpio_reset_pin(GPIO_NUM_25);
-    gpio_reset_pin(GPIO_NUM_26);
+    const esp_err_t close_err = sim800c_uart_close();
+    if (err == ESP_OK && close_err != ESP_OK) err = close_err;
     return err;
 #endif
 }

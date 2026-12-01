@@ -31,7 +31,7 @@ Phase B AT driver design: separate serial transport, byte/line parser, command s
 
 Preparation update: a separate opt-in UART1 diagnostic performs a finite `AT`, `ATI`, `AT+CPIN?`, `AT+CREG?`, and `AT+CSQ` sequence at 9600 8N1 with sanitized logs and bounded retries. User-supplied output confirms the original four-command UART/SIM/signal sequence passed. The added registration query accepts home/roaming, polls transient states for a bounded period, and stops on denial or malformed data. It does not provide the production transport/parser/state machine above, persist configuration, control PWRKEY, send SMS, or run in SAFE_BOOT. Registration execution remains pending.
 
-Phase C: tested PDU codec and segment-level submission/receive assembler, with shared fixtures from preserved TypeScript planner. Persian/UCS-2, GSM extensions and multipart boundaries must agree across languages. Persist submission_started before irreversible modem write; uncertain timeout/reboot becomes unknown, never auto-resend. Keep incoming evidence until durable acknowledgement; no silent modem-storage deletion. This durability requirement applies before live send tests, even though broader resilience is Phase F.
+Phase C preparation now includes an independent Iranian mobile-number normalizer, a fixed-memory UCS-2 SMS-SUBMIT PDU encoder, and an opt-in one-shot transmission image. The authorized Persian test vector is 73 units and produces two concatenated parts (67 + 6). The image journals consumption/segment attempts before `AT+CMGS`, treats Ctrl+Z as the irreversible boundary, parses `+CMGS` plus final `OK`, and never automatically retries an uncertain segment. This is a bounded diagnostic, not the full production AT engine, receive assembler or durable command executor. Physical receipt and multipart reassembly remain unverified until the user observes the destination handset.
 
 Phase D preparation: configurable Wi-Fi credentials, broker hostname/port, server name/trust and credential reference; no final domain/default credential. ESP-IDF Wi-Fi event lifecycle + MQTT over verified TLS, preferably unique client certificate, QoS 1 with application dedup. Reconnect with bounded jitter, re-resolve DNS, replay durable results before readiness; cloud retains offline backlog. Wrong name/CA/expiry rejected; credible clock bootstrap required. No Wi-Fi or MQTT implementation in Phase A.
 
@@ -45,7 +45,7 @@ Phase F: watchdog/recovery limits, reconnect/power-cut fault injection, capacity
 | --- | --- | --- |
 | A (current) | Buildable diagnostics, verified board/wiring/power, UART loopback | Both build configurations pass and A1–A6 physical evidence recorded |
 | B | Modular SIM800C AT engine, initialization, registration | Parser unit tests, timeout/URC tests, real SIM readiness + registration |
-| C | Outgoing/incoming Persian/multipart SMS | Codec vectors, no-repeat unknown behavior, real authorized send/receive |
+| C (preparation) | One-shot outgoing Persian multipart diagnostic; later production send/receive | Codec/normalization tests and both images build; real receipt/reassembly still requires authorized HIL evidence |
 | D | Wi-Fi and MQTT/TLS | Credential/hostname negative tests, reconnect tests, measured heap |
 | E | Device registration and cloud execution | Ownership/ACL isolation, durable command/result dedup end to end |
 | F | Recovery, OTA and integration hardening | Power-cut/soak/rollback evidence; production gates still apply |
