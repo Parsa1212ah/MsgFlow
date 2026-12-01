@@ -7,11 +7,12 @@ Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **
 Phase A software preparation: an ESP-IDF 5.5.2 diagnostic project and opt-in UART jumper test are implemented. Physical Phase A validation is pending; Phases B–F have not started. The TypeScript SMS planner/tests are preserved. AT modem driver/registration, SMS firmware, Wi-Fi/MQTT, provisioning, backend and dashboard remain unimplemented. The user's prior local SIM800 success is recorded separately from repository/HIL verification.
 
 - [Current firmware architecture and A–F roadmap](docs/firmware-architecture.md)
+- [First-time setup and secure ownership design](docs/device-onboarding.md): browser flow, state machine, local HTTPS/PKI gate, API/MQTT contracts, reset/transfer and LED/button behavior. Architecture only; not implemented.
 - [Phase A wiring, power and HIL specification](hardware/prototype/esp32-sim800c.md)
 - [ESP-IDF build instructions](firmware/esp32/README.md)
 
 - [Prior hardware/connectivity qualification](docs/hardware-connectivity-qualification.md): risk/test research retained; revision 4 overrides MCU choice and phase order.
-- [Home gateway architecture](docs/home-gateway-architecture.md): outbound connectivity, protocol evaluation, provisioning, offline reliability and fleet scaling; original ESP8266 target is superseded by the revision 3 recommendation.
+- [Home gateway architecture](docs/home-gateway-architecture.md): fleet baseline; revision 4 governs ESP32 + SIM800C and revision 5 governs onboarding.
 - [Current requirement amendment](docs/requirements-home-gateway.md): overrides conflicting original hardware/deployment requirements.
 - [Original engineering review](docs/engineering-review.md): retained baseline; superseded sections are explicitly identified.
 - [Original project requirements](docs/requirements.md)

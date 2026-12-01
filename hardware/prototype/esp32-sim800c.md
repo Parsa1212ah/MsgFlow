@@ -4,6 +4,8 @@ Revision 4, 2026-11-30. **Existing ESP32 board + SIM800C are the selected protot
 
 ## Identification gate
 
+Onboarding revision 5 adds a proposed RGB status LED (three current-limited channels/appropriate driver), dedicated debounced momentary Setup button, and durable public setup/private claim labels. No new GPIO assignments are approved until the exact board is identified. Do not repurpose EN/BOOT or modem GPIO25/26/27 blindly. See [LED/reset definitions and hardware requirements](../../docs/device-onboarding.md). These components and firmware remain unimplemented; Phase A wiring is unchanged.
+
 Record ESP32 module marking, development-board revision/schematic, fitted flash/PSRAM, USB connector and power input; SIM800C carrier model/schematic, input rating, regulator, UART translator and PWRKEY circuitry; PSU output/current rating. A bare module's numbered pads are not a carrier's header numbers. Confirm no onboard device uses GPIO25/26/27. If the existing board is a different ESP32 family target, select its actual IDF target and revise the map; do not flash the classic `esp32` image blindly.
 
 ## Conditional pin assignments

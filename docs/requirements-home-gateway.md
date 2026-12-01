@@ -1,5 +1,7 @@
 # Requirement amendment: customer home gateways
 
+Revision 5 (2026-12-01): a nontechnical customer must set up the device with a browser, without serial/programming tools, manual IP, static IP or router rules. Require temporary unique-password SoftAP; optional captive discovery; authenticated encrypted credential entry; encrypted local Wi-Fi storage; separate device identity and cloud ownership; one-use expiring claims plus physical confirmation; explicit reset/transfer isolation; documented recovery and LED/button states. QR must never contain a permanent device credential/private key. No app is initially required. [Onboarding design](device-onboarding.md) is authoritative for these behaviors and the HTTPS/PKI feasibility gate. This change is architecture only; existing ESP32 + SIM800C and Phase A gate remain.
+
 > Revision 4 (2026-11-30) supersedes conflicting hardware and sequencing statements below: the user selected the existing ESP32 + SIM800C, with ESP-IDF and gated Phases A-F. No C3/ESP8266 migration. See [current firmware architecture](firmware-architecture.md) and [hardware wiring/HIL specification](../hardware/prototype/esp32-sim800c.md). Phase A software preparation is authorized; physical acceptance remains pending. Earlier recommendations are preserved as history.
 
 Revision 2, 2026-11-30. This amendment supersedes conflicting portions of the [preserved original brief](requirements.md). All other requirements remain active. Design and acceptance details: [home gateway assessment](home-gateway-architecture.md).

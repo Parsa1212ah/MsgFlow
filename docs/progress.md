@@ -1,4 +1,12 @@
-# Progress report — 2026-11-30
+# Progress report
+
+## 2026-12-01: browser onboarding architecture (design only)
+
+Added docs/device-onboarding.md covering all nine requested deliverables: provisioning architecture, customer journey, state machine, security model, local/cloud API and MQTT interactions, recovery/reset/transfer, LED states, implementation gates and hardware additions. Updated requirements, README, firmware roadmap, hardware notes and ADR-016–018; older architecture notices point to the current design.
+
+Recommendation: temporary unique-password SoftAP, captive discovery only, trusted local HTTPS for Wi-Fi credential entry, separate factory identity and expiring one-time claim with fresh physical confirmation. A customer needs only a browser; no final domain or credentials are hardcoded. Per-device TLS certificate lifecycle and guided shelf-expired certificate repair are explicit feasibility/release gates, not claimed solved. Reset never silently releases ownership or erases uncertain submission evidence.
+
+No source/firmware/infrastructure changes or hardware tests in this session. Existing Phase A and SMS work preserved. `npm test` rerun: 8 passed, 0 failed. No firmware rebuild was needed for documentation-only changes. Phase A physical gate remains open; planned onboarding milestones are D0 HTTPS/browser/PKI feasibility, D1 local setup, D2 outbound trust, E1 claims, E2 customer journey and F lifecycle hardening. Exact board/flash and LED/button pins remain blockers for physical implementation. Publication verification is reported after execution; earlier progress below is historical.
 
 ## Current session: Phase A ESP32 + SIM800C foundation
 

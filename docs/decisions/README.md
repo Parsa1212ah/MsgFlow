@@ -1,5 +1,7 @@
 # Architecture decision register
 
+Revision 5, 2026-12-01: ADR-016–018 and [onboarding architecture](../device-onboarding.md) govern browser setup/claim/reset design. They extend ADR-015 without changing hardware or implementing provisioning.
+
 **Current authority: revision 4, ADR-015 and [firmware architecture](../firmware-architecture.md). Existing ESP32 + SIM800C is selected by the user. Earlier ESP32-C3/LTE recommendations are historical future-product research, not current prototype instructions.**
 
 2026-11-30. Accepted decisions apply to future implementation; they do not assert that services exist.
@@ -77,3 +79,15 @@ Decision: qualify inactive-slot HTTPS updates, signed firmware, secure boot/flas
 ## ADR-015: Existing ESP32 + SIM800C and gated A–F implementation — accepted
 
 User decision: use the existing ESP32 development board and SIM800C, not C3/8266. ESP-IDF 5.5.2 is installed and is the Phase A build baseline. Exact board/carrier remains unknown. Implement safe diagnostics and a separately enabled finite UART loopback; no modem pin drive by default. Conditional classic ESP32 profile uses UART1 GPIO25/26, reserving GPIO27 for later transistor PWRKEY control. Final physical wiring requires board confirmation. Phase B AT driver/initialization follows only after Phase A hardware acceptance; C SMS, D Wi-Fi/mTLS, E cloud registration/execution, F resilience/OTA. Previous HCQ evidence requirements remain applicable without forcing a hardware replacement. Preserve existing SMS planner/tests and uncertain-send protection. No automatic flash, eFuse change or raw credential logging.
+
+## ADR-016: Browser setup with authenticated credential endpoint — proposed, feasibility gate
+
+Recommend a unique-password SoftAP and discovery-only captive HTTP with per-device browser-trusted HTTPS for Wi-Fi credentials. Reject open AP/plaintext forms, certificate-warning bypass and shared wildcard keys. ESP-IDF Security 2 is useful with a trusted client but does not authenticate JavaScript delivered over insecure HTTP. Per-device local-server PKI, renewal and public signed certificate-repair packages for offline/shelf-expired devices must pass browser/security/usability tests before release. If infeasible, review a trusted companion fallback explicitly; do not lower security silently. No final domain hardcoded and no provisioning code added.
+
+## ADR-017: Separate provisioning, identity and ownership — accepted design, unimplemented
+
+Wi-Fi configuration remains device-local; factory identity authenticates hardware; claim token + logged-in authorized organization + fresh device physical confirmation binds ownership transactionally. QR contains public setup alias/URL or a separate concealed one-use expiring token, never permanent credentials. Claim deadline, idempotency, exact-topic bootstrap ACL and ownership generation prevent races/replay/tenant crossing. Customer cloud authentication is never collected by the device portal. Normal SMS privileges activate only after authoritative cloud binding.
+
+## ADR-018: Configuration reset is not ownership release — accepted design, unimplemented
+
+Local reset clears Wi-Fi/sessions/preferences after deliberate button confirmation, retaining factory identity, ownership and unresolved submission evidence. Repeated connectivity failure does not expose an owned device's AP automatically. Resale requires authenticated owner release, credential revocation, journal/data reconciliation, generation change and fresh claim; offline transfer stays pending. This prevents theft via reset and duplicate sends from erased evidence, at the cost of a separate explicit release workflow.

@@ -1,5 +1,7 @@
 # Hardware and Connectivity Qualification (HCQ)
 
+> Revision 5 (2026-12-01): [device onboarding architecture](device-onboarding.md) now governs browser-based Wi-Fi setup, HTTPS/PKI feasibility, claim security, recovery/reset, LED/button behavior and D/E onboarding milestones. It is design-only and preserves revision 4 ESP32 + SIM800C/Phase A gates; conflicting earlier provisioning sketches are historical.
+
 > Revision 4 (2026-11-30) supersedes conflicting hardware and sequencing statements below: the user selected the existing ESP32 + SIM800C, with ESP-IDF and gated Phases A-F. No C3/ESP8266 migration. See [current firmware architecture](firmware-architecture.md) and [hardware wiring/HIL specification](../hardware/prototype/esp32-sim800c.md). Phase A software preparation is authorized; physical acceptance remains pending. Earlier recommendations are preserved as history.
 
 Revision 3 — 2026-11-30. **Desk assessment complete; bench qualification not started.** No firmware, infrastructure, purchases or network hardware tests are included in this revision. This document supersedes hardware recommendations and sequencing in revisions 1–2, while preserving their history and the completed SMS planner.

@@ -1,5 +1,7 @@
 # Distributed home gateway assessment — revision 2
 
+> Revision 5 (2026-12-01): [device onboarding architecture](device-onboarding.md) now governs browser-based Wi-Fi setup, HTTPS/PKI feasibility, claim security, recovery/reset, LED/button behavior and D/E onboarding milestones. It is design-only and preserves revision 4 ESP32 + SIM800C/Phase A gates; conflicting earlier provisioning sketches are historical.
+
 > Revision 4 (2026-11-30) supersedes conflicting hardware and sequencing statements below: the user selected the existing ESP32 + SIM800C, with ESP-IDF and gated Phases A-F. No C3/ESP8266 migration. See [current firmware architecture](firmware-architecture.md) and [hardware wiring/HIL specification](../hardware/prototype/esp32-sim800c.md). Phase A software preparation is authorized; physical acceptance remains pending. Earlier recommendations are preserved as history.
 
 Date: 2026-11-30. Status: proposed architecture and qualification plan, not firmware implementation. This revision takes precedence over conflicting hardware, agent and transport assumptions in the [original engineering review](engineering-review.md). [Requirement amendment](requirements-home-gateway.md) defines the new product scope. Existing SMS segmentation and tests remain unchanged.

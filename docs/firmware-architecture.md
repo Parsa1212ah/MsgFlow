@@ -1,5 +1,7 @@
 # Firmware architecture and phase gates — revision 4
 
+Revision 5 (2026-12-01) adds the [browser onboarding/security architecture](device-onboarding.md). Hardware choice and A–F gates remain unchanged. No provisioning code is implemented; D0–D2/E1–E2 below are design-stage subdivisions for later work.
+
 2026-11-30. User-selected primary platform: **existing ESP32 + SIM800C**, ESP-IDF. ESP32-C3 is not selected; ESP8266 is a possible later comparison only. This revision supersedes prior MCU/modem recommendations and the HCQ implementation sequence. Keep HCQ risks/test criteria as qualification inputs.
 
 ## Implemented Phase A boundary
@@ -29,7 +31,7 @@ Phase C: tested PDU codec and segment-level submission/receive assembler, with s
 
 Phase D preparation: configurable Wi-Fi credentials, broker hostname/port, server name/trust and credential reference; no final domain/default credential. ESP-IDF Wi-Fi event lifecycle + MQTT over verified TLS, preferably unique client certificate, QoS 1 with application dedup. Reconnect with bounded jitter, re-resolve DNS, replay durable results before readiness; cloud retains offline backlog. Wrong name/CA/expiry rejected; credible clock bootstrap required. No Wi-Fi or MQTT implementation in Phase A.
 
-Phase E provisioning: separate factory device identity from owner claim, physical proof-of-possession setup window, authenticated one-time claim, atomic tenant binding, exact-topic ACL, rotation/revocation and ownership generation. Secrets provisioned locally or through authenticated enrollment, never source/sdkconfig/logs. Store encrypted credentials with security settings matched to actual ESP32 silicon; eFuse changes are a separate reviewed manufacturing action. Key protection and setup protocol must be validated on this exact ESP32, not assumed from C3 features.
+Phase D local provisioning and Phase E ownership follow [revision 5](device-onboarding.md): unique-password temporary SoftAP, discovery-only captive HTTP, authenticated HTTPS credential entry, encrypted candidate/active storage and physical setup sessions. Resolve per-device certificate renewal/offline repair and browser usability before implementation rollout. Wi-Fi setup never assigns ownership. Phase E separates factory identity, one-time claim + fresh physical confirmation, atomic tenant binding and operational ACL/credential activation. No permanent secrets in QR/source/logs; cloud login occurs only on cloud HTTPS. Local factory reset clears configuration but preserves identity, ownership and unresolved execution evidence. Hardware-dependent key protection/eFuse policy remains a separate qualification step.
 
 Phase F: watchdog/recovery limits, reconnect/power-cut fault injection, capacity/flash wear, staged signed OTA, dual slots/rollback compatibility and protected journal; exact flash layout waits for measured board capacity and image size. No OTA, eFuse provisioning, broker, public deployment or automated SMS sending now.
 
@@ -43,6 +45,8 @@ Phase F: watchdog/recovery limits, reconnect/power-cut fault injection, capacity
 | D | Wi-Fi and MQTT/TLS | Credential/hostname negative tests, reconnect tests, measured heap |
 | E | Device registration and cloud execution | Ownership/ACL isolation, durable command/result dedup end to end |
 | F | Recovery, OTA and integration hardening | Power-cut/soak/rollback evidence; production gates still apply |
+
+Onboarding subdivisions (planned, not started): D0 browser HTTPS/captive/expired-certificate feasibility; D1 local Wi-Fi/LED/button/storage; D2 outbound identity/trust; E1 claims/ACL/activation; E2 novice customer journey/tenant isolation; F reset/transfer/rotation. D0 is a release-blocking feasibility gate, not permission to bypass Phase A physical validation.
 
 Do not advance from A to B on a compiler success alone. The immediate AT-driver tasks are queued for B under the user's incremental strategy, not silently omitted.
 
