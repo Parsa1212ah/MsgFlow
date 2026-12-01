@@ -1,5 +1,9 @@
 # Progress report
 
+## 2026-12-01: bounded SIM800C network-registration diagnostic
+
+User-supplied monitor output confirms physical UART1 communication at 9600 8N1, successful `AT`/`ATI`, SIM READY, `+CSQ: 30,0`, and clean diagnostic completion. Extended the separate diagnostic with `AT+CREG?`. It reports not registered, home, searching, denied, unknown and roaming states; accepts home/roaming, stops immediately on denied or malformed data, and polls other valid states at most six times with five-second intervals. A non-READY SIM stops without automatic PIN entry. SAFE_BOOT and production behavior remain unchanged. Build verification is recorded after execution; no firmware was flashed by repository tooling.
+
 ## 2026-12-01: separate SIM800C UART1 AT diagnostic
 
 Implemented an opt-in diagnostic build for the user-verified ESP32/SIM800C assembly. It uses UART1 GPIO25 TX/GPIO26 RX at 9600 8N1 and sends only `AT`, `ATI`, `AT+CPIN?`, and `AT+CSQ`. Each command is bounded to three attempts with a two-second response window. Timestamped logs include TX labels, sanitized RX classifications, CPIN state, parsed CSQ values, timeouts and errors; identification, unexpected lines and modem error details are redacted. The diagnostic stops and cleans up on failure. It never controls PWRKEY, submits a PIN, sends SMS, changes modem settings or starts background operation.

@@ -23,7 +23,11 @@ void app_main(void)
 {
     ESP_LOGI(TAG, "stage=app_entry IDF=%s reset_reason=%d", esp_get_idf_version(),
              (int)esp_reset_reason());
+#ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
+    ESP_LOGI(TAG, "stage=safety_policy bounded allowlisted AT diagnostic; no SMS, network clients or credential access");
+#else
     ESP_LOGI(TAG, "stage=safety_policy no modem commands, network initialization or credential access");
+#endif
     esp_chip_info_t chip;
     esp_chip_info(&chip);
     ESP_LOGI("chip", "model=%d cores=%u revision=%u features=0x%08lx",
@@ -58,7 +62,11 @@ void app_main(void)
     ESP_LOGI("at", "state=INACTIVE no commands/responses/timeouts observed; raw payload logging prohibited");
     ESP_LOGW("sim", "state=NOT_QUERIED SIM presence/PIN/readiness unknown");
 #endif
-    ESP_LOGW("registration", "state=NOT_QUERIED network registration command is outside this diagnostic");
+#ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
+    ESP_LOGI("registration", "state=DIAGNOSTIC_PENDING command=AT+CREG? bounded polling enabled");
+#else
+    ESP_LOGW("registration", "state=NOT_QUERIED network registration command is outside SAFE_BOOT");
+#endif
     ESP_LOGI("wifi", "state=NOT_INITIALIZED client_not_implemented; no credentials loaded");
     ESP_LOGI("mqtt_tls", "state=NOT_INITIALIZED client_not_implemented; DNS/TLS/auth not attempted");
 #ifdef CONFIG_MSGFLOW_AT_DIAGNOSTIC
