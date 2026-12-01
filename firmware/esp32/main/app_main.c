@@ -1,31 +1,76 @@
+#include <stdio.h>
+#include "sdkconfig.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "driver/gpio.h"
 #include "board_support.h"
+
+static const char *TAG = "startup";
+
+static void log_memory(const char *stage)
+{
+    const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    ESP_LOGI("memory", "stage=%s internal_free=%lu internal_min_free=%lu internal_largest=%lu",
+             stage, (unsigned long)heap_caps_get_free_size(caps),
+             (unsigned long)heap_caps_get_minimum_free_size(caps),
+             (unsigned long)heap_caps_get_largest_free_block(caps));
+}
 
 void app_main(void)
 {
+    ESP_LOGI(TAG, "stage=app_entry IDF=%s reset_reason=%d", esp_get_idf_version(),
+             (int)esp_reset_reason());
+    ESP_LOGI(TAG, "stage=safety_policy no modem commands, network initialization or credential access");
     esp_chip_info_t chip;
-    uint32_t flash_bytes = 0;
     esp_chip_info(&chip);
-    ESP_ERROR_CHECK(esp_flash_get_size(NULL, &flash_bytes));
+    ESP_LOGI("chip", "model=%d cores=%u revision=%u features=0x%08lx",
+             (int)chip.model, chip.cores, chip.revision, (unsigned long)chip.features);
+    ESP_LOGI("flash", "stage=query configured_size=%s (not independent physical capacity evidence)",
+             CONFIG_ESPTOOLPY_FLASHSIZE);
+    uint32_t flash_bytes = 0;
+    const esp_err_t flash_result = esp_flash_get_size(NULL, &flash_bytes);
+    if (flash_result != ESP_OK) {
+        ESP_LOGE("flash", "stage=query_failed error=%s", esp_err_to_name(flash_result));
+    }
+    ESP_ERROR_CHECK(flash_result);
+    ESP_LOGI("flash", "stage=query_complete usable_bytes=%lu", (unsigned long)flash_bytes);
+    /* Preserve the original diagnostic marker for existing HIL instructions. */
     ESP_LOGI("phase_a", "IDF=%s cores=%u revision=%u flash_bytes=%lu reset=%d",
              esp_get_idf_version(), chip.cores, chip.revision,
              (unsigned long)flash_bytes, (int)esp_reset_reason());
-    ESP_LOGI("phase_a", "internal_free=%lu internal_largest=%lu",
-             (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    log_memory("before_gpio_snapshot");
+    ESP_LOGI("gpio", "stage=read_only_snapshot proposed_TX=25 proposed_RX=26 future_PWRKEY=27; no pin writes");
+    /* Read configuration registers only. Do not enable inputs to sample levels. */
+    const esp_err_t gpio_result = gpio_dump_io_configuration(stdout,
+        (1ULL << GPIO_NUM_25) | (1ULL << GPIO_NUM_26) | (1ULL << GPIO_NUM_27));
+    if (gpio_result != ESP_OK) {
+        ESP_LOGW("gpio", "snapshot_unavailable error=%s", esp_err_to_name(gpio_result));
+    }
+    ESP_LOGI("gpio", "snapshot_complete; configuration is not wiring or voltage verification");
+    ESP_LOGI("sim800c", "state=NOT_INITIALIZED driver_not_implemented; no UART AT traffic");
+    ESP_LOGI("at", "state=INACTIVE no commands/responses/timeouts observed; raw payload logging prohibited");
+    ESP_LOGW("sim", "state=NOT_QUERIED SIM presence/PIN/readiness unknown");
+    ESP_LOGW("registration", "state=NOT_QUERIED operator/network registration unknown");
+    ESP_LOGI("wifi", "state=NOT_INITIALIZED client_not_implemented; no credentials loaded");
+    ESP_LOGI("mqtt_tls", "state=NOT_INITIALIZED client_not_implemented; DNS/TLS/auth not attempted");
     ESP_LOGI("phase_a", "No modem commands, Wi-Fi, MQTT or credentials in this image");
 #ifdef CONFIG_MSGFLOW_UART_LOOPBACK
+    ESP_LOGW(TAG, "stage=opt_in_loopback build flags assert board confirmed and modem disconnected; not physical proof");
     const esp_err_t result = board_uart_loopback();
     if (result != ESP_OK) {
         ESP_LOGE("phase_a", "UART_LOOPBACK_FAIL: %s", esp_err_to_name(result));
+        log_memory("loopback_failed");
+        ESP_LOGE(TAG, "stage=diagnostics_complete outcome=loopback_failed; returning");
         return;
     }
     ESP_LOGI("phase_a", "UART_LOOPBACK_PASS");
 #else
+    ESP_LOGI("uart", "state=NOT_INITIALIZED UART1 hardware test disabled; console UART is separate");
     ESP_LOGI("phase_a", "SAFE_BOOT: peripheral pins untouched; loopback disabled");
 #endif
+    log_memory("diagnostics_complete");
+    ESP_LOGI(TAG, "stage=diagnostics_complete returning from app_main is expected; no background modem/network tasks");
 }

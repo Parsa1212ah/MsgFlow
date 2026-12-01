@@ -1,10 +1,17 @@
 # Progress report
 
+## 2026-12-01: safe firmware diagnostic logging
+
+Reviewed all current ESP32 firmware: only safe startup and gated UART loopback exist. Added module-tagged application stages, chip/reset/flash metadata, free/minimum/largest heap, read-only GPIO configuration, explicit inactive modem/AT/SIM/registration/Wi-Fi/MQTT-TLS states, and detailed gated UART initialization/TX/RX/timeout/verification/cleanup diagnostics. Added the direct GPIO component dependency. Cleanup failures now prevent a false loopback PASS. No raw payloads or credentials are logged. Existing SAFE_BOOT marker and no-peripheral-initialization behavior remain; no hardware gate defaults changed.
+
+Validation: ESP-IDF 5.5.2 safe and loopback builds both exited 0; app sizes 0x22fd0 and 0x2a300 respectively, both fit the existing 1 MiB app partition. Safe generated config has all hardware-test flags disabled; loopback flags are confined to its separate compile-check configuration. Both use INFO logging with RTOS timestamps. SDK Git ownership metadata warnings occurred during CMake configuration but did not prevent successful compilation; no global Git settings changed. npm test passed 8/8; SMS source/test hashes unchanged. No hardware flashed or tested. Previous user-provided safe boot is not verification of this new image. AT, SIM, Wi-Fi and MQTT event logging remains blocked on the respective unimplemented drivers and physical gates; inactive-state logs do not substitute for those implementations. See firmware/esp32/README.md for logging policy and HIL steps.
+
+
 ## 2026-12-01: hardware decision provenance correction
 
 Investigated the preserved brief, Phase 0 review and ADR history. The brief named a generic Linux SBC and modem candidates; the assistant introduced Pi 4 + EG25-G and incorrectly labeled its recommendation selected. No user approval supported that wording. ADR-004 is corrected to an unapproved alternative and ADR-019 records the cause and controlling user instruction.
 
-Approved: existing ESP32 + SIM800C, ESP-IDF, standalone home deployment, Wi-Fi internet and outbound MQTT over TLS. Synchronized requirements, reviews, comparisons, README, hardware and firmware references. C3/ESP8266/Linux/LTE comparisons remain historical research; no MCU/SBC/modem substitution without explicit user approval. Qualification failure blocks a gate rather than authorizing a replacement. Active roadmap remains A–F with physical Phase A pending.
+Approved: existing ESP32 + SIM800C, ESP-IDF, standalone home deployment, Wi-Fi internet and outbound MQTT over TLS. Synchronized requirements, reviews, comparisons, README, hardware and firmware references. C3/ESP8266/Linux/LTE comparisons remain historical research; no MCU/SBC/modem substitution without explicit user approval. Qualification failure blocks a gate rather than authorizing a replacement. Active roadmap remains Aâ€“F with physical Phase A pending.
 
 Documentation only: no code, tests, pin assignments or credentials changed; no physical tests performed. Verification: npm test passed 8/8; SMS source and test SHA-256 hashes match the preserved baseline. No firmware rebuild was needed for documentation-only changes. Earlier dated recommendations below describe assistant research, not approved hardware decisions.
 
@@ -17,7 +24,7 @@ No pin reassignment or source changes. GPIO25 TX / GPIO26 RX remain conditional 
 
 ## 2026-12-01: browser onboarding architecture (design only)
 
-Added docs/device-onboarding.md covering all nine requested deliverables: provisioning architecture, customer journey, state machine, security model, local/cloud API and MQTT interactions, recovery/reset/transfer, LED states, implementation gates and hardware additions. Updated requirements, README, firmware roadmap, hardware notes and ADR-016–018; older architecture notices point to the current design.
+Added docs/device-onboarding.md covering all nine requested deliverables: provisioning architecture, customer journey, state machine, security model, local/cloud API and MQTT interactions, recovery/reset/transfer, LED states, implementation gates and hardware additions. Updated requirements, README, firmware roadmap, hardware notes and ADR-016â€“018; older architecture notices point to the current design.
 
 Recommendation: temporary unique-password SoftAP, captive discovery only, trusted local HTTPS for Wi-Fi credential entry, separate factory identity and expiring one-time claim with fresh physical confirmation. A customer needs only a browser; no final domain or credentials are hardcoded. Per-device TLS certificate lifecycle and guided shelf-expired certificate repair are explicit feasibility/release gates, not claimed solved. Reset never silently releases ownership or erases uncertain submission evidence.
 
@@ -27,33 +34,33 @@ No source/firmware/infrastructure changes or hardware tests in this session. Exi
 
 User selected the existing ESP32 board and SIM800C. Revision 4 / ADR-015 overrides earlier C3/8266/LTE prototype recommendations. Reviewed the existing requirements, architecture, qualification and decisions; preserved previous documentation and SMS source/tests.
 
-Implemented an ESP-IDF 5.5.2 Phase A project with safe chip/flash/heap/reset diagnostics and a separately enabled finite UART loopback component. Default image configures no modem pins/networking. Added current firmware architecture/A–F plan and conditional hardware pin/power/wiring/HIL specification. AT driver/init/registration is explicitly queued for Phase B after physical Phase A acceptance; SMS/Wi-Fi/MQTT/cloud/OTA remain later phases.
+Implemented an ESP-IDF 5.5.2 Phase A project with safe chip/flash/heap/reset diagnostics and a separately enabled finite UART loopback component. Default image configures no modem pins/networking. Added current firmware architecture/Aâ€“F plan and conditional hardware pin/power/wiring/HIL specification. AT driver/init/registration is explicitly queued for Phase B after physical Phase A acceptance; SMS/Wi-Fi/MQTT/cloud/OTA remain later phases.
 
 Verification: IDF 5.5.2 safe and enabled-loopback images both built successfully with compiler cache disabled. Generated configs confirm the safe image disables hardware-test gates and the opt-in image enables all three. Existing `npm test` passed 8/8 and both source SHA-256 hashes match the preserved baseline. No physical boot, loopback, power or modem tests were executed. Previous cache-enabled attempts stalled and were interrupted; a PowerShell argument-parsing attempt was corrected by quoting -D arguments and explicitly invoking Python. No global SDK/Git configuration was changed. Exact board/carrier/supply details are pending; final header-level wiring and physical Phase A sign-off are blocked on those facts and test access. Do not mark Phase A complete or advance to B yet.
 
 ## Latest session: formal Hardware and Connectivity Qualification
 
-Completed desk research and comparison matrix for ESP8266, classic ESP32 and ESP32-C3; documented SIM800/2G examples, LTE candidate qualification, mTLS memory/validation gates, reconnect tests, OTA/rollback, secure provisioning and claim, cost allowances and production concerns. Research document: hardware-connectivity-qualification.md (hardware authority is now ADR-015/019). Synchronized README, requirements precedence, both earlier architecture reviews, ADRs 011–014 and this report; previous documents and implementation preserved.
+Completed desk research and comparison matrix for ESP8266, classic ESP32 and ESP32-C3; documented SIM800/2G examples, LTE candidate qualification, mTLS memory/validation gates, reconnect tests, OTA/rollback, secure provisioning and claim, cost allowances and production concerns. Research document: hardware-connectivity-qualification.md (hardware authority is now ADR-015/019). Synchronized README, requirements precedence, both earlier architecture reviews, ADRs 011â€“014 and this report; previous documents and implementation preserved.
 
 Historical assistant recommendations, never approved as hardware selection: ESP32-C3; SIM800C for an operator-qualified 2G lab only; regional A7672 LTE Cat-1 family for production qualification, exact variant pending target markets. Outbound Wi-Fi/MQTT mTLS, configurable domain, cloud queues and conservative unknown outcomes remain. No new firmware, infrastructure, dependencies or hardware purchases.
 
 New user evidence: the user personally tested SIM800 successfully on their local network. Recorded as user-reported prototype evidence, not independently reproduced or a claim of SIM800C identity. The existing tested SIM800 can remain the local prototype modem while exact variant/operator, coverage of tests and service-lifetime evidence are collected. The unapproved production LTE research remains conditional and does not invalidate that local success.
 
-Roadmap: HCQ-0 desk assessment complete; HCQ-1 market/SKU/RFQ pending, then bench TLS/power, reliability/claim, OTA/recovery and operator pilot gates. Estimated execution 4–6 engineer-weeks plus procurement/operator delays after authorization. Target countries/operators remain unknown; sample sunset notices are not an approved launch-market matrix. Hardware cost allowances are not supplier quotes.
+Roadmap: HCQ-0 desk assessment complete; HCQ-1 market/SKU/RFQ pending, then bench TLS/power, reliability/claim, OTA/recovery and operator pilot gates. Estimated execution 4â€“6 engineer-weeks plus procurement/operator delays after authorization. Target countries/operators remain unknown; sample sunset notices are not an approved launch-market matrix. Hardware cost allowances are not supplier quotes.
 
 GitHub destination verified as Parsa1212ah/MsgFlow; its initial main branch contained only a blank README. Publication preserves that existing history and includes the complete local foundation/documents. Actual publish and verification outcome is reported in the session response; this document does not assert an unobserved push.
 
-Verification: `npm test` rerun — 8 passed, 0 failed. SHA-256 hashes of existing planner and test source match pre-edit values; no source/test edits in this session. Remote-content verification is reported after publication. No MCU, TLS, modem, OTA, power or operator tests have run. Earlier session notes below are historical.
+Verification: `npm test` rerun â€” 8 passed, 0 failed. SHA-256 hashes of existing planner and test source match pre-edit values; no source/test edits in this session. Remote-content verification is reported after publication. No MCU, TLS, modem, OTA, power or operator tests have run. Earlier session notes below are historical.
 
 ## Latest session: home gateway architecture revision
 
-Completed: reviewed prior decisions and primary manufacturer/protocol documentation; added [revision 2 assessment](home-gateway-architecture.md) and [requirement amendment](requirements-home-gateway.md). Updated README, original review/brief precedence notices and ADR register (007–010 plus amendments). All existing source/test files and earlier deliverables are preserved.
+Completed: reviewed prior decisions and primary manufacturer/protocol documentation; added [revision 2 assessment](home-gateway-architecture.md) and [requirement amendment](requirements-home-gateway.md). Updated README, original review/brief precedence notices and ADR register (007â€“010 plus amendments). All existing source/test files and earlier deliverables are preserved.
 
 Decisions: ESP8266 + SIM800 is the requested qualification target; Wi-Fi carries outbound cloud traffic, SIM800 carries 2G SMS. Prefer MQTT/TLS with configurable DNS endpoint, bounded per-segment commands and cloud-owned offline queues. Keep modular monolith/outbox, tenant isolation and no-resend unknown semantics. Replace Linux/SQLite agent assumptions with embedded firmware/flash-journal design. Multiple customers/devices are now MVP scope.
 
 Current phase: Phase 0 architecture revision delivered; further implementation deferred as requested. Next: exact hardware/operator inventory and TLS/power feasibility gates, followed by bounded contracts/journal simulation. Final domain/infrastructure can be supplied later without changing the architecture. No firmware, infrastructure or dependencies added.
 
-Verification this session: reran `npm test` on the preserved implementation — 8 passed, 0 failed. No firmware build, typecheck, broker integration or hardware tests ran; this was a documentation-only revision.
+Verification this session: reran `npm test` on the preserved implementation â€” 8 passed, 0 failed. No firmware build, typecheck, broker integration or hardware tests ran; this was a documentation-only revision.
 
 Remaining issues: ESP8266 NRND and limited heap; SIM800 2G availability; exact board/flash/modem/firmware and power profile unknown; mTLS footprint, trusted-time bootstrap, flash atomicity and OTA/recovery require bench evidence. No hardware or integration verification claimed. The previous session report below is historical; its SQLite agent next step is superseded.
 
