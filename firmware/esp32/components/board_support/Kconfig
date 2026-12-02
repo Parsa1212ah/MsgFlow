@@ -58,10 +58,13 @@ config MSGFLOW_WIFI_TEST_URL
     string "HTTPS connectivity test URL"
     default "https://MsgFlow.relaynode.ir/"
     depends on MSGFLOW_WIFI_TEST
-config MSGFLOW_WIFI_TEST_HOST
-    string "DNS host to resolve"
+config MSGFLOW_SERVER_HOST
+    string "Official server hostname"
     default "MsgFlow.relaynode.ir"
     depends on MSGFLOW_WIFI_TEST
+    help
+        Configurable DNS hostname used by the Wi-Fi connectivity diagnostic and
+        reserved for the future MQTT/TLS phase. Do not enter an IP address.
 config MSGFLOW_WIFI_PROVISIONING
     bool "Start first-boot SoftAP configuration page"
     depends on MSGFLOW_WIFI_TEST

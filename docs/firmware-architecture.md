@@ -2,13 +2,15 @@
 
 **Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** [Approval record](decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
 
-Revision 5 (2026-12-01) adds the [browser onboarding/security architecture](device-onboarding.md). Hardware choice and A–F gates remain unchanged. No provisioning code is implemented; D0–D2/E1–E2 below are design-stage subdivisions for later work.
+Revision 5 (2026-12-01) adds the [browser onboarding/security architecture](device-onboarding.md). Hardware choice and A–F gates remain unchanged. A prototype first-boot SoftAP form now exists for lab diagnostics, but the secure production provisioning requirements in revision 5 remain design-stage gates.
+
+Phase 2 preparation (2026-12-02) adds separate opt-in Wi-Fi STA/DHCP/DNS/HTTPS and prototype first-boot SoftAP diagnostics. The official configurable server hostname is `MsgFlow.relaynode.ir`; [server integration requirements](server-integration.md) distinguish the working HTTPS target from the unverified future MQTT broker. MQTT/TLS remains unimplemented.
 
 2026-11-30. User-selected primary platform: **existing ESP32 + SIM800C**, ESP-IDF. ESP32-C3 is not selected; ESP8266 is a possible later comparison only. This revision supersedes prior MCU/modem recommendations and the HCQ implementation sequence. Keep HCQ risks/test criteria as qualification inputs.
 
 ## Implemented Phase A boundary
 
-`firmware/esp32`: ESP-IDF project, safe diagnostic main, isolated board-support component and optional finite UART loopback. Default configuration drives no modem pins and initializes no networking. Exact ESP32 board remains unknown; classic `esp32` is a compile profile only. See [wiring and HIL](../hardware/prototype/esp32-sim800c.md). Phase A cannot be called complete until physical acceptance is recorded.
+`firmware/esp32`: ESP-IDF project, safe diagnostic main, isolated board-support component, optional finite UART loopback, bounded SIM800C/SMS diagnostics and separately gated Wi-Fi diagnostics. Default configuration drives no modem pins and initializes no networking. Exact ESP32 board remains unknown; classic `esp32` is a compile profile only. See [wiring and HIL](../hardware/prototype/esp32-sim800c.md). Physical Wi-Fi/DNS/HTTPS execution remains pending.
 
 ## Planned module boundaries (not implemented yet)
 
@@ -33,7 +35,7 @@ Preparation update: a separate opt-in UART1 diagnostic performs a finite `AT`, `
 
 Phase C preparation now includes an independent Iranian mobile-number normalizer, a fixed-memory UCS-2 SMS-SUBMIT PDU encoder, and an opt-in one-shot transmission image. The authorized Persian test vector is 73 units and produces two concatenated parts (67 + 6). The image journals consumption/segment attempts before `AT+CMGS`, treats Ctrl+Z as the irreversible boundary, parses `+CMGS` plus final `OK`, and never automatically retries an uncertain segment. This is a bounded diagnostic, not the full production AT engine, receive assembler or durable command executor. Physical receipt and multipart reassembly remain unverified until the user observes the destination handset.
 
-Phase D now has an opt-in Wi-Fi-only preparation image: ESP-IDF STA lifecycle, bounded reconnect attempts, DHCP/IP logging and configurable HTTPS probing. Credentials are local ignored Kconfig values; SAFE_BOOT and SMS images do not initialize Wi-Fi. The official future server hostname is `MsgFlow.relaynode.ir`, but DNS, HTTPS certificate/SAN, broker hostname/port, device credentials and ACLs remain server-side prerequisites. MQTT is deliberately not implemented or attempted.
+Phase D now has an opt-in Wi-Fi-only preparation image: ESP-IDF STA lifecycle, bounded reconnect attempts, DHCP/IP logging and configurable DNS/HTTPS probing with certificate-bundle verification. Credentials are local ignored Kconfig values; Wi-Fi sources are excluded from SAFE_BOOT and SMS images, and those images do not execute networking behavior. The official configurable server hostname is `MsgFlow.relaynode.ir`; user-reported DNS, HTTPS 200 and wildcard-certificate checks make it ready for the hardware internet diagnostic. Broker port/protocol, device credentials, ACLs/topics and trusted time remain MQTT prerequisites. MQTT is deliberately not implemented or attempted.
 
 First-boot prototype preparation adds an independently gated WPA2 SoftAP and local HTTP form. Missing credentials enter AP setup; valid submitted credentials are committed to the `msgflow_wifi` NVS namespace, followed by restart and STA testing. This is intentionally a lab bridge, not completion of the production onboarding architecture: local HTTPS/trust, encrypted storage, physical setup authorization, timeout/recovery, captive discovery, ownership and reset controls remain open gates.
 

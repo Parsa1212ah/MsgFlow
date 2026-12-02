@@ -1,5 +1,33 @@
 # Progress report
 
+## 2026-12-02: verified server target and Wi-Fi diagnostic hardening
+
+Recorded `MsgFlow.relaynode.ir` as the configurable official server hostname.
+User-supplied platform evidence reports DNS answers for both cluster servers,
+HTTP 200 from both and a valid RelayNode wildcard certificate; this is server
+readiness for the HTTPS diagnostic, not ESP32 hardware evidence or MQTT broker
+readiness. Added a dedicated server-integration checklist without choosing a
+broker port, credentials, client certificate, topics or broker implementation.
+
+Review found the existing HTTPS client enabled the ESP-IDF certificate bundle
+in sdkconfig but did not attach it to the request. The diagnostic now attaches
+the bundle, requires normal TLS chain/hostname validation and treats only 2xx
+HTTP responses as success. The server DNS hostname is separately configurable
+and no IP is hardcoded. DNS/HTTPS tests retry three bounded times with five-second
+delays to cover temporary internet restoration. Authentication disconnects stop
+immediately; temporary disconnects use exactly five reconnect attempts, fixing
+the previous post-increment off-by-one. Startup logs now identify the Wi-Fi
+diagnostic as pending instead of calling Wi-Fi unimplemented.
+
+No ESP32 was flashed, no physical Wi-Fi/HTTPS test was claimed, and MQTT remains
+unimplemented.
+
+Verification on ESP-IDF 5.5.2 completed for all four build profiles: SAFE_BOOT
+(`168976` bytes), Wi-Fi diagnostic (`951392` bytes), Wi-Fi provisioning
+(`973808` bytes), and SMS diagnostic (`251152` bytes). Host suites passed 11
+web tests, 19 firmware tests, and 18 Wi-Fi connectivity tests. No image was
+flashed and no physical ESP32, SIM800C, Wi-Fi, HTTPS, or SMS result is claimed.
+
 ## 2026-12-02: first-boot SoftAP configuration page
 
 Implemented an opt-in prototype provisioning image. With no saved credentials it creates a unique-suffix WPA2 `MsgFlow-Setup-XXXX` AP, serves a bounded mobile-friendly form at `http://192.168.4.1`, validates URL-encoded SSID/password fields, commits them to NVS without logging values, and restarts. Subsequent boot loads the saved credentials and runs the existing STA/DHCP/DNS/HTTPS diagnostic. SAFE_BOOT, UART1, SIM800C, SMS and MQTT behavior are unchanged.

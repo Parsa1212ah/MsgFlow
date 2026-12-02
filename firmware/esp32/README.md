@@ -32,7 +32,7 @@ Do not add Wi-Fi passwords, keys or client certificates to committed sdkconfig/s
 
 ## Opt-in Wi-Fi internet diagnostic
 
-The separate `MSGFLOW_WIFI_TEST` image uses ESP-IDF station mode, bounded reconnects, DHCP/IP reporting, and a configurable HTTPS probe. SSID/password are local Kconfig values in ignored `sdkconfig.wifi`; they are never logged or committed. The probe URL defaults to the official hostname `https://MsgFlow.relaynode.ir/`. This image does not start MQTT and does not change SIM800C UART1/SMS behavior.
+The separate `MSGFLOW_WIFI_TEST` image uses ESP-IDF station mode, bounded reconnects, DHCP/IP reporting, configurable DNS and an HTTPS probe. SSID/password are local Kconfig values in ignored `sdkconfig.wifi`; they are never logged or committed. `CONFIG_MSGFLOW_SERVER_HOST` defaults to the official hostname `MsgFlow.relaynode.ir`, and the HTTPS URL defaults to `https://MsgFlow.relaynode.ir/`. No server IP is hardcoded. The HTTPS client attaches ESP-IDF's certificate bundle, requires normal chain/hostname validation and accepts only a 2xx response. DNS/HTTPS failures receive three bounded attempts with five-second waits so temporary internet loss can recover. This image does not start MQTT and does not change SIM800C UART1/SMS behavior.
 
 After setting local credentials with `idf.py menuconfig`, build and flash only when authorized:
 
@@ -41,7 +41,7 @@ python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-wifi "-DSDKCONFIG=sdkco
 python "$env:IDF_PATH/tools/idf.py" -B build-wifi -p COM5 flash monitor
 ```
 
-This image has not been flashed or run on hardware. Before connectivity testing, the server side must provide DNS for `MsgFlow.relaynode.ir`, a valid HTTPS certificate whose SAN covers that hostname, reachable HTTPS service, and later an explicitly specified MQTT broker hostname/port, trust chain, device-authentication method and ACL policy. No broker, port, credential or certificate is assumed here.
+This image has not been flashed or run on hardware. The 2026-12-02 user report confirms DNS on both RelayNode cluster servers, HTTP 200 responses and a valid RelayNode wildcard certificate for `MsgFlow.relaynode.ir`; the ESP32 must still verify these from its actual network. MQTT remains blocked on an explicitly verified broker, approved port/protocol, trust chain, device authentication, ACL/topic policy and trusted time. No broker setting or credential is assumed. See [server integration requirements](../../docs/server-integration.md).
 
 ## First-boot AP configuration page
 
@@ -67,7 +67,7 @@ Read-only GPIO configuration snapshots for 25/26/27 report routing, input/output
 
 Only an explicitly enabled loopback build logs UART driver installation, parameters, pin routing, flushing, transmit length, TX wait, bounded receive, byte counts, verification and cleanup errors. Test payload bytes are omitted. All original compile-time safety gates remain; compilation is not permission to flash/run it, especially while SIM800C is connected. UART1 modem/test initialization is distinct from the console UART initialized by ESP-IDF.
 
-The production SIM800C driver, Wi-Fi and MQTT/TLS are not implemented. SAFE_BOOT reports them as inactive and sends no AT commands. A separate finite diagnostic build can issue only `AT`, `ATI`, `AT+CPIN?`, `AT+CREG?`, and `AT+CSQ`; it is not linked into automatic production behavior. A second, explicitly selected one-shot image adds the first SMS transmission test described below.
+The production SIM800C driver and MQTT/TLS are not implemented. Wi-Fi exists only in the opt-in diagnostic images described above. SAFE_BOOT reports these capabilities as inactive and sends no AT commands. A separate finite modem diagnostic build can issue only `AT`, `ATI`, `AT+CPIN?`, `AT+CREG?`, and `AT+CSQ`; it is not linked into automatic production behavior. A second, explicitly selected one-shot image adds the first SMS transmission test described below.
 
 Future driver logging contract: allowlisted command labels (not full AT strings), transaction sequence, duration, byte counts, parsed OK/ERROR/CME/CMS numeric result and timeout stage only. Never dump raw modem responses/URCs, command parameters, SIM identifiers, phone numbers, SMS/PDU content, PINs, SSIDs/passwords, claim codes, tokens, private keys or MQTT payloads. Wi-Fi/MQTT/TLS adapters must log sanitized state/reason codes and validation outcomes at their actual event boundaries; failed or unattempted TLS must never be reported as authenticated. Do not enable verbose vendor transport logs without reviewing their secret exposure.
 

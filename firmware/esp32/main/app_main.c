@@ -77,7 +77,11 @@ void app_main(void)
 #else
     ESP_LOGW("registration", "state=NOT_QUERIED network registration command is outside SAFE_BOOT");
 #endif
-    ESP_LOGI("wifi", "state=NOT_INITIALIZED client_not_implemented; no credentials loaded");
+#if defined(CONFIG_MSGFLOW_WIFI_TEST)
+    ESP_LOGI("wifi", "state=DIAGNOSTIC_PENDING STA_DHCP_DNS_HTTPS configured; credentials not logged");
+#else
+    ESP_LOGI("wifi", "state=NOT_INITIALIZED diagnostic disabled; no credentials loaded");
+#endif
     ESP_LOGI("mqtt_tls", "state=NOT_INITIALIZED client_not_implemented; DNS/TLS/auth not attempted");
 #ifdef CONFIG_MSGFLOW_SMS_TEST
     ESP_LOGW(TAG, "stage=opt_in_sms_test physical receipt must be verified separately");

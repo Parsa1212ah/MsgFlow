@@ -5,6 +5,7 @@
 #include "sdkconfig.h"
 #include "wifi_connectivity.h"
 #include "esp_event.h"
+#include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -12,16 +13,26 @@
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "freertos/task.h"
 
 #define WIFI_CONNECTED BIT0
 #define WIFI_FAILED BIT1
 #define WIFI_MAX_RETRIES 5
+#define INTERNET_MAX_ATTEMPTS 3
+#define INTERNET_RETRY_DELAY_MS 5000
 
 #ifdef CONFIG_MSGFLOW_WIFI_TEST
 static const char *TAG = "wifi";
 static EventGroupHandle_t s_events;
 static esp_netif_t *s_netif;
 static uint8_t s_retries;
+
+static bool authentication_failure(uint8_t reason)
+{
+    return reason == WIFI_REASON_AUTH_FAIL ||
+           reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
+           reason == WIFI_REASON_HANDSHAKE_TIMEOUT;
+}
 
 static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -30,11 +41,22 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         wifi_event_sta_disconnected_t *event = data;
-        ESP_LOGW(TAG, "event=DISCONNECTED reason=%d retry=%u/%u", event->reason,
-                 (unsigned)s_retries, (unsigned)WIFI_MAX_RETRIES);
+        const bool auth_failed = authentication_failure(event->reason);
         xEventGroupClearBits(s_events, WIFI_CONNECTED);
-        if (s_retries++ < WIFI_MAX_RETRIES) esp_wifi_connect();
-        else xEventGroupSetBits(s_events, WIFI_FAILED);
+        if (auth_failed) {
+            ESP_LOGE(TAG, "event=DISCONNECTED class=AUTHENTICATION reason=%d reconnect=false",
+                     event->reason);
+            xEventGroupSetBits(s_events, WIFI_FAILED);
+        } else if (s_retries < WIFI_MAX_RETRIES) {
+            ++s_retries;
+            ESP_LOGW(TAG, "event=DISCONNECTED class=TEMPORARY reason=%d retry=%u/%u",
+                     event->reason, (unsigned)s_retries, (unsigned)WIFI_MAX_RETRIES);
+            esp_wifi_connect();
+        } else {
+            ESP_LOGE(TAG, "event=DISCONNECTED class=RETRY_EXHAUSTED reason=%d retries=%u",
+                     event->reason, (unsigned)s_retries);
+            xEventGroupSetBits(s_events, WIFI_FAILED);
+        }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *event = data;
         s_retries = 0;
@@ -44,6 +66,45 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         xEventGroupSetBits(s_events, WIFI_CONNECTED);
     }
 }
+
+static esp_err_t verify_internet(void)
+{
+    struct addrinfo hints = {0};
+    struct addrinfo *resolved = NULL;
+    hints.ai_family = AF_UNSPEC;
+    ESP_LOGI(TAG, "stage=dns_resolve host=%s", CONFIG_MSGFLOW_SERVER_HOST);
+    int dns_result = getaddrinfo(CONFIG_MSGFLOW_SERVER_HOST, NULL, &hints, &resolved);
+    if (dns_result != 0 || !resolved) {
+        ESP_LOGE(TAG, "stage=dns_resolve result=FAILED code=%d", dns_result);
+        if (resolved) freeaddrinfo(resolved);
+        return ESP_FAIL;
+    }
+    ESP_LOGI(TAG, "stage=dns_resolve result=PASS host=%s", CONFIG_MSGFLOW_SERVER_HOST);
+    freeaddrinfo(resolved);
+
+    const esp_http_client_config_t http = {
+        .url = CONFIG_MSGFLOW_WIFI_TEST_URL,
+        .timeout_ms = 10000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&http);
+    if (!client) return ESP_ERR_NO_MEM;
+    ESP_LOGI(TAG, "stage=https_probe tls_peer_verification=certificate_bundle url_parameters_redacted=true");
+    esp_err_t err = esp_http_client_perform(client);
+    if (err == ESP_OK) {
+        const int status = esp_http_client_get_status_code(client);
+        if (status >= 200 && status < 300) {
+            ESP_LOGI(TAG, "stage=https_probe result=PASS status=%d", status);
+        } else {
+            ESP_LOGE(TAG, "stage=https_probe result=UNEXPECTED_STATUS status=%d", status);
+            err = ESP_ERR_INVALID_RESPONSE;
+        }
+    } else {
+        ESP_LOGE(TAG, "stage=https_probe result=FAILED error=%s", esp_err_to_name(err));
+    }
+    esp_http_client_cleanup(client);
+    return err;
+}
 #endif
 
 esp_err_t msgflow_wifi_internet_test_credentials(const char *ssid, const char *password)
@@ -51,8 +112,11 @@ esp_err_t msgflow_wifi_internet_test_credentials(const char *ssid, const char *p
 #if !defined(CONFIG_MSGFLOW_WIFI_TEST)
     return ESP_ERR_INVALID_STATE;
 #else
-    if (!ssid || !password || !ssid[0] || !password[0]) {
-        ESP_LOGE(TAG, "configuration incomplete; SSID/password must be set in ignored local sdkconfig");
+    const size_t ssid_length = ssid ? strlen(ssid) : 0;
+    const size_t password_length = password ? strlen(password) : 0;
+    if (ssid_length < 1 || ssid_length > 32 ||
+        password_length < 8 || password_length > 63) {
+        ESP_LOGE(TAG, "configuration invalid; SSID must be 1-32 bytes and password 8-63 bytes");
         return ESP_ERR_INVALID_ARG;
     }
     s_events = xEventGroupCreate();
@@ -91,27 +155,24 @@ esp_err_t msgflow_wifi_internet_test_credentials(const char *ssid, const char *p
     if (err != ESP_OK) goto cleanup_ip_handler;
     EventBits_t bits = xEventGroupWaitBits(s_events, WIFI_CONNECTED | WIFI_FAILED, pdFALSE, pdFALSE, pdMS_TO_TICKS(30000));
     if (!(bits & WIFI_CONNECTED)) { ESP_LOGE(TAG, "stage=connect result=TIMEOUT_OR_FAILED"); err = ESP_ERR_TIMEOUT; goto cleanup_stop; }
-    struct addrinfo hints = {0};
-    struct addrinfo *resolved = NULL;
-    hints.ai_family = AF_UNSPEC;
-    ESP_LOGI(TAG, "stage=dns_resolve host_configured=true");
-    int dns_result = getaddrinfo(CONFIG_MSGFLOW_WIFI_TEST_HOST, NULL, &hints, &resolved);
-    if (dns_result != 0 || !resolved) {
-        ESP_LOGE(TAG, "stage=dns_resolve result=FAILED code=%d", dns_result);
-        if (resolved) freeaddrinfo(resolved);
-        err = ESP_FAIL;
-        goto cleanup_stop;
+    for (unsigned attempt = 1; attempt <= INTERNET_MAX_ATTEMPTS; ++attempt) {
+        bits = xEventGroupWaitBits(s_events, WIFI_CONNECTED | WIFI_FAILED,
+                                   pdFALSE, pdFALSE, pdMS_TO_TICKS(30000));
+        if (!(bits & WIFI_CONNECTED)) {
+            ESP_LOGE(TAG, "stage=internet_restore result=WIFI_UNAVAILABLE attempt=%u/%u",
+                     attempt, INTERNET_MAX_ATTEMPTS);
+            err = ESP_ERR_TIMEOUT;
+            break;
+        }
+        ESP_LOGI(TAG, "stage=internet_probe attempt=%u/%u", attempt, INTERNET_MAX_ATTEMPTS);
+        err = verify_internet();
+        if (err == ESP_OK) break;
+        if (attempt < INTERNET_MAX_ATTEMPTS) {
+            ESP_LOGW(TAG, "stage=internet_probe result=RETRY_PENDING delay_ms=%u",
+                     INTERNET_RETRY_DELAY_MS);
+            vTaskDelay(pdMS_TO_TICKS(INTERNET_RETRY_DELAY_MS));
+        }
     }
-    ESP_LOGI(TAG, "stage=dns_resolve result=PASS");
-    freeaddrinfo(resolved);
-    esp_http_client_config_t http = {.url = CONFIG_MSGFLOW_WIFI_TEST_URL, .timeout_ms = 10000};
-    esp_http_client_handle_t client = esp_http_client_init(&http);
-    if (!client) { err = ESP_ERR_NO_MEM; goto cleanup_stop; }
-    ESP_LOGI(TAG, "stage=https_probe host_configured=true url_parameters_redacted=true");
-    err = esp_http_client_perform(client);
-    if (err == ESP_OK) ESP_LOGI(TAG, "stage=https_probe result=HTTP_OK status=%d", esp_http_client_get_status_code(client));
-    else ESP_LOGE(TAG, "stage=https_probe result=FAILED error=%s", esp_err_to_name(err));
-    esp_http_client_cleanup(client);
 cleanup_stop:
     esp_wifi_stop();
 cleanup_ip_handler:
