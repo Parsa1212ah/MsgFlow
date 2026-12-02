@@ -1,5 +1,9 @@
 # Progress report
 
+## 2026-12-02: Wi-Fi hardware log diagnosis
+
+User-supplied Wi-Fi image output confirms the opt-in image booted and reached the Wi-Fi test, but ESP-IDF rejected initialization with `ESP_ERR_NVS_NOT_INITIALIZED` (`wifi osi_nvs_open fail ret=4353`) before association, DHCP, DNS or HTTPS. Added explicit bounded `nvs_flash_init()` to the Wi-Fi path with sanitized logging and no automatic erase. This is a firmware prerequisite fix; the supplied run is not evidence of router, internet, DNS or HTTPS behavior.
+
 ## 2026-12-02: opt-in ESP32 Wi-Fi internet preparation
 
 Added a separately gated ESP-IDF station-mode diagnostic. It keeps Wi-Fi credentials in ignored local `sdkconfig.wifi`, reports association/disconnection reasons and DHCP IP/netmask/gateway, retries temporary disconnects with a bounded limit, and performs a configurable HTTPS probe after IP acquisition. The default probe URL is the official future hostname `MsgFlow.relaynode.ir`; no IP is hardcoded and no MQTT client, broker, credentials or certificate was invented. SIM800C UART1 and validated SMS code remain unchanged.

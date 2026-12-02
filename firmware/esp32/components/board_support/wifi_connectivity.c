@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 
@@ -56,7 +57,16 @@ esp_err_t msgflow_wifi_internet_test(void)
     }
     s_events = xEventGroupCreate();
     if (!s_events) return ESP_ERR_NO_MEM;
-    esp_err_t err = esp_netif_init();
+    esp_err_t err = nvs_flash_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "stage=nvs_init result=FAILED error=%s automatic_erase=false",
+                 esp_err_to_name(err));
+        vEventGroupDelete(s_events);
+        s_events = NULL;
+        return err;
+    }
+    ESP_LOGI(TAG, "stage=nvs_init result=PASS");
+    err = esp_netif_init();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) goto cleanup;
     err = esp_event_loop_create_default();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) goto cleanup;
