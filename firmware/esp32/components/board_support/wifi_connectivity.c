@@ -46,12 +46,12 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
 }
 #endif
 
-esp_err_t msgflow_wifi_internet_test(void)
+esp_err_t msgflow_wifi_internet_test_credentials(const char *ssid, const char *password)
 {
 #if !defined(CONFIG_MSGFLOW_WIFI_TEST)
     return ESP_ERR_INVALID_STATE;
 #else
-    if (!CONFIG_MSGFLOW_WIFI_SSID[0] || !CONFIG_MSGFLOW_WIFI_PASSWORD[0]) {
+    if (!ssid || !password || !ssid[0] || !password[0]) {
         ESP_LOGE(TAG, "configuration incomplete; SSID/password must be set in ignored local sdkconfig");
         return ESP_ERR_INVALID_ARG;
     }
@@ -81,8 +81,8 @@ esp_err_t msgflow_wifi_internet_test(void)
     err = esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL, &ip_instance);
     if (err != ESP_OK) goto cleanup_handler;
     wifi_config_t config = {0};
-    strlcpy((char *)config.sta.ssid, CONFIG_MSGFLOW_WIFI_SSID, sizeof(config.sta.ssid));
-    strlcpy((char *)config.sta.password, CONFIG_MSGFLOW_WIFI_PASSWORD, sizeof(config.sta.password));
+    strlcpy((char *)config.sta.ssid, ssid, sizeof(config.sta.ssid));
+    strlcpy((char *)config.sta.password, password, sizeof(config.sta.password));
     config.sta.threshold.authmode = WIFI_AUTH_OPEN;
     ESP_LOGI(TAG, "stage=init mode=STA credentials=present password=redacted");
     err = esp_wifi_set_mode(WIFI_MODE_STA);
@@ -124,5 +124,15 @@ cleanup:
     if (s_netif) { esp_netif_destroy(s_netif); s_netif = NULL; }
     vEventGroupDelete(s_events); s_events = NULL;
     return err;
+#endif
+}
+
+esp_err_t msgflow_wifi_internet_test(void)
+{
+#if !defined(CONFIG_MSGFLOW_WIFI_TEST)
+    return ESP_ERR_INVALID_STATE;
+#else
+    return msgflow_wifi_internet_test_credentials(CONFIG_MSGFLOW_WIFI_SSID,
+                                                   CONFIG_MSGFLOW_WIFI_PASSWORD);
 #endif
 }

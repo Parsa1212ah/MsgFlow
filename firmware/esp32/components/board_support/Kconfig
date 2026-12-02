@@ -62,4 +62,15 @@ config MSGFLOW_WIFI_TEST_HOST
     string "DNS host to resolve"
     default "MsgFlow.relaynode.ir"
     depends on MSGFLOW_WIFI_TEST
+config MSGFLOW_WIFI_PROVISIONING
+    bool "Start first-boot SoftAP configuration page"
+    depends on MSGFLOW_WIFI_TEST
+    default n
+    help
+        If no saved Wi-Fi credentials exist, starts a WPA2 SoftAP and local
+        configuration page. Prototype/lab implementation; MQTT remains off.
+config MSGFLOW_SETUP_AP_PASSWORD
+    string "Setup AP password (local sdkconfig only, 8-63 characters)"
+    default ""
+    depends on MSGFLOW_WIFI_PROVISIONING
 endmenu

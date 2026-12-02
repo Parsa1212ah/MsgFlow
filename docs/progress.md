@@ -1,5 +1,11 @@
 # Progress report
 
+## 2026-12-02: first-boot SoftAP configuration page
+
+Implemented an opt-in prototype provisioning image. With no saved credentials it creates a unique-suffix WPA2 `MsgFlow-Setup-XXXX` AP, serves a bounded mobile-friendly form at `http://192.168.4.1`, validates URL-encoded SSID/password fields, commits them to NVS without logging values, and restarts. Subsequent boot loads the saved credentials and runs the existing STA/DHCP/DNS/HTTPS diagnostic. SAFE_BOOT, UART1, SIM800C, SMS and MQTT behavior are unchanged.
+
+Build verification: ESP-IDF 5.5.2 provisioning image passed at `0xd6c80` bytes (16% of the current 1 MiB app partition free). Physical AP/page/save/restart/STA behavior is NOT RUN. The HTTP page and unencrypted NVS are explicitly lab-only; production onboarding security gates remain pending.
+
 ## 2026-12-02: Wi-Fi hardware log diagnosis
 
 User-supplied Wi-Fi image output confirms the opt-in image booted and reached the Wi-Fi test, but ESP-IDF rejected initialization with `ESP_ERR_NVS_NOT_INITIALIZED` (`wifi osi_nvs_open fail ret=4353`) before association, DHCP, DNS or HTTPS. Added explicit bounded `nvs_flash_init()` to the Wi-Fi path with sanitized logging and no automatic erase. This is a firmware prerequisite fix; the supplied run is not evidence of router, internet, DNS or HTTPS behavior.

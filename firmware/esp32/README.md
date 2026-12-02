@@ -28,7 +28,7 @@ python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-loopback '-DSDKCONFIG=s
 
 The opt-in preset asserts board confirmation and modem disconnection; it is not evidence those physical conditions hold. Before flashing that image, verify both and connect only GPIO25 â†’ GPIO26. Use the safe default image for first boot. A PASS can only be obtained from the running board, not a successful build. Both modes are finite; no modem reset/retry loop exists.
 
-Do not add Wi-Fi passwords, keys, client certificates or the final domain to sdkconfig/source. Future network config is provisioned; credential slots and APIs are specified in [firmware architecture](../../docs/firmware-architecture.md).
+Do not add Wi-Fi passwords, keys or client certificates to committed sdkconfig/source. `MsgFlow.relaynode.ir` is the approved public hostname and remains configurable. Future production credentials are provisioned; credential slots and APIs are specified in [firmware architecture](../../docs/firmware-architecture.md).
 
 ## Opt-in Wi-Fi internet diagnostic
 
@@ -42,6 +42,22 @@ python "$env:IDF_PATH/tools/idf.py" -B build-wifi -p COM5 flash monitor
 ```
 
 This image has not been flashed or run on hardware. Before connectivity testing, the server side must provide DNS for `MsgFlow.relaynode.ir`, a valid HTTPS certificate whose SAN covers that hostname, reachable HTTPS service, and later an explicitly specified MQTT broker hostname/port, trust chain, device-authentication method and ACL policy. No broker, port, credential or certificate is assumed here.
+
+## First-boot AP configuration page
+
+The separate provisioning image checks NVS namespace `msgflow_wifi`. If no saved SSID/password exists, it starts a WPA2 SoftAP named `MsgFlow-Setup-XXXX` (suffix derived from the AP MAC), permits one client, and serves the configuration page at `http://192.168.4.1/`. The page accepts a 1–32 byte SSID and an 8–63 byte WPA2-Personal password, stores both without logging them, commits NVS, and restarts. On the next boot the image uses those saved credentials for the existing STA/DHCP/DNS/HTTPS diagnostic. It does not initialize SIM800C or MQTT.
+
+The setup AP password is a local, uncommitted Kconfig value and must be 8–63 characters. The wrapper below selects the dedicated ignored `sdkconfig.provisioning` file and avoids case-sensitive CMake flags in copied commands:
+
+```powershell
+.\provisioning.ps1 menuconfig
+.\provisioning.ps1 build
+.\provisioning.ps1 flash com5
+```
+
+Select `Component config` → `MsgFlow Wi-Fi diagnostics`, enable both Wi-Fi test and first-boot provisioning, and set `Setup AP password`. After boot, join the logged `MsgFlow-Setup-XXXX` network with that password and browse to `http://192.168.4.1`.
+
+Security boundary: this is a lab/prototype implementation. WPA2 protects the local radio link, but the page itself is HTTP, saved credentials use ordinary (not encrypted) NVS, there is no captive-DNS redirect, scanning UI, setup timeout/button gate, CSRF/session protection, ownership claim or factory reset. It must not be presented as production onboarding. The production security gates in [device onboarding](../../docs/device-onboarding.md) remain mandatory.
 
 ## Diagnostic logging
 
