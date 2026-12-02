@@ -30,6 +30,19 @@ The opt-in preset asserts board confirmation and modem disconnection; it is not 
 
 Do not add Wi-Fi passwords, keys, client certificates or the final domain to sdkconfig/source. Future network config is provisioned; credential slots and APIs are specified in [firmware architecture](../../docs/firmware-architecture.md).
 
+## Opt-in Wi-Fi internet diagnostic
+
+The separate `MSGFLOW_WIFI_TEST` image uses ESP-IDF station mode, bounded reconnects, DHCP/IP reporting, and a configurable HTTPS probe. SSID/password are local Kconfig values in ignored `sdkconfig.wifi`; they are never logged or committed. The probe URL defaults to the official hostname `https://MsgFlow.relaynode.ir/`. This image does not start MQTT and does not change SIM800C UART1/SMS behavior.
+
+After setting local credentials with `idf.py menuconfig`, build and flash only when authorized:
+
+```powershell
+python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-wifi "-DSDKCONFIG=sdkconfig.wifi" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.wifi.defaults" "-DIDF_TARGET=esp32" build
+python "$env:IDF_PATH/tools/idf.py" -B build-wifi -p COM5 flash monitor
+```
+
+This image has not been flashed or run on hardware. Before connectivity testing, the server side must provide DNS for `MsgFlow.relaynode.ir`, a valid HTTPS certificate whose SAN covers that hostname, reachable HTTPS service, and later an explicitly specified MQTT broker hostname/port, trust chain, device-authentication method and ACL policy. No broker, port, credential or certificate is assumed here.
+
 ## Diagnostic logging
 
 Startup now reports each application diagnostic stage with ESP_LOGI/W/E and module tags: startup, chip, flash, memory, gpio, uart, sim800c, at, sim, registration, wifi and mqtt_tls. ESP-IDF's configured RTOS timestamp gives milliseconds since boot, not wall-clock time. INFO records progress/state; WARN records unknown readiness, timeouts and safety gates; ERROR records failed operations. Bootloader/SDK logs cover stages before app_main.

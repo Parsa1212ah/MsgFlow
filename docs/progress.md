@@ -1,5 +1,11 @@
 # Progress report
 
+## 2026-12-02: opt-in ESP32 Wi-Fi internet preparation
+
+Added a separately gated ESP-IDF station-mode diagnostic. It keeps Wi-Fi credentials in ignored local `sdkconfig.wifi`, reports association/disconnection reasons and DHCP IP/netmask/gateway, retries temporary disconnects with a bounded limit, and performs a configurable HTTPS probe after IP acquisition. The default probe URL is the official future hostname `MsgFlow.relaynode.ir`; no IP is hardcoded and no MQTT client, broker, credentials or certificate was invented. SIM800C UART1 and validated SMS code remain unchanged.
+
+Verification: Wi-Fi image built successfully with ESP-IDF 5.5.2 (`0x29320`, 84% app partition free); no credentials were supplied, flashed or tested on physical hardware. Node tests remain 11/11. Hardware internet access, DNS and HTTPS results are pending. Server prerequisites are documented in `firmware/esp32/README.md`.
+
 ## 2026-12-01: hardware-test preparation and diagnostic hardening
 
 Reviewed local history and GitHub main at 9e6d5c0, current ESP-IDF sources/configs,

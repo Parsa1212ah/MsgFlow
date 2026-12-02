@@ -36,3 +36,30 @@ config MSGFLOW_SMS_TEST
         CMake cache value. Sends a fixed Persian UCS-2 test message once per
         segment and never retries after the Ctrl+Z submission boundary.
 endmenu
+
+menu "MsgFlow Wi-Fi diagnostics"
+config MSGFLOW_WIFI_TEST
+    bool "Run opt-in Wi-Fi station and HTTPS connectivity test"
+    depends on IDF_TARGET_ESP32 && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC && !MSGFLOW_UART_LOOPBACK
+    default n
+    help
+        Connects as a station using credentials from local sdkconfig, reports
+        DHCP/IP state, resolves and probes a configured HTTPS URL, then stops.
+        This does not start MQTT and is not SAFE_BOOT behavior.
+config MSGFLOW_WIFI_SSID
+    string "Wi-Fi SSID (local sdkconfig only)"
+    default ""
+    depends on MSGFLOW_WIFI_TEST
+config MSGFLOW_WIFI_PASSWORD
+    string "Wi-Fi password (local sdkconfig only)"
+    default ""
+    depends on MSGFLOW_WIFI_TEST
+config MSGFLOW_WIFI_TEST_URL
+    string "HTTPS connectivity test URL"
+    default "https://MsgFlow.relaynode.ir/"
+    depends on MSGFLOW_WIFI_TEST
+config MSGFLOW_WIFI_TEST_HOST
+    string "DNS host to resolve"
+    default "MsgFlow.relaynode.ir"
+    depends on MSGFLOW_WIFI_TEST
+endmenu

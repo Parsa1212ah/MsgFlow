@@ -16,6 +16,7 @@ Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and
 - [First-time setup and secure ownership design](docs/device-onboarding.md): browser flow, state machine, local HTTPS/PKI gate, API/MQTT contracts, reset/transfer and LED/button behavior. Architecture only; not implemented.
 - [Authoritative wiring table](hardware/prototype/esp32-sim800c.md#conditional-pin-assignments), [power requirements](hardware/prototype/esp32-sim800c.md#power-and-protection), and [first AT diagnostic procedure](hardware/prototype/esp32-sim800c.md#first-at-diagnostic--implemented-execution-pending). The user reports the assembly verified; repository maintainers have not independently measured it.
 - [ESP-IDF build instructions](firmware/esp32/README.md)
+- Official future server hostname: `MsgFlow.relaynode.ir`. The opt-in Wi-Fi image can probe HTTPS against it, but DNS, MQTT broker, ports, credentials and certificates remain server-side prerequisites.
 
 - [Prior hardware/connectivity qualification](docs/hardware-connectivity-qualification.md): risk/test research retained; revision 4 overrides MCU choice and phase order.
 - [Home gateway architecture](docs/home-gateway-architecture.md): fleet baseline; revision 4 governs ESP32 + SIM800C and revision 5 governs onboarding.

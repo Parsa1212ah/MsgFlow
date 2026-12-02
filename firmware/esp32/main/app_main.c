@@ -7,6 +7,7 @@
 #include "esp_system.h"
 #include "driver/gpio.h"
 #include "board_support.h"
+#include "wifi_connectivity.h"
 
 static const char *TAG = "startup";
 
@@ -23,7 +24,9 @@ void app_main(void)
 {
     ESP_LOGI(TAG, "stage=app_entry IDF=%s reset_reason=%d", esp_get_idf_version(),
              (int)esp_reset_reason());
-#ifdef CONFIG_MSGFLOW_SMS_TEST
+#ifdef CONFIG_MSGFLOW_WIFI_TEST
+    ESP_LOGI(TAG, "stage=safety_policy opt_in_wifi_test; no MQTT or modem operation");
+#elif defined(CONFIG_MSGFLOW_SMS_TEST)
     ESP_LOGI(TAG, "stage=safety_policy one-shot authorized SMS test; no automatic resend or background operation");
 #elif defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC)
     ESP_LOGI(TAG, "stage=safety_policy bounded allowlisted AT diagnostic; no SMS, network clients or credential access");
@@ -91,6 +94,11 @@ void app_main(void)
     const esp_err_t result = board_sim800c_at_diagnostic();
     if (result != ESP_OK) ESP_LOGE("sim800c", "AT_DIAGNOSTIC_FAIL: %s", esp_err_to_name(result));
     else ESP_LOGI("sim800c", "AT_DIAGNOSTIC_PASS");
+#elif defined(CONFIG_MSGFLOW_WIFI_TEST)
+    ESP_LOGI("wifi", "stage=opt_in_wifi_test DNS_and_HTTPS_enabled MQTT_not_attempted");
+    const esp_err_t result = msgflow_wifi_internet_test();
+    if (result != ESP_OK) ESP_LOGE("wifi", "WIFI_TEST_FAIL: %s", esp_err_to_name(result));
+    else ESP_LOGI("wifi", "WIFI_INTERNET_TEST_PASS");
 #elif defined(CONFIG_MSGFLOW_UART_LOOPBACK)
     ESP_LOGW(TAG, "stage=opt_in_loopback build flags assert board confirmed and modem disconnected; not physical proof");
     const esp_err_t result = board_uart_loopback();
