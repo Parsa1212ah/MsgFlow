@@ -1,5 +1,22 @@
 # MsgFlow server integration target
 
+## SMSRelay domain layout
+
+The product domain is `smsrelay.ir`. Public services use separate hostnames
+behind the existing reverse-proxy layer:
+
+| Function | Hostname |
+| --- | --- |
+| Customer panel | `app.smsrelay.ir` |
+| Backend API | `api.smsrelay.ir` |
+| Device MQTT/TLS | `mqtt.smsrelay.ir` |
+| Device setup | `setup.smsrelay.ir` |
+| Service status | `status.smsrelay.ir` |
+
+`MsgFlow.relaynode.ir` remains a compatibility hostname during migration. The
+ESP32 endpoint stays configurable so migration does not require forced device
+firmware updates.
+
 The official, configurable server hostname is `MsgFlow.relaynode.ir`. Firmware
 must resolve this name through DNS and must never hardcode a server IP address.
 The ESP32 Wi-Fi diagnostic uses it for DNS verification and defaults its HTTPS

@@ -1,7 +1,7 @@
 # ESP32 Phase A firmware
 
 ESP-SIM is the RelayNode project; MsgFlow remains its firmware repository.
-Main domain: `relaynode.ir`. Project subdomain: `MsgFlow.relaynode.ir`.
+Main domain: `smsrelay.ir`. Legacy project hostname: `MsgFlow.relaynode.ir`.
 See the [hardware test checklist](../../docs/hardware-testing.md).
 
 **Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** [Approval record](../../docs/decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
@@ -28,7 +28,7 @@ python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-loopback '-DSDKCONFIG=s
 
 The opt-in preset asserts board confirmation and modem disconnection; it is not evidence those physical conditions hold. Before flashing that image, verify both and connect only GPIO25 â†’ GPIO26. Use the safe default image for first boot. A PASS can only be obtained from the running board, not a successful build. Both modes are finite; no modem reset/retry loop exists.
 
-Do not add Wi-Fi passwords, keys or client certificates to committed sdkconfig/source. `MsgFlow.relaynode.ir` is the approved public hostname and remains configurable. Future production credentials are provisioned; credential slots and APIs are specified in [firmware architecture](../../docs/firmware-architecture.md).
+Do not add Wi-Fi passwords, keys or client certificates to committed sdkconfig/source. `mqtt.smsrelay.ir` is the planned device endpoint and remains configurable; `MsgFlow.relaynode.ir` is retained during migration. Future production credentials are provisioned; credential slots and APIs are specified in [firmware architecture](../../docs/firmware-architecture.md).
 
 Hardware reset button: connect a normally-open button between GPIO33 and GND. A short press restarts the device; holding it for 10 seconds erases only the `msgflow_wifi` Wi-Fi credentials namespace and restarts into the existing SoftAP provisioning flow. GPIO25/26 remain UART1 and GPIO27 remains reserved for future SIM800C PWRKEY control.
 
