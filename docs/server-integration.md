@@ -26,16 +26,22 @@ value. `CONFIG_MSGFLOW_WIFI_TEST_URL` independently holds the complete HTTPS
 diagnostic URL. Wi-Fi SSID/password and the setup-AP password remain in ignored
 local sdkconfig files or NVS and are never logged or committed.
 
-The HTTPS diagnostic performs normal certificate-chain and hostname validation
-through ESP-IDF's certificate bundle. A DNS result alone is not considered
-internet connectivity: the test also requires a successful TLS connection and
-a 2xx HTTP response. DNS/HTTPS failures are retried a bounded three times so a
-temporary outage can recover without creating an unbounded loop.
+The physical ESP32 passed association, DHCP and DNS, then ESP-IDF 5.5.2's legacy
+certificate-bundle verifier rejected the server's verified X2-terminated chain
+three times. For this HTTPS request only, firmware now embeds the official
+self-signed ISRG Root X2 certificate and supplies it through `cert_pem` and
+`cert_len`; it does not use the legacy bundle callback or pin the RelayNode leaf.
+The verified Root X2 SHA-256 fingerprint is
+`69:72:9B:8E:15:A8:6E:FC:17:7A:57:AF:B7:17:1D:FC:64:AD:D2:8C:2F:CA:8C:F1:50:7E:34:45:3C:CB:14:70`.
 
-The current diagnostic config does not enable Mbed TLS date validation because
-the prototype has no trusted wall clock yet. It therefore verifies the chain
-and hostname but does not claim that certificate validity dates were checked.
-Trusted time and certificate-date enforcement are mandatory before MQTT testing.
+Normal full-chain, hostname and certificate validity-date validation remain
+enabled. After DHCP, bounded SNTP synchronization establishes wall time before
+HTTPS; failure stops the probe rather than weakening verification. A DNS result
+alone is not considered internet connectivity: the test also requires TLS and
+a 2xx HTTP response. DNS/HTTPS failures retain three bounded attempts. The fix
+was physically verified on the ESP32 on 2026-12-03: SNTP, DNS, TLS peer
+verification and an HTTP 200 response all passed after the diagnostic task-stack
+fix. This confirms HTTPS transport only; it does not establish MQTT readiness.
 
 ## Requirements before MQTT connection testing
 

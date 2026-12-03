@@ -30,9 +30,11 @@ The opt-in preset asserts board confirmation and modem disconnection; it is not 
 
 Do not add Wi-Fi passwords, keys or client certificates to committed sdkconfig/source. `MsgFlow.relaynode.ir` is the approved public hostname and remains configurable. Future production credentials are provisioned; credential slots and APIs are specified in [firmware architecture](../../docs/firmware-architecture.md).
 
+Hardware reset button: connect a normally-open button between GPIO33 and GND. A short press restarts the device; holding it for 10 seconds erases only the `msgflow_wifi` Wi-Fi credentials namespace and restarts into the existing SoftAP provisioning flow. GPIO25/26 remain UART1 and GPIO27 remains reserved for future SIM800C PWRKEY control.
+
 ## Opt-in Wi-Fi internet diagnostic
 
-The separate `MSGFLOW_WIFI_TEST` image uses ESP-IDF station mode, bounded reconnects, DHCP/IP reporting, configurable DNS and an HTTPS probe. SSID/password are local Kconfig values in ignored `sdkconfig.wifi`; they are never logged or committed. `CONFIG_MSGFLOW_SERVER_HOST` defaults to the official hostname `MsgFlow.relaynode.ir`, and the HTTPS URL defaults to `https://MsgFlow.relaynode.ir/`. No server IP is hardcoded. The HTTPS client attaches ESP-IDF's certificate bundle, requires normal chain/hostname validation and accepts only a 2xx response. DNS/HTTPS failures receive three bounded attempts with five-second waits so temporary internet loss can recover. This image does not start MQTT and does not change SIM800C UART1/SMS behavior.
+The separate `MSGFLOW_WIFI_TEST` image uses ESP-IDF station mode, bounded reconnects, DHCP/IP reporting, configurable DNS and an HTTPS probe. SSID/password are local Kconfig values in ignored `sdkconfig.wifi`; they are never logged or committed. `CONFIG_MSGFLOW_SERVER_HOST` defaults to the official hostname `MsgFlow.relaynode.ir`, and the HTTPS URL defaults to `https://MsgFlow.relaynode.ir/`. No server IP is hardcoded. For this request only, the HTTPS client uses the embedded official self-signed ISRG Root X2 CA instead of ESP-IDF 5.5.2's legacy bundle callback. It still performs full chain, hostname and validity-date verification; it does not pin the RelayNode leaf certificate or enable an insecure option. After DHCP, a bounded SNTP synchronization (`CONFIG_MSGFLOW_SNTP_SERVER`, 15-second default timeout) supplies trusted wall time and fails closed before HTTPS if unavailable. DNS/HTTPS failures receive three bounded attempts with five-second waits so temporary internet loss can recover. Intentional Wi-Fi shutdown does not reconnect. This image does not start MQTT and does not change SIM800C UART1/SMS behavior.
 
 After setting local credentials with `idf.py menuconfig`, build and flash only when authorized:
 
@@ -41,7 +43,7 @@ python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-wifi "-DSDKCONFIG=sdkco
 python "$env:IDF_PATH/tools/idf.py" -B build-wifi -p COM5 flash monitor
 ```
 
-This image has not been flashed or run on hardware. The 2026-12-02 user report confirms DNS on both RelayNode cluster servers, HTTP 200 responses and a valid RelayNode wildcard certificate for `MsgFlow.relaynode.ir`; the ESP32 must still verify these from its actual network. MQTT remains blocked on an explicitly verified broker, approved port/protocol, trust chain, device authentication, ACL/topic policy and trusted time. No broker setting or credential is assumed. See [server integration requirements](../../docs/server-integration.md).
+The physical recovery-button flow has been validated: GPIO33 long-press exposed the setup AP, phone provisioning saved new credentials, and the board reconnected to the new Wi-Fi. On 2026-12-03 the board also passed SNTP, DNS and verified HTTPS to `MsgFlow.relaynode.ir` with HTTP status 200 after the Wi-Fi diagnostic main-task stack was increased to 8192 bytes. MQTT remains blocked on an explicitly verified broker, approved port/protocol, trust chain, device authentication and ACL/topic policy. No broker setting or credential is assumed. See [server integration requirements](../../docs/server-integration.md).
 
 ## First-boot AP configuration page
 
