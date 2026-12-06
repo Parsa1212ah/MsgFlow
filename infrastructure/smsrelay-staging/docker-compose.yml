@@ -27,11 +27,6 @@ services:
       - mqtt_log:/mosquitto/log
     ports:
       - "127.0.0.1:1883:1883"
-    healthcheck:
-      test: ["CMD-SHELL", "mosquitto_pub -h 127.0.0.1 -p 1883 -u \"$${MQTT_TEST_USER}\" -P \"$${MQTT_TEST_PASSWORD}\" -t healthcheck -m ok || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
     networks: [smsrelay]
 
 networks:
