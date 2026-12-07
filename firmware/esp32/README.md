@@ -48,7 +48,8 @@ The physical recovery-button flow has been validated: GPIO33 long-press exposed 
 ## Opt-in MQTT over TLS diagnostic
 
 `MSGFLOW_MQTT_TEST` is a separate, one-shot diagnostic image. It starts the
-ESP32 station with credentials supplied only in the ignored `sdkconfig.mqtt`,
+ESP32 station with credentials supplied in the ignored `sdkconfig.mqtt` or,
+when those fields are blank, from the existing `msgflow_wifi` NVS namespace,
 requires an `mqtts://` DNS URI, synchronizes trusted time with the configured
 SNTP server, validates the broker certificate with the ESP-IDF certificate
 bundle, connects using MQTT 3.1.1, publishes one configured diagnostic payload

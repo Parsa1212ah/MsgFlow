@@ -29,6 +29,28 @@ static esp_event_handler_instance_t s_wifi_handler;
 static esp_event_handler_instance_t s_ip_handler;
 static bool s_publish_requested;
 
+static esp_err_t load_wifi_credentials(char ssid[33], char password[64])
+{
+    if (CONFIG_MSGFLOW_MQTT_WIFI_SSID[0] != '\0' &&
+        CONFIG_MSGFLOW_MQTT_WIFI_PASSWORD[0] != '\0') {
+        strlcpy(ssid, CONFIG_MSGFLOW_MQTT_WIFI_SSID, 33);
+        strlcpy(password, CONFIG_MSGFLOW_MQTT_WIFI_PASSWORD, 64);
+        ESP_LOGI(TAG, "wifi_credentials=KCONFIG values_logged=false");
+        return ESP_OK;
+    }
+
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open("msgflow_wifi", NVS_READONLY, &nvs);
+    if (err != ESP_OK) return err;
+    size_t ssid_len = 33;
+    size_t password_len = 64;
+    err = nvs_get_str(nvs, "ssid", ssid, &ssid_len);
+    if (err == ESP_OK) err = nvs_get_str(nvs, "password", password, &password_len);
+    nvs_close(nvs);
+    if (err == ESP_OK) ESP_LOGI(TAG, "wifi_credentials=NVS values_logged=false");
+    return err;
+}
+
 static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
@@ -100,18 +122,23 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
 
 static esp_err_t init_wifi(void)
 {
-    if (CONFIG_MSGFLOW_MQTT_WIFI_SSID[0] == '\0' ||
-        CONFIG_MSGFLOW_MQTT_WIFI_PASSWORD[0] == '\0') {
-        ESP_LOGE(TAG, "wifi_config=missing_credentials");
-        return ESP_ERR_INVALID_STATE;
-    }
     if (CONFIG_MSGFLOW_MQTT_BROKER_URI[0] != 'm' ||
         strncmp(CONFIG_MSGFLOW_MQTT_BROKER_URI, "mqtts://", 8) != 0) {
         ESP_LOGE(TAG, "broker_config=TLS_URI_REQUIRED");
         return ESP_ERR_INVALID_ARG;
     }
 
-    esp_err_t err = esp_netif_init();
+    char ssid[33] = {0};
+    char password[64] = {0};
+    esp_err_t err = load_wifi_credentials(ssid, password);
+    if (err != ESP_OK || ssid[0] == '\0' || password[0] == '\0') {
+        ESP_LOGE(TAG, "wifi_config=missing_credentials source=KCONFIG_or_NVS");
+        memset(password, 0, sizeof(password));
+        memset(ssid, 0, sizeof(ssid));
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    err = esp_netif_init();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
     err = esp_event_loop_create_default();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
@@ -131,14 +158,14 @@ static esp_err_t init_wifi(void)
     if (err != ESP_OK) return err;
 
     wifi_config_t config = {0};
-    strlcpy((char *)config.sta.ssid, CONFIG_MSGFLOW_MQTT_WIFI_SSID,
-            sizeof(config.sta.ssid));
-    strlcpy((char *)config.sta.password, CONFIG_MSGFLOW_MQTT_WIFI_PASSWORD,
-            sizeof(config.sta.password));
+    strlcpy((char *)config.sta.ssid, ssid, sizeof(config.sta.ssid));
+    strlcpy((char *)config.sta.password, password, sizeof(config.sta.password));
     config.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
     err = esp_wifi_set_mode(WIFI_MODE_STA);
     if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_STA, &config);
     if (err == ESP_OK) err = esp_wifi_start();
+    memset(password, 0, sizeof(password));
+    memset(ssid, 0, sizeof(ssid));
     if (err != ESP_OK) return err;
     ESP_LOGI(TAG, "wifi=started credentials_logged=false");
     return ESP_OK;
