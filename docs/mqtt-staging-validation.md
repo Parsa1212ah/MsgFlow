@@ -31,7 +31,7 @@ backend milestone.
 | Cross-device ACL delivery | PASS (message dropped) |
 | Broker public listener | NOT ENABLED (intentional) |
 | MQTT over TLS | NOT CONFIGURED (intentional) |
-| ESP32 connectivity | NOT TESTED; impossible against loopback-only listener |
+| ESP32 connectivity | BLOCKED; MQTT image is not implemented and the USB ESP32 was disconnected |
 
 The test identity is for broker smoke testing only. Device provisioning must
 create a unique identity/ACL per physical ESP32 and must not reuse it.
@@ -43,3 +43,12 @@ certificate for the approved hostname, define the final topic contract and
 per-device credentials, and then run the ESP-IDF MQTT client against that
 listener. The staging password and loopback port must never be embedded in
 firmware.
+
+## ESP32 test attempt
+
+The current Wi-Fi image rebuilt successfully (`msgflow_phase_a.bin`, 13% app
+partition free). Flashing was attempted on the previously used `COM5`, but
+esptool reported that the port did not exist. Windows PnP identified `COM5` as
+the Silicon Labs CP210x bridge with status `Disconnected`; `COM3`, `COM4`,
+`COM6` and `COM7` were Bluetooth serial ports. No image was flashed and no
+ESP32 Wi-Fi/MQTT hardware result is claimed.
