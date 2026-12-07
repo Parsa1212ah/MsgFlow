@@ -33,8 +33,9 @@ As reported on 2026-12-02:
 - No new process or unrelated platform configuration was added.
 
 This establishes a suitable DNS and HTTPS target for the Wi-Fi internet test.
-It is not evidence that an ESP32 has connected, that every DNS answer is
-reachable from the device's network, or that an MQTT broker exists.
+It is not evidence that an ESP32 has connected or that every DNS answer is
+reachable from the device's network. A private staging broker was added later;
+its validation is recorded below.
 
 ## Firmware configuration
 
@@ -60,7 +61,24 @@ was physically verified on the ESP32 on 2026-12-03: SNTP, DNS, TLS peer
 verification and an HTTP 200 response all passed after the diagnostic task-stack
 fix. This confirms HTTPS transport only; it does not establish MQTT readiness.
 
-## Requirements before MQTT connection testing
+## Staging broker validation (2026-12-07)
+
+A private Mosquitto staging broker is installed on the Aschkan server for
+protocol tests. It is intentionally not a production endpoint:
+
+- Mosquitto listens only on `127.0.0.1:1883`.
+- Anonymous clients are disabled; the test identity is stored outside git.
+- The staging ACL grants `smsrelay/v1/devices/device-test/#` and explicitly
+  denies another device namespace.
+- PostgreSQL 17 is installed for staging and listens only on
+  `127.0.0.1:5432`.
+
+Server checks passed: authenticated QoS 1 publish/subscribe delivery, invalid
+credential rejection, cross-device ACL delivery drop, and loopback-only
+listener verification. No TLS listener is configured (`8883` is absent), so
+the ESP32 cannot connect to this staging listener from a home network.
+
+## Requirements before ESP32 MQTT connection testing
 
 The MQTT phase remains blocked until all of these are explicitly supplied and
 verified:
@@ -77,6 +95,7 @@ verified:
 - Failure logging remains sanitized and never exposes credentials, keys, phone
   numbers, message bodies or MQTT payloads.
 
-Do not infer a port, username, password, client certificate, CA, topic or broker
-implementation from the working HTTPS endpoint. MQTT is not implemented or
-tested in this phase, and no DNS/server/broker deployment is performed here.
+Do not infer a public port, username, password, client certificate, CA, topic
+or broker implementation from the working HTTPS endpoint. The staging test
+proves broker behavior on the server only; it does not prove DNS, public
+reachability, TLS, or ESP32 connectivity.
