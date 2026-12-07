@@ -8,6 +8,9 @@
 #include "driver/gpio.h"
 #include "board_support.h"
 #include "wifi_connectivity.h"
+#ifdef CONFIG_MSGFLOW_MQTT_TEST
+#include "mqtt_diagnostic.h"
+#endif
 
 static const char *TAG = "startup";
 
@@ -26,6 +29,8 @@ void app_main(void)
              (int)esp_reset_reason());
 #ifdef CONFIG_MSGFLOW_WIFI_PROVISIONING
     ESP_LOGI(TAG, "stage=safety_policy first_boot_wifi_provisioning; no MQTT or modem operation");
+#elif defined(CONFIG_MSGFLOW_MQTT_TEST)
+    ESP_LOGI(TAG, "stage=safety_policy opt_in_mqtt_tls_diagnostic; no modem or SMS operation");
 #elif defined(CONFIG_MSGFLOW_WIFI_TEST)
     ESP_LOGI(TAG, "stage=safety_policy opt_in_wifi_test; no MQTT or modem operation");
 #elif defined(CONFIG_MSGFLOW_SMS_TEST)
@@ -77,12 +82,18 @@ void app_main(void)
 #else
     ESP_LOGW("registration", "state=NOT_QUERIED network registration command is outside SAFE_BOOT");
 #endif
-#if defined(CONFIG_MSGFLOW_WIFI_TEST)
+#if defined(CONFIG_MSGFLOW_MQTT_TEST)
+    ESP_LOGI("wifi", "state=DIAGNOSTIC_PENDING STA_DHCP_MQTT_TLS configured; credentials not logged");
+#elif defined(CONFIG_MSGFLOW_WIFI_TEST)
     ESP_LOGI("wifi", "state=DIAGNOSTIC_PENDING STA_DHCP_DNS_HTTPS configured; credentials not logged");
 #else
     ESP_LOGI("wifi", "state=NOT_INITIALIZED diagnostic disabled; no credentials loaded");
 #endif
+#ifdef CONFIG_MSGFLOW_MQTT_TEST
+    ESP_LOGI("mqtt_tls", "state=DIAGNOSTIC_PENDING MQTT3.1.1_TLS_QOS1 configured; credentials not logged");
+#else
     ESP_LOGI("mqtt_tls", "state=NOT_INITIALIZED client_not_implemented; DNS/TLS/auth not attempted");
+#endif
 #ifdef CONFIG_MSGFLOW_SMS_TEST
     ESP_LOGW(TAG, "stage=opt_in_sms_test physical receipt must be verified separately");
     esp_err_t result = board_sim800c_at_diagnostic();
@@ -110,6 +121,11 @@ void app_main(void)
     const esp_err_t result = msgflow_wifi_internet_test();
     if (result != ESP_OK) ESP_LOGE("wifi", "WIFI_TEST_FAIL: %s", esp_err_to_name(result));
     else ESP_LOGI("wifi", "WIFI_INTERNET_TEST_PASS");
+#elif defined(CONFIG_MSGFLOW_MQTT_TEST)
+    ESP_LOGW(TAG, "stage=opt_in_mqtt_tls_diagnostic one_bounded_publish; no SMS or modem operation");
+    const esp_err_t result = msgflow_mqtt_diagnostic_start();
+    if (result != ESP_OK) ESP_LOGE("mqtt_tls", "MQTT_DIAGNOSTIC_FAIL: %s", esp_err_to_name(result));
+    else ESP_LOGI("mqtt_tls", "MQTT_DIAGNOSTIC_PASS broker_publish_ack=true");
 #elif defined(CONFIG_MSGFLOW_UART_LOOPBACK)
     ESP_LOGW(TAG, "stage=opt_in_loopback build flags assert board confirmed and modem disconnected; not physical proof");
     const esp_err_t result = board_uart_loopback();

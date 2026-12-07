@@ -45,6 +45,35 @@ python "$env:IDF_PATH/tools/idf.py" -B build-wifi -p COM5 flash monitor
 
 The physical recovery-button flow has been validated: GPIO33 long-press exposed the setup AP, phone provisioning saved new credentials, and the board reconnected to the new Wi-Fi. On 2026-12-03 the board also passed SNTP, DNS and verified HTTPS to `MsgFlow.relaynode.ir` with HTTP status 200 after the Wi-Fi diagnostic main-task stack was increased to 8192 bytes. MQTT remains blocked on an explicitly verified broker, approved port/protocol, trust chain, device authentication and ACL/topic policy. No broker setting or credential is assumed. See [server integration requirements](../../docs/server-integration.md).
 
+## Opt-in MQTT over TLS diagnostic
+
+`MSGFLOW_MQTT_TEST` is a separate, one-shot diagnostic image. It starts the
+ESP32 station with credentials supplied only in the ignored `sdkconfig.mqtt`,
+requires an `mqtts://` DNS URI, validates the broker certificate with the
+ESP-IDF certificate bundle, connects using MQTT 3.1.1, publishes one configured
+diagnostic payload at QoS 1, waits for the broker `PUBLISH_ACK`, then stops all
+network tasks. It does not initialize SIM800C, send SMS, claim a device, create
+production queues, or retry a payload after an uncertain result. Logs contain
+state, reason codes and message IDs only; Wi-Fi passwords, broker credentials,
+certificates and payloads are never logged.
+
+The generated `sdkconfig.mqtt` is ignored and must never be committed. Set the
+local values with `idf.py menuconfig` or by editing that ignored file, then use
+the dedicated build directory:
+
+```powershell
+python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-mqtt "-DSDKCONFIG=sdkconfig.mqtt" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.mqtt.defaults" "-DIDF_TARGET=esp32" menuconfig
+python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-mqtt "-DSDKCONFIG=sdkconfig.mqtt" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.mqtt.defaults" "-DIDF_TARGET=esp32" build
+python "$env:IDF_PATH/tools/idf.py" -B build-mqtt -p COM5 flash monitor
+```
+
+Only run the flash command after a public TLS listener, certificate chain,
+per-device credentials and the final topic ACL have been provisioned and
+verified. The current staging broker is loopback-only plaintext MQTT on
+`127.0.0.1:1883`, so it is intentionally incompatible with this image. A
+successful diagnostic means only that the broker acknowledged one publish; it
+does not validate SMS delivery or production device onboarding.
+
 ## First-boot AP configuration page
 
 The separate provisioning image checks NVS namespace `msgflow_wifi`. If no saved SSID/password exists, it starts a WPA2 SoftAP named `MsgFlow-Setup-XXXX` (suffix derived from the AP MAC), permits one client, and serves the configuration page at `http://192.168.4.1/`. The page accepts a 1–32 byte SSID and an 8–63 byte WPA2-Personal password, stores both without logging them, commits NVS, and restarts. On the next boot the image uses those saved credentials for the existing STA/DHCP/DNS/HTTPS diagnostic. It does not initialize SIM800C or MQTT.

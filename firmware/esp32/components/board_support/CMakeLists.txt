@@ -1,14 +1,20 @@
 set(board_support_sources
     "board_support.c" "sim800c_uart.c" "sim800c_at_diagnostic.c" "sim800c_sms_test.c")
+set(board_support_embed_files)
 if(CONFIG_MSGFLOW_WIFI_TEST)
     list(APPEND board_support_sources "wifi_connectivity.c" "wifi_provisioning.c")
+    list(APPEND board_support_embed_files "certs/isrg-root-x2.pem")
+endif()
+if(CONFIG_MSGFLOW_MQTT_TEST)
+    list(APPEND board_support_sources "mqtt_diagnostic.c")
 endif()
 
 idf_component_register(SRCS ${board_support_sources} INCLUDE_DIRS "include"
+    EMBED_TXTFILES ${board_support_embed_files}
     REQUIRES esp_driver_uart esp_driver_gpio esp_timer esp_hw_support nvs_flash
         phone_normalization sms_pdu
     PRIV_REQUIRES esp_wifi esp_netif esp_event esp_http_client esp_http_server
-        mbedtls lwip)
+        mqtt esp-tls mbedtls lwip)
 
 if(CONFIG_MSGFLOW_SMS_TEST)
     if(NOT DEFINED MSGFLOW_SMS_TEST_DESTINATION OR MSGFLOW_SMS_TEST_DESTINATION STREQUAL "")

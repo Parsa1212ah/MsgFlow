@@ -65,6 +65,18 @@ config MSGFLOW_SERVER_HOST
     help
         Configurable DNS hostname used by the Wi-Fi connectivity diagnostic and
         reserved for the future MQTT/TLS phase. Do not enter an IP address.
+config MSGFLOW_SNTP_SERVER
+    string "Trusted-time SNTP server"
+    default "pool.ntp.org"
+    depends on MSGFLOW_WIFI_TEST
+    help
+        Hostname used to set the system clock before certificate validity-date
+        verification. HTTPS fails closed if time cannot be synchronized.
+config MSGFLOW_SNTP_TIMEOUT_MS
+    int "Trusted-time synchronization timeout (ms)"
+    range 1000 60000
+    default 15000
+    depends on MSGFLOW_WIFI_TEST
 config MSGFLOW_WIFI_PROVISIONING
     bool "Start first-boot SoftAP configuration page"
     depends on MSGFLOW_WIFI_TEST
@@ -76,4 +88,54 @@ config MSGFLOW_SETUP_AP_PASSWORD
     string "Setup AP password (local sdkconfig only, 8-63 characters)"
     default ""
     depends on MSGFLOW_WIFI_PROVISIONING
+endmenu
+
+menu "MsgFlow MQTT/TLS diagnostic"
+config MSGFLOW_MQTT_TEST
+    bool "Run one bounded MQTT over TLS diagnostic"
+    depends on IDF_TARGET_ESP32 && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_WIFI_PROVISIONING && !MSGFLOW_WIFI_TEST
+    default n
+    help
+        Starts the station using the local credentials, connects to the
+        configured MQTT over TLS broker, publishes one bounded diagnostic
+        message at QoS 1, waits for the broker acknowledgement and stops.
+        This is not production device registration or an SMS command path.
+        Never commit the generated sdkconfig.mqtt because it contains local
+        Wi-Fi and broker credentials.
+config MSGFLOW_MQTT_WIFI_SSID
+    string "MQTT test Wi-Fi SSID (local sdkconfig only)"
+    default ""
+    depends on MSGFLOW_MQTT_TEST
+config MSGFLOW_MQTT_WIFI_PASSWORD
+    string "MQTT test Wi-Fi password (local sdkconfig only)"
+    default ""
+    depends on MSGFLOW_MQTT_TEST
+config MSGFLOW_MQTT_BROKER_URI
+    string "MQTT over TLS broker URI"
+    default "mqtts://mqtt.smsrelay.ir:8883"
+    depends on MSGFLOW_MQTT_TEST
+    help
+        Use a DNS hostname and mqtts://. Do not enter an IP address or a
+        plaintext mqtt:// URI. The server certificate must match the hostname.
+config MSGFLOW_MQTT_USERNAME
+    string "MQTT test username (local sdkconfig only)"
+    default ""
+    depends on MSGFLOW_MQTT_TEST
+config MSGFLOW_MQTT_PASSWORD
+    string "MQTT test password (local sdkconfig only)"
+    default ""
+    depends on MSGFLOW_MQTT_TEST
+config MSGFLOW_MQTT_TEST_TOPIC
+    string "MQTT diagnostic topic"
+    default "smsrelay/v1/devices/diagnostic/health"
+    depends on MSGFLOW_MQTT_TEST
+config MSGFLOW_MQTT_TEST_MESSAGE
+    string "MQTT diagnostic message (local sdkconfig only)"
+    default "msgflow-mqtt-diagnostic"
+    depends on MSGFLOW_MQTT_TEST
+config MSGFLOW_MQTT_TEST_TIMEOUT_MS
+    int "MQTT diagnostic timeout (ms)"
+    range 5000 120000
+    default 30000
+    depends on MSGFLOW_MQTT_TEST
 endmenu

@@ -44,7 +44,7 @@ per-device credentials, and then run the ESP-IDF MQTT client against that
 listener. The staging password and loopback port must never be embedded in
 firmware.
 
-## ESP32 test result
+## ESP32 Wi-Fi test result
 
 The current Wi-Fi image rebuilt successfully (`msgflow_phase_a.bin`, 13% app
 partition free) and was flashed to the verified ESP32 on `COM5`. `esptool`
@@ -56,6 +56,25 @@ credentials, but association failed five times with reason `201` and ended in
 `RETRY_EXHAUSTED`. No DHCP, DNS or HTTPS step was reached. This is a physical
 Wi-Fi failure for the current network state, not an MQTT result.
 
-The current ESP-IDF image logs `mqtt_tls: client_not_implemented` and does not
-attempt MQTT. Combined with the server's loopback-only, non-TLS listener, a
-physical ESP32 MQTT test is not yet possible.
+The Wi-Fi image used for this run logged `mqtt_tls: client_not_implemented`
+and did not attempt MQTT. Combined with the server's loopback-only, non-TLS
+listener, a physical ESP32 MQTT test was not possible with that image.
+
+## ESP32 MQTT/TLS diagnostic image
+
+The repository now contains a separate `MSGFLOW_MQTT_TEST` profile in
+`firmware/esp32`. It is intentionally opt-in and mutually exclusive with the
+SAFE_BOOT, Wi-Fi, AT and SMS diagnostic profiles. The image requires local
+SSID/password and broker credentials in ignored `sdkconfig.mqtt`, rejects
+plaintext broker URIs, attaches the ESP-IDF certificate bundle, connects with
+MQTT 3.1.1, publishes one configured health payload at QoS 1, waits for the
+broker `PUBLISH_ACK`, and then shuts down. It never logs credentials or the
+payload and does not implement production registration, durable queues or
+automatic SMS command handling.
+
+The build completed locally on 2026-12-07 in `firmware/esp32/build-mqtt` and
+produced `msgflow_phase_a.bin`; no MQTT image was flashed because the verified
+staging broker still has no public TLS listener or ESP32-ready per-device
+credentials. Therefore no physical ESP32 MQTT result is claimed. The exact
+build/flash commands and the fail-closed configuration are documented in the
+firmware README above.

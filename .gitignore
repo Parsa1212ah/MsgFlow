@@ -21,4 +21,6 @@ firmware/esp32/sdkconfig.wifi
 firmware/esp32/sdkconfig.wifi.old
 firmware/esp32/sdkconfig.provisioning
 firmware/esp32/sdkconfig.provisioning.old
+firmware/esp32/sdkconfig.mqtt
+firmware/esp32/sdkconfig.mqtt.old
 firmware/esp32/managed_components/
