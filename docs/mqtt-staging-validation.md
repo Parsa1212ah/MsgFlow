@@ -17,8 +17,9 @@ and does not change the existing reverse proxy or DNS.
 - Allowed topic namespace: `smsrelay/v1/devices/device-test/#`
 - Other-device namespace: explicitly denied in the current staging ACL
 
-PostgreSQL 17 is also installed for the private staging database and remains
-bound to `127.0.0.1:5432`.
+PostgreSQL 17 is also installed as a private local cluster and remains bound
+to `127.0.0.1:5432`; application database/schema provisioning is still a
+backend milestone.
 
 ## Results
 
