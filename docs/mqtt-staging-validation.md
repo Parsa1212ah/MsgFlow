@@ -31,7 +31,7 @@ backend milestone.
 | Cross-device ACL delivery | PASS (message dropped) |
 | Broker public listener | NOT ENABLED (intentional) |
 | MQTT over TLS | NOT CONFIGURED (intentional) |
-| ESP32 connectivity | BLOCKED; MQTT image is not implemented and the USB ESP32 was disconnected |
+| ESP32 connectivity | Wi-Fi image flashed; association failed (reason 201) |
 
 The test identity is for broker smoke testing only. Device provisioning must
 create a unique identity/ACL per physical ESP32 and must not reuse it.
@@ -44,11 +44,18 @@ per-device credentials, and then run the ESP-IDF MQTT client against that
 listener. The staging password and loopback port must never be embedded in
 firmware.
 
-## ESP32 test attempt
+## ESP32 test result
 
 The current Wi-Fi image rebuilt successfully (`msgflow_phase_a.bin`, 13% app
-partition free). Flashing was attempted on the previously used `COM5`, but
-esptool reported that the port did not exist. Windows PnP identified `COM5` as
-the Silicon Labs CP210x bridge with status `Disconnected`; `COM3`, `COM4`,
-`COM6` and `COM7` were Bluetooth serial ports. No image was flashed and no
-ESP32 Wi-Fi/MQTT hardware result is claimed.
+partition free) and was flashed to the verified ESP32 on `COM5`. `esptool`
+identified an ESP32-D0WDQ6 revision 1.0 with MAC `ec:94:cb:6d:73:80`, and
+verified bootloader, application and partition-table hashes.
+
+The serial monitor then showed the image booting and finding saved Wi-Fi
+credentials, but association failed five times with reason `201` and ended in
+`RETRY_EXHAUSTED`. No DHCP, DNS or HTTPS step was reached. This is a physical
+Wi-Fi failure for the current network state, not an MQTT result.
+
+The current ESP-IDF image logs `mqtt_tls: client_not_implemented` and does not
+attempt MQTT. Combined with the server's loopback-only, non-TLS listener, a
+physical ESP32 MQTT test is not yet possible.
