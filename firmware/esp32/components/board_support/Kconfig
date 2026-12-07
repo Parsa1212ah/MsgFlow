@@ -138,4 +138,13 @@ config MSGFLOW_MQTT_TEST_TIMEOUT_MS
     range 5000 120000
     default 30000
     depends on MSGFLOW_MQTT_TEST
+config MSGFLOW_MQTT_SNTP_SERVER
+    string "MQTT trusted-time SNTP server"
+    default "pool.ntp.org"
+    depends on MSGFLOW_MQTT_TEST
+config MSGFLOW_MQTT_SNTP_TIMEOUT_MS
+    int "MQTT trusted-time synchronization timeout (ms)"
+    range 1000 60000
+    default 15000
+    depends on MSGFLOW_MQTT_TEST
 endmenu

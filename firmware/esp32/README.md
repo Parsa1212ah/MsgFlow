@@ -49,9 +49,10 @@ The physical recovery-button flow has been validated: GPIO33 long-press exposed 
 
 `MSGFLOW_MQTT_TEST` is a separate, one-shot diagnostic image. It starts the
 ESP32 station with credentials supplied only in the ignored `sdkconfig.mqtt`,
-requires an `mqtts://` DNS URI, validates the broker certificate with the
-ESP-IDF certificate bundle, connects using MQTT 3.1.1, publishes one configured
-diagnostic payload at QoS 1, waits for the broker `PUBLISH_ACK`, then stops all
+requires an `mqtts://` DNS URI, synchronizes trusted time with the configured
+SNTP server, validates the broker certificate with the ESP-IDF certificate
+bundle, connects using MQTT 3.1.1, publishes one configured diagnostic payload
+at QoS 1, waits for the broker `PUBLISH_ACK`, then stops all
 network tasks. It does not initialize SIM800C, send SMS, claim a device, create
 production queues, or retry a payload after an uncertain result. Logs contain
 state, reason codes and message IDs only; Wi-Fi passwords, broker credentials,

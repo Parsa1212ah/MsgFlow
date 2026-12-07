@@ -66,9 +66,10 @@ The repository now contains a separate `MSGFLOW_MQTT_TEST` profile in
 `firmware/esp32`. It is intentionally opt-in and mutually exclusive with the
 SAFE_BOOT, Wi-Fi, AT and SMS diagnostic profiles. The image requires local
 SSID/password and broker credentials in ignored `sdkconfig.mqtt`, rejects
-plaintext broker URIs, attaches the ESP-IDF certificate bundle, connects with
-MQTT 3.1.1, publishes one configured health payload at QoS 1, waits for the
-broker `PUBLISH_ACK`, and then shuts down. It never logs credentials or the
+plaintext broker URIs, synchronizes trusted time with a bounded SNTP wait,
+attaches the ESP-IDF certificate bundle, connects with MQTT 3.1.1, publishes
+one configured health payload at QoS 1, waits for the broker `PUBLISH_ACK`, and
+then shuts down. It never logs credentials or the
 payload and does not implement production registration, durable queues or
 automatic SMS command handling.
 

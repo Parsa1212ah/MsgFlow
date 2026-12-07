@@ -10,6 +10,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "esp_wifi.h"
 #include "mqtt_client.h"
 #include "nvs_flash.h"
@@ -143,6 +144,22 @@ static esp_err_t init_wifi(void)
     return ESP_OK;
 }
 
+static esp_err_t sync_trusted_time(void)
+{
+    const esp_sntp_config_t config =
+        ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_MSGFLOW_MQTT_SNTP_SERVER);
+    ESP_LOGI(TAG, "time_sync=START server=%s timeout_ms=%u",
+             CONFIG_MSGFLOW_MQTT_SNTP_SERVER, CONFIG_MSGFLOW_MQTT_SNTP_TIMEOUT_MS);
+    esp_err_t err = esp_netif_sntp_init(&config);
+    if (err == ESP_OK) {
+        err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(CONFIG_MSGFLOW_MQTT_SNTP_TIMEOUT_MS));
+        esp_netif_sntp_deinit();
+    }
+    if (err == ESP_OK) ESP_LOGI(TAG, "time_sync=PASS");
+    else ESP_LOGE(TAG, "time_sync=FAILED err=%s", esp_err_to_name(err));
+    return err;
+}
+
 esp_err_t msgflow_mqtt_diagnostic_start(void)
 {
     s_events = xEventGroupCreate();
@@ -167,6 +184,8 @@ esp_err_t msgflow_mqtt_diagnostic_start(void)
         err = ESP_ERR_TIMEOUT;
         goto cleanup_wifi;
     }
+    err = sync_trusted_time();
+    if (err != ESP_OK) goto cleanup_wifi;
 
     const esp_mqtt_client_config_t config = {
         .broker = {
