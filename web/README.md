@@ -27,3 +27,9 @@ node web/test-server.mjs
 Open the printed local URL, select **Send SMS test**, review the fixed message and masked recipient, then confirm once. This local server allows only one attempt per process. The device keeps a persistent NVS one-shot journal and refuses later command replays; uncertain submission is never retried. A broker PUBACK means broker acceptance only. A device result of `MODEM_ACCEPTED` means SIM800C returned `+CMGS` and final `OK`; neither proves receipt on the destination handset. Verify the phone separately. Restarting the local server does not clear the device journal.
 
 The route is deliberately limited to loopback and fixed content. Account login, ownership, tenant isolation, ordinary SMS sending, durable backend queues, and production authorization remain unimplemented. Never expose this test server to a LAN or production network, and do not commit sdkconfig or credentials. See `../firmware/esp32/README.md` for the gated firmware build/flash steps.
+
+## Public website status
+
+As of 2026-12-08, the reviewed static site is served at [https://smsrelay.ir](https://smsrelay.ir). The deployment contains only `index.html`, `app.html`, `app.js`, and `styles.css`; the local test server, broker settings, device credentials, and repository README are not public assets. The configured reverse-proxy route and TLS termination were left unchanged.
+
+The customer application remains a frontend preview. Production registration, login, device claiming, account data, API credentials, and customer SMS sending are not implemented. The `/api/test-config` route is absent on the public site; the one-shot SMS test bridge stays local and loopback-only. Do not describe the public panel as able to send SMS until a separately reviewed production backend is implemented and deployed.
