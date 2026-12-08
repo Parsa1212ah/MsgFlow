@@ -85,11 +85,12 @@ hardware test status.
 verified WSS diagnostic. At boot it connects to Wi-Fi and the configured broker,
 subscribes to one diagnostic command topic, and waits; it sends no SMS merely
 because it booted. The local web panel requires an explicit confirmation and
-can publish only the fixed Persian test message to the locally configured,
+can publish an administrator-selected Persian/Unicode message (validated to
+the firmware's bounded BMP/UCS-2 limit) to the locally configured,
 previously authorized test destination. The phone number and broker credentials
 are not committed. The panel test uses a persistent NVS journal; one accepted
 command consumes that test generation even if power is lost. The next reviewed
-panel-test build uses `msgflow_panel2`, leaving the previously consumed
+panel-test build uses `msgflow_panel3`, leaving the previously consumed
 `msgflow_panel` journal and saved Wi-Fi NVS untouched. This creates one new
 one-shot attempt only; it is not a journal reset or a retry mechanism.
 After the Ctrl+Z submission boundary, the firmware never retries. It publishes

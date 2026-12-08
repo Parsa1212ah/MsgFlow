@@ -122,7 +122,7 @@ On 2026-12-08 the loopback-only panel bridge in `web/test-server.mjs` at
 and subscribed to its test-result topic. One command was submitted to the
 same local endpoint used by the panel's explicit-confirmation form; the browser
 form itself was not automated in this run. The broker returned PUBACK for the
-fixed test command. The ESP32 on
+fixed diagnostic topic command with an administrator-selected message. The ESP32 on
 COM5 joined Wi-Fi, obtained DHCP, synchronized time, validated the TLS
 certificate, connected to MQTT, and received the command after its command
 subscription was acknowledged. The SIM800C passed AT/SIM/network preflight and
@@ -146,7 +146,7 @@ the approved 2 MiB image-header configuration.
 The project now includes a separate `/admin` service design for the existing
 `smsrelay.ir` host. It uses a dedicated broker principal restricted to the
 diagnostic command and result topics, a durable server one-shot journal, and a
-versioned device journal (`msgflow_panel2`) for one additional authorized
+versioned device journal (`msgflow_panel3`) for one additional authorized
 attempt without clearing saved Wi-Fi credentials or the earlier journal. Its
 HTTP flow is covered by mocked MQTT and authentication tests. No real SMS was
 sent by this panel implementation. The device must be flashed with the new
@@ -213,3 +213,19 @@ existing 1 MiB application partition (approximately 3% free). No flash
 capacity setting was changed. The SAFE_BOOT image was then rebuilt and flashed
 to COM5. Its serial log confirmed modem commands, UART1, Wi-Fi, MQTT, and
 credential access disabled; NVS was not erased.
+
+## Editable administrator message — 2026-12-08
+
+The admin form now exposes the SMS body as an editable textarea. The destination
+remains fixed by server configuration. The authenticated POST validates the
+message as non-empty, no more than 512 UTF-8 bytes, without NUL or non-BMP
+characters, then publishes MQTT command version 2 with the message field. The
+ESP32 panel-test firmware parses that field, passes it to the existing UCS-2
+PDU encoder, and keeps the same bounded timeout, Ctrl+Z boundary, journal and
+no-resend behavior. The result event is also version 2.
+
+The live admin asset was updated and verified over HTTPS (`admin.js` HTTP 200
+with the editable-message marker). The new panel-test firmware was built but
+was not flashed or run on hardware in this change; the device remains in the
+previously verified SAFE_BOOT image and the consumed server one-shot journal
+was not cleared.

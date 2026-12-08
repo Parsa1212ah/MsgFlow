@@ -20,10 +20,12 @@
 #endif
 
 static const char *TAG = "sms_test";
+#if defined(CONFIG_MSGFLOW_SMS_TEST)
 static const char TEST_MESSAGE[] =
     "سلام! این یک پیام آزمایشی از دستگاه MsgFlow مبتنی بر ESP32 و SIM800C است.";
+#endif
 /* Preserve the consumed v1 journal and Wi-Fi NVS when preparing one new test. */
-static const char PANEL_TEST_JOURNAL[] = "msgflow_panel2";
+static const char PANEL_TEST_JOURNAL[] = "msgflow_panel3";
 /*
  * Keep the maximum multipart workspace out of app_main's task stack. Ten PDU
  * buffers are several KiB and reserving them in this function's stack frame
@@ -301,7 +303,7 @@ esp_err_t board_sim800c_sms_test(void)
 #endif
 }
 
-esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char **status)
+esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char *message, const char **status)
 {
 #if !defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
     !defined(CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED) || !defined(CONFIG_IDF_TARGET_ESP32)
@@ -309,7 +311,7 @@ esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char **stat
     if (status) *status = "NOT_SUBMITTED";
     return ESP_ERR_INVALID_STATE;
 #else
-    if (!command_id || strlen(command_id) != 36 || !status) return ESP_ERR_INVALID_ARG;
+    if (!command_id || strlen(command_id) != 36 || !message || !message[0] || !status) return ESP_ERR_INVALID_ARG;
     *status = "NOT_SUBMITTED";
     esp_err_t err = nvs_flash_init();
     if (err != ESP_OK) {
@@ -352,7 +354,7 @@ esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char **stat
     }
     size_t segment_count = 0;
     const uint8_t concat_reference = (uint8_t)esp_random();
-    err = msgflow_sms_encode_ucs2_submit(destination, TEST_MESSAGE, concat_reference,
+    err = msgflow_sms_encode_ucs2_submit(destination, message, concat_reference,
                                          s_segments, &segment_count);
     memset(destination, 0, sizeof(destination));
     if (err != ESP_OK) {

@@ -4,13 +4,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { createAdminServer, makePasswordHash } from '../web/admin-server.mjs';
+import { createAdminServer, makePasswordHash, validateSmsMessage } from '../web/admin-server.mjs';
 import { MqttWssClient } from '../web/mqtt-wss-client.mjs';
 
 const ORIGIN = 'https://smsrelay.ir';
 const RESULT_TOPIC = 'smsrelay/v1/devices/diagnostic/events/test-sms';
 const ADMIN_PASSWORD = 'admin-password-used-only-by-this-test';
 const WEB_ROOT = fileURLToPath(new URL('../web/', import.meta.url));
+
+test('admin SMS message validation follows the ESP32 bounded UCS-2 policy', () => {
+  assert.equal(validateSmsMessage('سلام جدید'), 'سلام جدید');
+  assert.throws(() => validateSmsMessage(''), /INVALID_SMS_MESSAGE/);
+  assert.throws(() => validateSmsMessage('😀'), /SMS_MESSAGE_UNSUPPORTED_CHARACTER/);
+  assert.throws(() => validateSmsMessage('\u0000'), /SMS_MESSAGE_INVALID_CONTROL/);
+  assert.throws(() => validateSmsMessage('a'.repeat(513)), /SMS_MESSAGE_TOO_LARGE/);
+});
 
 async function setup(t, brokerReady = true) {
   const directory = mkdtempSync(join(tmpdir(), 'smsrelay-admin-'));
@@ -22,7 +30,7 @@ async function setup(t, brokerReady = true) {
       async publishQos1(topic, payload) {
         publishes.push({ topic, payload: JSON.parse(payload) });
         await service.handleDeviceMessage(RESULT_TOPIC, Buffer.from(JSON.stringify({
-          version: 1,
+          version: 2,
           command_id: JSON.parse(payload).command_id,
           status: 'MODEM_ACCEPTED',
           receipt_verified: false,
@@ -76,7 +84,7 @@ async function getStatus(url, cookie) {
   return { response, data: await response.json() };
 }
 
-test('admin test endpoint authenticates, requires CSRF and allows one fixed SMS test only', async (t) => {
+test('admin test endpoint authenticates, validates an edited SMS and allows one test only', async (t) => {
   const { service, url, publishes } = await setup(t);
   const unauthorized = await fetch(`${url}/api/admin/status`);
   assert.equal(unauthorized.status, 401);
@@ -93,14 +101,14 @@ test('admin test endpoint authenticates, requires CSRF and allows one fixed SMS 
   const noCsrf = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
   });
   assert.equal(noCsrf.status, 403);
 
   const deviceNotReady = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: false, confirm: true, phrase: 'SEND TEST' }),
+    body: JSON.stringify({ deviceReady: false, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
   });
   assert.equal(deviceNotReady.status, 400);
   assert.equal(publishes.length, 0);
@@ -108,7 +116,7 @@ test('admin test endpoint authenticates, requires CSRF and allows one fixed SMS 
   const csrf = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ confirm: true, phrase: 'wrong phrase' }),
+    body: JSON.stringify({ confirm: true, phrase: 'wrong phrase', message: 'متن جدید' }),
   });
   assert.equal(csrf.status, 400);
   assert.equal(publishes.length, 0);
@@ -116,15 +124,18 @@ test('admin test endpoint authenticates, requires CSRF and allows one fixed SMS 
   const submitted = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
   });
   assert.equal(submitted.status, 202);
   assert.equal(publishes.length, 1);
   assert.equal(publishes[0].topic, 'smsrelay/v1/devices/diagnostic/command');
   assert.equal(publishes[0].payload.type, 'sms.test.send');
+  assert.equal(publishes[0].payload.version, 2);
+  assert.equal(publishes[0].payload.message, 'متن جدید');
 
   const { data: finalStatus } = await getStatus(url, cookie);
   assert.equal(finalStatus.oneShotUsed, true);
+  assert.equal(finalStatus.message, 'متن جدید');
   assert.equal(finalStatus.job.status, 'modem_accepted');
   assert.equal(finalStatus.job.receiptVerified, false);
 
@@ -138,7 +149,7 @@ test('admin test endpoint authenticates, requires CSRF and allows one fixed SMS 
   const duplicate = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
   });
   assert.equal(duplicate.status, 409);
   assert.equal(publishes.length, 1);
@@ -152,7 +163,7 @@ test('admin test endpoint refuses submission while broker is unavailable', async
   const response = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
   });
   assert.equal(response.status, 503);
   assert.equal(publishes.length, 0);
@@ -250,14 +261,14 @@ test('unknown outcome survives restart and resolves only from a matching valid d
   const response = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن نامشخص' }),
   });
   assert.equal(response.status, 202);
   assert.equal((await response.json()).status, 'outcome_unknown');
   const restarted = createAdminServer({ config: service.config });
   assert.equal(restarted.state.used, true);
   assert.equal(restarted.state.job.status, 'outcome_unknown');
-  const event = { version: 1, command_id: service.state.job.id, receipt_verified: false };
+  const event = { version: 2, command_id: service.state.job.id, receipt_verified: false };
   for (const changes of [{ status: 'UNRECOGNIZED' }, { status: 'MODEM_ACCEPTED', receipt_verified: true },
     { status: 'MODEM_ACCEPTED', command_id: 'wrong-command' }]) {
     await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({ ...event, ...changes }));

@@ -12,6 +12,7 @@ const SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
 const JOB_TIMEOUT_MS = 120_000;
+const MAX_SMS_MESSAGE_BYTES = 512;
 const COMMAND_TOPIC = 'smsrelay/v1/devices/diagnostic/command';
 const RESULT_TOPIC = 'smsrelay/v1/devices/diagnostic/events/test-sms';
 const ACTIVE_STATUSES = new Set(['queued', 'broker_accepted']);
@@ -40,6 +41,21 @@ function required(env, key) {
   const value = env[key];
   if (typeof value !== 'string' || value.length === 0) throw new Error(`CONFIG_REQUIRED_${key}`);
   return value;
+}
+
+export function validateSmsMessage(message) {
+  if (typeof message !== 'string' || message.trim().length === 0) {
+    throw new Error('INVALID_SMS_MESSAGE');
+  }
+  if (message.includes('\u0000')) throw new Error('SMS_MESSAGE_INVALID_CONTROL');
+  if (Buffer.byteLength(message, 'utf8') > MAX_SMS_MESSAGE_BYTES) {
+    throw new Error('SMS_MESSAGE_TOO_LARGE');
+  }
+  // The ESP32 PDU encoder accepts UTF-8 characters in the BMP only.
+  for (const character of message) {
+    if (character.codePointAt(0) > 0xFFFF) throw new Error('SMS_MESSAGE_UNSUPPORTED_CHARACTER');
+  }
+  return message;
 }
 
 function decodeFixedBase64(value, bytes, key) {
@@ -74,7 +90,8 @@ export function configFromEnv(env = process.env) {
   const destination = required(env, 'SMSRELAY_TEST_DESTINATION');
   const message = required(env, 'SMSRELAY_TEST_MESSAGE');
   if (!/^\+989\d{9}$/.test(destination)) throw new Error('CONFIG_INVALID_SMSRELAY_TEST_DESTINATION');
-  if (Buffer.byteLength(message, 'utf8') > 512) throw new Error('CONFIG_INVALID_SMSRELAY_TEST_MESSAGE');
+  try { validateSmsMessage(message); }
+  catch { throw new Error('CONFIG_INVALID_SMSRELAY_TEST_MESSAGE'); }
 
   const passwordSalt = decodeFixedBase64(required(env, 'SMSRELAY_ADMIN_PASSWORD_SALT'), 16,
     'SMSRELAY_ADMIN_PASSWORD_SALT');
@@ -287,7 +304,7 @@ export class SmsRelayAdminService {
       brokerConnected: mqtt.ready === true,
       deviceReachability: 'unknown',
       destination: maskPhone(this.config.destination),
-      message: this.config.message,
+      message: this.state.job?.message || this.config.message,
       oneShotUsed: this.state.used,
       job: this.state.job ? {
         id: this.state.job.id,
@@ -396,6 +413,13 @@ export class SmsRelayAdminService {
       if (body?.deviceReady !== true || body?.confirm !== true || body?.phrase !== 'SEND TEST') {
         json(response, 400, { error: 'EXPLICIT_CONFIRMATION_REQUIRED' }); return;
       }
+      let message;
+      try { message = validateSmsMessage(body?.message); }
+      catch (error) {
+        const status = error.message === 'SMS_MESSAGE_TOO_LARGE' ? 413 : 400;
+        json(response, status, { error: error.message });
+        return;
+      }
       if (this.state.used) { json(response, 409, { error: 'ONE_SHOT_ALREADY_USED' }); return; }
       const mqtt = this.getMqttState();
       if (mqtt.ready !== true || !mqtt.client) { json(response, 503, { error: 'BROKER_NOT_CONNECTED' }); return; }
@@ -404,7 +428,7 @@ export class SmsRelayAdminService {
       this.state.used = true;
       this.state.job = {
         id: randomUUID(), status: 'queued', destination: maskPhone(this.config.destination),
-        createdAt: now, updatedAt: now, receiptVerified: false,
+        message, createdAt: now, updatedAt: now, receiptVerified: false,
       };
       this.save();
       this.timeout = setTimeout(() => {
@@ -418,7 +442,7 @@ export class SmsRelayAdminService {
       this.timeout.unref();
 
       try {
-        const command = JSON.stringify({ command_id: this.state.job.id, type: 'sms.test.send', version: 1 });
+        const command = JSON.stringify({ command_id: this.state.job.id, type: 'sms.test.send', version: 2, message });
         await mqtt.client.publishQos1(COMMAND_TOPIC, command);
         if (this.state.job && ACTIVE_STATUSES.has(this.state.job.status) && this.state.job.status === 'queued') {
           this.state.job.status = 'broker_accepted';
@@ -448,7 +472,7 @@ export class SmsRelayAdminService {
     let event;
     try { event = JSON.parse(Buffer.from(payload).toString('utf8')); }
     catch { return; }
-    if (event?.version !== 1 || event.command_id !== this.state.job.id ||
+    if (event?.version !== 2 || event.command_id !== this.state.job.id ||
         !DEVICE_STATUSES.has(event.status) || event.receipt_verified !== false) return;
     // Late PUBACKs, duplicate deliveries and contradictory modem reports must
     // never replace a known outcome. A late result may resolve an unknown one.

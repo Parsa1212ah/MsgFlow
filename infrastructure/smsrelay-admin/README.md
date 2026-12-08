@@ -17,8 +17,10 @@ change DNS, the reverse proxy, TLS termination, or the ESP32's WSS connection.
 - The server connects to the broker over `ws://127.0.0.1:9001/mqtt`, a listener
   bound to loopback on this same host. The ESP32 continues to use
   `wss://mqtt.smsrelay.ir/mqtt` with TLS.
-- The admin tool has a persistent one-shot journal. It fixes the recipient and
-  message in server configuration; the browser cannot choose either value.
+- The admin tool has a persistent one-shot journal. The recipient remains fixed
+  in server configuration; an authenticated administrator may edit the SMS
+  message in the form. The message is validated to 512 UTF-8 bytes and the
+  ESP32 PDU encoder's BMP/UCS-2 limits before publication.
   An uncertain result is not retried. Modem acceptance does not prove handset
   receipt.
 - The device must be running the opt-in panel-test firmware with an unused
@@ -59,10 +61,10 @@ this service.
 
 Before a real send, install the dedicated MQTT account and restricted ACL,
 deploy the allowlisted assets and service, and verify HTTPS login, CSRF, and
-the broker subscription. Check that the fixed message and destination in the
-server environment match the firmware build. Then flash the opt-in panel-test
-image, verify the physical device subscription, and submit the authorized
-one-shot test during its five-minute command window. Record broker acceptance,
+the broker subscription. Check the fixed destination and the edited message
+before submission. Then flash the opt-in panel-test image, verify the physical
+device subscription, and submit the authorized one-shot test during its
+five-minute command window. Record broker acceptance,
 modem acceptance, and handset receipt separately. Neither server nor device
 journals should be cleared after an uncertain result. SAFE_BOOT and unrelated
 services remain unchanged by the source-only fix.

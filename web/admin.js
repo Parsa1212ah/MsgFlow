@@ -7,7 +7,7 @@ const translations = {
     adminOnly: 'این بخش فقط برای مدیر فنی است و پیامک واقعی از سیم‌کارت دستگاه ارسال می‌کند.',
     broker: 'اتصال MQTT/TLS', connected: 'متصل', disconnected: 'قطع',
     device: 'وضعیت دستگاه', unknown: 'نامشخص؛ حضور دستگاه در این صفحه پایش نمی‌شود.',
-    recipient: 'مقصد ثابت تست', message: 'متن ثابت تست',
+    recipient: 'مقصد ثابت تست', message: 'متن پیامک',
     readiness: 'پیش از ارسال، ESP32 باید با firmware آزمایشی MQTT روشن و به broker متصل باشد. SAFE_BOOT فرمان SMS را اجرا نمی‌کند.',
     oneShot: 'این نصب فقط یک تلاش را می‌پذیرد. اگر نتیجه نامشخص شد، دوباره ارسال نکنید.',
     receipt: 'پذیرش مودم به‌معنی رسیدن SMS نیست؛ دریافت روی گوشی را جداگانه بررسی کنید.',
@@ -32,7 +32,7 @@ const translations = {
     adminOnly: 'This area is for the technical administrator. It sends a real SMS through the device SIM.',
     broker: 'MQTT/TLS connection', connected: 'Connected', disconnected: 'Disconnected',
     device: 'Device status', unknown: 'Unknown; device presence is not monitored on this page.',
-    recipient: 'Fixed test recipient', message: 'Fixed test message',
+    recipient: 'Fixed test recipient', message: 'SMS message',
     readiness: 'Before sending, the ESP32 must be powered on with the MQTT test firmware and connected to the broker. SAFE_BOOT does not execute SMS commands.',
     oneShot: 'This installation accepts one attempt only. If the result is unknown, do not send again.',
     receipt: 'Modem acceptance does not prove delivery; verify receipt on the phone separately.',
@@ -143,7 +143,7 @@ function renderDashboard(status) {
       </div>
       <div class="admin-test-info">
         <label>${t('recipient')}<input value="${escapeAttribute(status.destination)}" readonly></label>
-        <label>${t('message')}<textarea readonly rows="3">${escapeHtml(status.message)}</textarea></label>
+        <label>${t('message')}<textarea id="admin-message" rows="4" maxlength="512" required>${escapeHtml(status.message)}</textarea></label>
       </div>
       <div class="admin-notice warning"><b>${t('readiness')}</b></div>
       <div class="admin-notice caution"><b>${t('oneShot')}</b></div>
@@ -164,6 +164,7 @@ function renderDashboard(status) {
   document.querySelector('#admin-device-ready').addEventListener('change', updateSendButton);
   document.querySelector('#admin-confirm-check').addEventListener('change', updateSendButton);
   document.querySelector('#admin-confirm-phrase').addEventListener('input', updateSendButton);
+  document.querySelector('#admin-message').addEventListener('input', updateSendButton);
   document.querySelector('#admin-logout').addEventListener('click', logout);
   updateDashboardStatus(status);
 }
@@ -199,14 +200,18 @@ function updateSendButton() {
   const deviceReady = document.querySelector('#admin-device-ready')?.checked;
   const checked = document.querySelector('#admin-confirm-check')?.checked;
   const phrase = document.querySelector('#admin-confirm-phrase')?.value;
-  button.disabled = sending || submissionUncertain || !statusAvailable || !currentStatus.brokerConnected || currentStatus.oneShotUsed || !deviceReady || !checked || phrase !== 'SEND TEST';
+  const message = document.querySelector('#admin-message')?.value || '';
+  const messageReady = message.trim().length > 0 && message.length <= 512 && ![...message].some((char) => char.codePointAt(0) > 0xFFFF);
+  button.disabled = sending || submissionUncertain || !statusAvailable || !currentStatus.brokerConnected || currentStatus.oneShotUsed || !deviceReady || !checked || phrase !== 'SEND TEST' || !messageReady;
 }
 
 async function sendTest() {
   if (sending || submissionUncertain || !statusAvailable || !currentStatus?.brokerConnected || currentStatus.oneShotUsed ||
       !document.querySelector('#admin-device-ready')?.checked ||
       !document.querySelector('#admin-confirm-check')?.checked ||
-      document.querySelector('#admin-confirm-phrase')?.value !== 'SEND TEST') return;
+      document.querySelector('#admin-confirm-phrase')?.value !== 'SEND TEST' ||
+      !(document.querySelector('#admin-message')?.value || '').trim()) return;
+  const message = document.querySelector('#admin-message').value;
   const prompt = language === 'fa'
     ? 'این کار یک پیامک واقعی با مقصد و متن نمایش‌داده‌شده می‌فرستد و فقط یک بار مجاز است. ادامه می‌دهید؟'
     : 'This sends one real SMS to the displayed recipient and can be attempted only once. Continue?';
@@ -219,7 +224,7 @@ async function sendTest() {
   action.textContent = t('queued');
   try {
     const { response, data } = await request('/api/admin/test', {
-      method: 'POST', body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+      method: 'POST', body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message }),
     });
     if (!response.ok) {
       // Only a definitive refusal before publication can unlock the control.

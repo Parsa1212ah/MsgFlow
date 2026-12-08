@@ -29,7 +29,8 @@ static const char RESULT_TOPIC[] = "smsrelay/v1/devices/diagnostic/events/test-s
 #define COMMAND_COMPLETE_BIT BIT2
 #define MQTT_FAILURE_BIT BIT3
 #define RESULT_PUBLISHED_BIT BIT4
-#define COMMAND_BUFFER_SIZE 160
+#define COMMAND_BUFFER_SIZE 1024
+#define SMS_MESSAGE_MAX_BYTES 512
 
 static EventGroupHandle_t s_events;
 static esp_mqtt_client_handle_t s_client;
@@ -38,6 +39,11 @@ static esp_event_handler_instance_t s_wifi_handler;
 static esp_event_handler_instance_t s_ip_handler;
 static bool s_worker_started;
 static int s_result_msg_id = -1;
+
+typedef struct {
+    char command_id[37];
+    char *message;
+} panel_command_request_t;
 
 static esp_err_t load_wifi_credentials(char ssid[33], char password[64])
 {
@@ -133,20 +139,30 @@ static bool valid_uuid(const char *value)
     return true;
 }
 
-static bool parse_command(const char *payload, size_t length, char command_id[37])
+static bool parse_command(const char *payload, size_t length, char command_id[37], char **message_out)
 {
     cJSON *root = cJSON_ParseWithLength(payload, length);
-    if (!cJSON_IsObject(root) || cJSON_GetArraySize(root) != 3) {
+    if (!cJSON_IsObject(root) || cJSON_GetArraySize(root) != 4) {
         cJSON_Delete(root);
         return false;
     }
     const cJSON *version = cJSON_GetObjectItemCaseSensitive(root, "version");
     const cJSON *type = cJSON_GetObjectItemCaseSensitive(root, "type");
     const cJSON *id = cJSON_GetObjectItemCaseSensitive(root, "command_id");
-    const bool valid = cJSON_IsNumber(version) && version->valueint == 1 &&
+    const cJSON *message = cJSON_GetObjectItemCaseSensitive(root, "message");
+    const bool valid = cJSON_IsNumber(version) && version->valueint == 2 &&
         cJSON_IsString(type) && strcmp(type->valuestring, "sms.test.send") == 0 &&
-        cJSON_IsString(id) && valid_uuid(id->valuestring);
-    if (valid) strlcpy(command_id, id->valuestring, 37);
+        cJSON_IsString(id) && valid_uuid(id->valuestring) &&
+        cJSON_IsString(message) && message->valuestring[0] &&
+        strlen(message->valuestring) <= SMS_MESSAGE_MAX_BYTES;
+    if (valid) {
+        strlcpy(command_id, id->valuestring, 37);
+        *message_out = strdup(message->valuestring);
+        if (!*message_out) {
+            cJSON_Delete(root);
+            return false;
+        }
+    }
     cJSON_Delete(root);
     return valid;
 }
@@ -160,7 +176,7 @@ static void publish_result(const char *command_id, const char *status)
         return;
     }
     cJSON_AddStringToObject(event, "command_id", command_id);
-    cJSON_AddNumberToObject(event, "version", 1);
+    cJSON_AddNumberToObject(event, "version", 2);
     cJSON_AddStringToObject(event, "status", status);
     cJSON_AddBoolToObject(event, "receipt_verified", false);
     char *payload = cJSON_PrintUnformatted(event);
@@ -190,21 +206,27 @@ static void publish_result(const char *command_id, const char *status)
 
 static void command_worker(void *arg)
 {
+    panel_command_request_t *request = arg;
     char command_id[37];
-    strlcpy(command_id, (const char *)arg, sizeof(command_id));
-    free(arg);
+    strlcpy(command_id, request->command_id, sizeof(command_id));
+    char *message = request->message;
+    free(request);
     ESP_LOGW(TAG, "panel_command=ACCEPTED at_preflight=START message_and_destination=REDACTED");
     const esp_err_t preflight = board_sim800c_at_diagnostic();
     const char *status = "NOT_SUBMITTED";
     if (preflight == ESP_OK) {
         ESP_LOGI(TAG, "at_preflight=PASS panel_sms=START");
-        (void)board_sim800c_panel_sms_test(command_id, &status);
+        (void)board_sim800c_panel_sms_test(command_id, message, &status);
     } else {
         ESP_LOGE(TAG, "at_preflight=FAILED sms_submission=NOT_STARTED error=%s",
                  esp_err_to_name(preflight));
     }
     publish_result(command_id, status);
     memset(command_id, 0, sizeof(command_id));
+    if (message) {
+        memset(message, 0, strlen(message));
+        free(message);
+    }
     xEventGroupSetBits(s_events, COMMAND_COMPLETE_BIT);
     vTaskDelete(NULL);
 }
@@ -236,22 +258,27 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             break;
         }
         char command_id[37] = {0};
-        if (!parse_command(event->data, (size_t)event->data_len, command_id)) {
+        char *message = NULL;
+        if (!parse_command(event->data, (size_t)event->data_len, command_id, &message)) {
             ESP_LOGW(TAG, "command=REJECTED reason=SCHEMA");
             break;
         }
         if (s_worker_started) {
+            free(message);
             ESP_LOGW(TAG, "command=REJECTED reason=ONE_SHOT_BUSY no_resend=true");
             break;
         }
-        char *copy = calloc(1, 37);
+        panel_command_request_t *copy = calloc(1, sizeof(*copy));
         if (!copy) {
+            free(message);
             ESP_LOGE(TAG, "command=REJECTED reason=NO_MEMORY");
             break;
         }
-        strlcpy(copy, command_id, 37);
+        strlcpy(copy->command_id, command_id, sizeof(copy->command_id));
+        copy->message = message;
         s_worker_started = true;
         if (xTaskCreate(command_worker, "panel_sms_worker", 8192, copy, 5, NULL) != pdPASS) {
+            free(copy->message);
             free(copy);
             s_worker_started = false;
             ESP_LOGE(TAG, "command=REJECTED reason=TASK_CREATE_FAILED no_SMS_started=true");

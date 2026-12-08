@@ -72,6 +72,7 @@ async function setup(language = 'fa') {
     confirm() {
       elements.get('#admin-device-ready').checked = true;
       elements.get('#admin-confirm-check').checked = true;
+      elements.get('#admin-message').value = state.status.message;
       elements.get('#admin-confirm-phrase').value = 'SEND TEST';
       elements.get('#admin-confirm-phrase').events.input();
     },
