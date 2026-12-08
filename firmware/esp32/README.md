@@ -79,6 +79,40 @@ acknowledged one publish; it does not validate SMS delivery or production
 device onboarding. See `docs/mqtt-staging-validation.md` for current server and
 hardware test status.
 
+## Local panel-to-device one-shot SMS test
+
+`MSGFLOW_MQTT_SMS_TEST` is a separate staging-only profile layered on the
+verified WSS diagnostic. At boot it connects to Wi-Fi and the configured broker,
+subscribes to one diagnostic command topic, and waits; it sends no SMS merely
+because it booted. The local web panel requires an explicit confirmation and
+can publish only the fixed Persian test message to the locally configured,
+previously authorized test destination. The phone number and broker credentials
+are not committed. The panel test uses a separate persistent `msgflow_panel`
+NVS journal; one accepted command consumes the test even if power is lost.
+After the Ctrl+Z submission boundary, the firmware never retries. It publishes
+`MODEM_ACCEPTED`, `OUTCOME_UNKNOWN`, `NOT_SUBMITTED`, or `DUPLICATE_REFUSED`;
+`MODEM_ACCEPTED` is not handset delivery confirmation.
+
+This profile intentionally leaves the existing SAFE_BOOT/default and ordinary
+MQTT diagnostic profiles unchanged. The helper copies ignored staging settings
+without displaying them, enables only the explicit physical-test gates, and
+prompts for the previously authorized test destination only at build time.
+Run it from an activated ESP-IDF 5.5.2 PowerShell in this directory:
+
+```powershell
+./paneltest.ps1 prepare
+$env:MSGFLOW_TEST_DESTINATION = Read-Host "Authorized test destination (local only)"
+./paneltest.ps1 build
+./paneltest.ps1 flash-monitor
+```
+
+Only flash this explicitly gated profile with the verified ESP32/SIM800C wiring
+and a powered modem. The test image subscribes after TLS/MQTT setup and must be
+online before the local panel's one-shot button is used. See `../../web/README.md`
+for running the local panel. After collecting sanitized logs, restore the
+SAFE_BOOT image; do not erase NVS to repeat the test without reviewing the
+uncertain-send risk.
+
 ## First-boot AP configuration page
 
 The separate provisioning image checks NVS namespace `msgflow_wifi`. If no saved SSID/password exists, it starts a WPA2 SoftAP named `MsgFlow-Setup-XXXX` (suffix derived from the AP MAC), permits one client, and serves the configuration page at `http://192.168.4.1/`. The page accepts a 1–32 byte SSID and an 8–63 byte WPA2-Personal password, stores both without logging them, commits NVS, and restarts. On the next boot the image uses those saved credentials for the existing STA/DHCP/DNS/HTTPS diagnostic. It does not initialize SIM800C or MQTT.

@@ -114,3 +114,29 @@ validate production device enrollment, persistent sessions, command delivery,
 SMS execution or handset receipt. The test uses local staging credentials and
 does not log the credential or payload. Exact build/flash instructions and
 fail-closed configuration remain in the firmware README above.
+
+## Local panel to ESP32 one-shot SMS test
+
+On 2026-12-08 the loopback-only panel bridge in `web/test-server.mjs` at
+`http://localhost:4173/app.html#send` connected to the staging broker over WSS
+and subscribed to its test-result topic. One command was submitted to the
+same local endpoint used by the panel's explicit-confirmation form; the browser
+form itself was not automated in this run. The broker returned PUBACK for the
+fixed test command. The ESP32 on
+COM5 joined Wi-Fi, obtained DHCP, synchronized time, validated the TLS
+certificate, connected to MQTT, and received the command after its command
+subscription was acknowledged. The SIM800C passed AT/SIM/network preflight and
+accepted both UCS-2 PDU parts with `+CMGS` references and final `OK` responses.
+The device then published the `MODEM_ACCEPTED` result and received a result
+PUBACK. The panel state was `modem_accepted`; `receiptVerified` remained false.
+
+This confirms command execution through the local test bridge and modem
+acceptance only. Receipt and correct multipart reassembly on the destination
+phone were not independently checked during this run. The test server is not a
+customer backend, has one attempt per process, binds only to loopback, and uses
+the persistent device-side `msgflow_panel` journal to refuse replays. The
+test image was replaced with the separate SAFE_BOOT image afterward; its boot
+log confirmed no modem commands, Wi-Fi, MQTT, or credentials were initialized.
+The test binary fit the existing 1 MiB app partition, but left approximately
+3% free; this is a capacity warning for future firmware growth, not a change to
+the approved 2 MiB image-header configuration.

@@ -136,7 +136,7 @@ config MSGFLOW_MQTT_TEST_MESSAGE
     depends on MSGFLOW_MQTT_TEST
 config MSGFLOW_MQTT_TEST_TIMEOUT_MS
     int "MQTT diagnostic timeout (ms)"
-    range 5000 120000
+    range 5000 300000
     default 30000
     depends on MSGFLOW_MQTT_TEST
 config MSGFLOW_MQTT_SNTP_SERVER
@@ -148,4 +148,13 @@ config MSGFLOW_MQTT_SNTP_TIMEOUT_MS
     range 1000 60000
     default 15000
     depends on MSGFLOW_MQTT_TEST
+config MSGFLOW_MQTT_SMS_TEST
+    bool "Wait for one staged MQTT command to send the fixed test SMS"
+    depends on MSGFLOW_MQTT_TEST && MSGFLOW_BOARD_CONFIRMED && MSGFLOW_MODEM_WIRING_VERIFIED && !MSGFLOW_MODEM_DISCONNECTED && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_SMS_TEST
+    default n
+    help
+        Test-only command path. The device does not send at boot; it waits for
+        one authenticated MQTT command, runs AT preflight, then sends the fixed
+        Persian PDU message to MSGFLOW_SMS_TEST_DESTINATION. A persistent
+        journal prevents replay/resend. Modem acceptance is not handset receipt.
 endmenu

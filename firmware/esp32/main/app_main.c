@@ -11,6 +11,9 @@
 #ifdef CONFIG_MSGFLOW_MQTT_TEST
 #include "mqtt_diagnostic.h"
 #endif
+#ifdef CONFIG_MSGFLOW_MQTT_SMS_TEST
+#include "mqtt_sms_test.h"
+#endif
 
 static const char *TAG = "startup";
 
@@ -29,6 +32,8 @@ void app_main(void)
              (int)esp_reset_reason());
 #ifdef CONFIG_MSGFLOW_WIFI_PROVISIONING
     ESP_LOGI(TAG, "stage=safety_policy first_boot_wifi_provisioning; no MQTT or modem operation");
+#elif defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
+    ESP_LOGI(TAG, "stage=safety_policy panel_sms_test_waits_for_command; no SMS at boot");
 #elif defined(CONFIG_MSGFLOW_MQTT_TEST)
     ESP_LOGI(TAG, "stage=safety_policy opt_in_mqtt_tls_diagnostic; no modem or SMS operation");
 #elif defined(CONFIG_MSGFLOW_WIFI_TEST)
@@ -66,7 +71,10 @@ void app_main(void)
         ESP_LOGW("gpio", "snapshot_unavailable error=%s", esp_err_to_name(gpio_result));
     }
     ESP_LOGI("gpio", "snapshot_complete; configuration is not wiring or voltage verification");
-#ifdef CONFIG_MSGFLOW_SMS_TEST
+#if defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
+    ESP_LOGI("sim800c", "state=WAITING_FOR_PANEL_COMMAND sms_not_sent_at_boot=true");
+    ESP_LOGI("at", "AT_preflight_and_SMS_only_after_valid_command; payloads_redacted");
+#elif defined(CONFIG_MSGFLOW_SMS_TEST)
     ESP_LOGI("sim800c", "state=SMS_TEST_PENDING bounded preflight and PDU submission configured");
     ESP_LOGI("at", "commands=AT,ATI,AT+CPIN?,AT+CREG?,AT+CSQ,AT+CMGF=0,AT+CMGS; payloads redacted");
 #elif defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC)
@@ -77,7 +85,8 @@ void app_main(void)
     ESP_LOGI("at", "state=INACTIVE no commands/responses/timeouts observed; raw payload logging prohibited");
     ESP_LOGW("sim", "state=NOT_QUERIED SIM presence/PIN/readiness unknown");
 #endif
-#if defined(CONFIG_MSGFLOW_SMS_TEST) || defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC)
+#if defined(CONFIG_MSGFLOW_SMS_TEST) || defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) || \
+    defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
     ESP_LOGI("registration", "state=DIAGNOSTIC_PENDING command=AT+CREG? bounded polling enabled");
 #else
     ESP_LOGW("registration", "state=NOT_QUERIED network registration command is outside SAFE_BOOT");
@@ -94,7 +103,11 @@ void app_main(void)
 #else
     ESP_LOGI("mqtt_tls", "state=NOT_INITIALIZED client_not_implemented; DNS/TLS/auth not attempted");
 #endif
-#ifdef CONFIG_MSGFLOW_SMS_TEST
+#ifdef CONFIG_MSGFLOW_MQTT_SMS_TEST
+    ESP_LOGW(TAG, "stage=opt_in_mqtt_sms_test fixed_destination=REDACTED one_shot=true receipt_verification_required=true");
+    const esp_err_t result = msgflow_mqtt_sms_test_start();
+    if (result != ESP_OK) ESP_LOGE("mqtt_sms_test", "PANEL_SMS_TEST_STOPPED: %s", esp_err_to_name(result));
+#elif defined(CONFIG_MSGFLOW_SMS_TEST)
     ESP_LOGW(TAG, "stage=opt_in_sms_test physical receipt must be verified separately");
     esp_err_t result = board_sim800c_at_diagnostic();
     if (result != ESP_OK) {

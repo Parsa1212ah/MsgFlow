@@ -11,4 +11,19 @@ python -m http.server 4173
 
 Open `http://localhost:4173/` for the public site or `http://localhost:4173/app.html#login` for the local application shell.
 
-The public pages, language switcher, responsive layouts, login/register navigation, dashboard navigation, device view and SMS form are implemented locally. The yellow local-preview banner is intentional: no production backend, authentication, MQTT broker, or SMS sending is faked by this frontend. Backend-dependent actions remain pending until the SMSRelay backend contract and local service are implemented.
+The public pages, language switcher, responsive layouts, login/register navigation, dashboard navigation, device view and SMS form are implemented locally. The yellow local-preview banner is intentional: the account pages are still a frontend demo and do not provide production authentication or customer data.
+
+## One-shot hardware SMS test panel
+
+`test-server.mjs` is a local-only engineering bridge for the separately gated ESP32 panel-test image. It binds only to `127.0.0.1:4173`, reads the staging MQTT URI and credentials from the ignored `firmware/esp32/sdkconfig.mqtt`, and connects using WSS. It accepts one explicit confirmation, publishes one fixed test command to the diagnostic device topic, and tracks the modem result. The recipient comes from the local `MSGFLOW_TEST_DESTINATION` environment variable and is masked in the UI and logs. The message body is fixed in source. It cannot send arbitrary customer SMS and is not a production backend.
+
+Requirements: Node.js 22 or later; the ignored MQTT sdkconfig populated with working staging credentials; the ESP32 flashed with `MSGFLOW_MQTT_SMS_TEST` and online; and the local environment variable set to the previously authorized test destination. From the repository root in PowerShell:
+
+```powershell
+$env:MSGFLOW_TEST_DESTINATION = Read-Host "Authorized test destination"
+node web/test-server.mjs
+```
+
+Open the printed local URL, select **Send SMS test**, review the fixed message and masked recipient, then confirm once. This local server allows only one attempt per process. The device keeps a persistent NVS one-shot journal and refuses later command replays; uncertain submission is never retried. A broker PUBACK means broker acceptance only. A device result of `MODEM_ACCEPTED` means SIM800C returned `+CMGS` and final `OK`; neither proves receipt on the destination handset. Verify the phone separately. Restarting the local server does not clear the device journal.
+
+The route is deliberately limited to loopback and fixed content. Account login, ownership, tenant isolation, ordinary SMS sending, durable backend queues, and production authorization remain unimplemented. Never expose this test server to a LAN or production network, and do not commit sdkconfig or credentials. See `../firmware/esp32/README.md` for the gated firmware build/flash steps.

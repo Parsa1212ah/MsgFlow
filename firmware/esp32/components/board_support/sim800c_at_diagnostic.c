@@ -12,7 +12,8 @@
 #include "freertos/task.h"
 #include "sim800c_uart.h"
 
-#if defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) || defined(CONFIG_MSGFLOW_SMS_TEST)
+#if defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) || defined(CONFIG_MSGFLOW_SMS_TEST) || \
+    defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
 static const char *TAG = "sim800c_at";
 
 static bool parse_csq(const char *line, long *rssi, long *ber)
@@ -91,7 +92,8 @@ static void log_sanitized_line(const char *command, const char *line, size_t len
 
 esp_err_t board_sim800c_at_diagnostic(void)
 {
-#if (!defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) && !defined(CONFIG_MSGFLOW_SMS_TEST)) || \
+#if (!defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) && !defined(CONFIG_MSGFLOW_SMS_TEST) && \
+     !defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)) || \
     !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
     !defined(CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED) || !defined(CONFIG_IDF_TARGET_ESP32)
     return ESP_ERR_INVALID_STATE;
