@@ -114,8 +114,12 @@ export class MqttWssClient extends EventEmitter {
       try {
         this.socket = new WebSocket(this.uri, ['mqtt']);
         this.socket.binaryType = 'arraybuffer';
-      } catch {
-        finish(new Error('MQTT_WSS_OPEN_FAILED'));
+      } catch (error) {
+        const detail = error && typeof error === 'object'
+          ? [error.name, error.code].filter((part) => typeof part === 'string').join('_')
+          : 'UNKNOWN';
+        const safeDetail = detail.replace(/[^A-Z0-9_]/gi, '').slice(0, 40) || 'UNKNOWN';
+        finish(new Error(`MQTT_WSS_OPEN_FAILED_${safeDetail}`));
         return;
       }
       this.socket.addEventListener('open', () => {
@@ -177,7 +181,7 @@ export class MqttWssClient extends EventEmitter {
     const type = header >> 4;
     if (type === 2) {
       if (body.length !== 2 || body[1] !== 0) {
-        connectFinish(new Error('MQTT_CONNECT_REFUSED'));
+        connectFinish(new Error(`MQTT_CONNECT_REFUSED_${body[1] ?? 'MALFORMED'}`));
         return;
       }
       this.connected = true;

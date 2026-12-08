@@ -28,7 +28,7 @@ Open the printed local URL, select **Send SMS test**, review the fixed message a
 
 The route is deliberately limited to loopback and fixed content. Account login, ownership, tenant isolation, ordinary SMS sending, durable backend queues, and production authorization remain unimplemented. Never expose this test server to a LAN or production network, and do not commit sdkconfig or credentials. See `../firmware/esp32/README.md` for the gated firmware build/flash steps.
 
-## Public website status
+## Historical public website status (superseded by the update below)
 
 As of 2026-12-08, the reviewed static site is served at [https://smsrelay.ir](https://smsrelay.ir). The deployment contains only `index.html`, `app.html`, `app.js`, and `styles.css`; the local test server, broker settings, device credentials, and repository README are not public assets. The configured reverse-proxy route and TLS termination were left unchanged.
 
@@ -64,3 +64,22 @@ test was performed for this fix. The admin service is still not deployed.
 The `/admin` page is a separate, administrator-only first-device diagnostic tool. Its server process reaches the same-host Mosquitto WebSocket listener through loopback; the ESP32 still connects to the public broker over WSS/TLS. A dedicated MQTT account can publish only the fixed diagnostic command and read its result. The destination and Persian message are server configuration, never request inputs. The page masks the destination, requires a secure admin session, CSRF token, operator confirmation that the device test firmware is active, a second SMS confirmation, and the typed phrase `SEND TEST`; it records one durable attempt and never retries an uncertain send. A modem acceptance result does not verify delivery to the phone.
 
 This is not customer authentication or a production SMS API. The firmware must be running the opt-in panel-test image and its current NVS one-shot journal must be unused; SAFE_BOOT does not receive SMS commands. The next firmware test generation uses `msgflow_panel2`, preserving the consumed earlier journal and Wi-Fi NVS without erasing either. Device online status is not independently monitored by this panel. The deployment config template is `admin.env.example`; keep real environment files, admin credentials, and broker passwords out of Git. The service binds to loopback and is intended to sit behind the existing HTTPS route. `test-server.mjs` remains a local-only engineering bridge and is never deployed.
+
+## Live admin SMS test status — 2026-12-08
+
+The administrator-only panel is now live at [https://smsrelay.ir/admin](https://smsrelay.ir/admin) behind
+the existing HTTPS route. No DNS, reverse-proxy, TLS termination, or unrelated
+service configuration was changed. The public customer application is still a
+frontend preview; customer registration, tenant isolation, device claiming,
+credentials, and general SMS sending still need a production backend.
+
+An authorized one-shot SMS was submitted from the admin panel to the physical
+ESP32 on COM5. MQTT command PUBACK, device command receipt over WSS/TLS, SIM800C
+`+CMGS` and final `OK` for both UCS-2 PDU parts, and the MQTT result PUBACK were
+observed. The operator separately confirmed that this SMS arrived on the
+destination phone. Both persistent one-shot journals are consumed; do not
+clear them or repeat the test.
+
+The local admin login file is the ignored `web/.admin-credentials.txt`. Keep
+its contents private and out of Git. The /admin tool is an engineering
+diagnostic, not a customer SMS feature.

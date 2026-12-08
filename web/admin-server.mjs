@@ -522,11 +522,15 @@ export async function startProductionService(env = process.env) {
       mqtt.ready = true;
       reconnectDelay = 1000;
       console.info(`[smsrelay-admin] broker=connected transport=${new URL(config.mqttUri).protocol === 'wss:' ? 'wss' : 'loopback_ws'}`);
-    } catch {
+    } catch (error) {
       if (mqtt.client === client) mqtt = { client: null, ready: false };
       client.close();
       client.socket?.close();
-      console.warn('[smsrelay-admin] broker=connection_failed retry_scheduled=true');
+      const detail = String(error?.message || error?.code || error?.name || 'MQTT_UNKNOWN')
+        .replaceAll(config.mqttPassword, '[redacted]')
+        .replaceAll(config.mqttUser, '[redacted]');
+      const code = detail.replace(/[^A-Z0-9_]/gi, '_').replace(/_+/g, '_').slice(0, 72) || 'MQTT_UNKNOWN';
+      console.warn(`[smsrelay-admin] broker=connection_failed code=${code} retry_scheduled=true`);
       scheduleReconnect();
     }
   };

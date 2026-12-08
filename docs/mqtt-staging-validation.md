@@ -178,3 +178,38 @@ remaining work is deployment, dedicated broker authorization, physical-device
 subscription verification, then one authorized SMS with separate handset
 receipt confirmation. Customer authentication, claiming and arbitrary SMS
 sending are still outside this diagnostic implementation.
+
+## Final server activation and physical SMS confirmation — 2026-12-08
+
+The Aschkan server later came online and the prepared admin-only service was
+installed at `/home/aschkan/Desktop/smsrelay-admin-service`. The existing
+`smsrelay.ir` reverse-proxy route already targeted loopback port 8102; the
+service now binds there. DNS, reverse proxy, TLS termination, and unrelated
+services were left unchanged. The service runs under systemd using Node 22;
+its environment is server-only. The dedicated `smsrelay-panel-admin` broker
+identity has an ACL limited to the diagnostic command and result topics. The
+broker session and `/admin` status checks succeeded; unauthenticated status
+returned HTTP 401. Public HTTPS `/`, `/admin`, and `/api/test-config` returned
+HTTP 200.
+
+An authorized one-shot command was submitted through the authenticated admin
+panel to the physical ESP32 on COM5. The broker returned command PUBACK; the
+device log showed Wi-Fi, SNTP, WSS/TLS validation and command subscription
+acknowledgment, then command receipt. SIM800C reported SIM ready, home network
+registration and signal, and `+CMGS` plus final `OK` for each of the two
+UCS-2 PDU parts. The ESP32 published `MODEM_ACCEPTED`; the result publication
+received PUBACK. The operator then confirmed the SMS arrived on the destination
+phone. This is a verified physical receipt for this one test.
+
+The admin server and device one-shot journals are consumed. No resend was
+attempted. The local admin login is stored in ignored `web/.admin-credentials.txt`;
+it must remain private and untracked. The admin panel is an engineering
+diagnostic only. Customer authentication, device ownership/claiming, tenant
+isolation, durable general-purpose commands, and customer SMS sending remain
+future backend work.
+
+The test firmware was built successfully with ESP-IDF 5.5.2 and fit the
+existing 1 MiB application partition (approximately 3% free). No flash
+capacity setting was changed. The SAFE_BOOT image was then rebuilt and flashed
+to COM5. Its serial log confirmed modem commands, UART1, Wi-Fi, MQTT, and
+credential access disabled; NVS was not erased.
