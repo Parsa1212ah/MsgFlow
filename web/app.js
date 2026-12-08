@@ -1,62 +1,49 @@
 const fa = {
-  title: 'پنل SMSRelay', login: 'ورود به پنل', register: 'ساخت حساب', email: 'ایمیل',
-  password: 'رمز عبور', name: 'نام و نام خانوادگی', submit: 'ادامه', local: 'نسخهٔ محلی',
-  localText: 'این رابط به backend production وصل نیست. داده‌های نمایشی فقط در همین مرورگر هستند.',
-  dashboard: 'داشبورد', devices: 'دستگاه‌ها', send: 'ارسال پیامک آزمایشی', history: 'تاریخچه',
-  settings: 'تنظیمات', logout: 'خروج', connected: 'متصل', setup: 'نیازمند راه‌اندازی',
-  to: 'شمارهٔ مقصد', message: 'متن پیامک', sendNow: 'ارسال یک پیامک واقعی آزمایشی',
-  empty: 'هنوز داده‌ای ثبت نشده است.', testOnly: 'آزمون یک‌بارهٔ پیامک با دستگاه',
-  testOnlyText: 'مقصد و متن پیام از قبل برای تست تعیین شده‌اند. این دکمه پیامک واقعی می‌فرستد؛ قبل از ارسال، شماره و متن را بررسی کنید.',
-  confirmSend: 'مطمئنم؛ یک پیامک واقعی ارسال شود', brokerDown: 'اتصال آزمایشی به broker برقرار نیست.',
-  backendMissing: 'سرویس ارسال این سایت در دسترس نیست؛ از این فرم پیامکی ارسال نشده است.',
-  adminRequired: 'ارسال واقعی آزمایشی از پنل امن مدیر انجام می‌شود. حساب‌های این صفحه هنوز نمایشی هستند.',
-  openAdmin: 'ورود به پنل ارسال واقعی',
-  working: 'در حال انتظار برای دستگاه و مودم…', brokerAccepted: 'Broker فرمان را پذیرفت؛ منتظر گزارش ESP هستیم.',
-  modemAccepted: 'مودم پیامک را پذیرفت. رسیدن پیامک به گوشی را جداگانه بررسی کنید.',
-  outcomeUnknown: 'نتیجه نامشخص است. برای جلوگیری از پیامک تکراری، دوباره ارسال نکنید.',
-  notSubmitted: 'مودم پیامک را ارسال نکرد؛ گزارش را بررسی کنید.',
-  deviceError: 'دستگاه خطا گزارش کرد؛ ارسال دوباره خودکار انجام نمی‌شود.',
-  duplicateRefused: 'دستگاه فرمان تکراری را رد کرد و دوباره ارسال نکرد.',
-  sendError: 'ارسال فرمان آزمایشی ممکن نشد؛ وضعیت را بررسی کنید.',
+  title: 'پنل SMSRelay', login: 'ورود به پنل', register: 'ساخت حساب', email: 'ایمیل', password: 'رمز عبور',
+  name: 'نام و نام خانوادگی', submit: 'ادامه', local: 'نسخهٔ محلی', localText: 'این رابط به backend production وصل نیست. داده‌های این پیش‌نمایش فقط در همین مرورگر ذخیره می‌شوند.',
+  dashboard: 'داشبورد', devices: 'دستگاه‌ها', claim: 'ثبت دستگاه', send: 'ارسال پیامک', history: 'تاریخچه', api: 'API و کلیدها', settings: 'تنظیمات', logout: 'خروج',
+  connected: 'متصل', waiting: 'در انتظار اتصال', setup: 'نیازمند راه‌اندازی', pending: 'در انتظار claim', to: 'شمارهٔ مقصد', message: 'متن پیامک',
+  save: 'ذخیره', cancel: 'لغو', empty: 'هنوز داده‌ای ثبت نشده است.', edit: 'ویرایش', localOnly: 'فقط نمایشی در مرورگر',
+  claimTitle: 'دستگاه خود را ثبت کنید', claimText: 'در نسخهٔ production، کد یک‌بارمصرف از روی دستگاه یا QR خوانده می‌شود. این فرم فقط وضعیت محلی را نشان می‌دهد.', claimCode: 'کد یک‌بارمصرف', claimButton: 'ثبت محلی دستگاه',
+  sendTitle: 'ارسال پیامک', sendText: 'این فرم هنوز به صف production وصل نیست. ارسال واقعی فقط از پنل امن مدیر و با دستگاه تست مجاز انجام می‌شود.', sendNow: 'ثبت در تاریخچهٔ محلی',
+  localSaved: 'در تاریخچهٔ محلی ذخیره شد؛ هیچ پیامک واقعی ارسال نشد.', adminRequired: 'ارسال واقعی آزمایشی از پنل امن مدیر انجام می‌شود.', openAdmin: 'ورود به پنل ارسال واقعی',
+  recipientRequired: 'شماره مقصد را وارد کنید.', messageRequired: 'متن پیام را وارد کنید.', claimValid: 'کد باید حداقل ۶ حرف یا رقم باشد.', claimSaved: 'دستگاه به‌صورت محلی ثبت شد؛ تأیید cloud هنوز انجام نشده است.',
+  apiTitle: 'کلیدهای API', apiText: 'کلید زیر فقط یک شناسهٔ محلی برای طراحی رابط است و در هیچ backendی اعتبار ندارد.', generate: 'ساخت کلید نمایشی', copy: 'کپی', copied: 'کپی شد',
+  account: 'حساب کاربری', accountText: 'اطلاعات زیر فقط در localStorage این مرورگر نگهداری می‌شود.', deviceCount: 'دستگاه فعال', sentCount: 'پیامک ثبت‌شده', noDevice: 'هنوز دستگاهی ثبت نشده', quickStart: 'شروع سریع',
+  stepPower: 'دستگاه را روشن کنید', stepWifi: 'Wi-Fi و claim را تکمیل کنید', stepSend: 'یک پیامک را در پنل بسازید', status: 'وضعیت', lastSeen: 'آخرین مشاهده', never: 'هنوز مشاهده نشده',
+  type: 'نوع', date: 'تاریخ', recipient: 'مقصد', statusLocal: 'محلی',
 };
 const en = {
-  title: 'SMSRelay dashboard', login: 'Sign in', register: 'Create account', email: 'Email',
-  password: 'Password', name: 'Full name', submit: 'Continue', local: 'Local preview',
-  localText: 'This interface is not connected to the production backend. Demo data stays in this browser.',
-  dashboard: 'Dashboard', devices: 'Devices', send: 'Test SMS', history: 'History',
-  settings: 'Settings', logout: 'Sign out', connected: 'Connected', setup: 'Needs setup',
-  to: 'Recipient', message: 'Message', sendNow: 'Send one real test SMS', empty: 'No data yet.',
-  testOnly: 'One-shot hardware SMS test',
-  testOnlyText: 'The recipient and message are fixed for this test. This button sends a real SMS; review both before sending.',
-  confirmSend: 'I understand; send one real SMS', brokerDown: 'Staging broker is not connected.',
-  backendMissing: 'This site’s sending service is unavailable; this form has not sent an SMS.',
-  adminRequired: 'Real diagnostic SMS sending requires the secure admin panel. Customer accounts here are still a preview.',
-  openAdmin: 'Open real SMS test panel',
-  working: 'Waiting for the device and modem…',
-  brokerAccepted: 'Broker accepted the command; waiting for the ESP result.',
-  modemAccepted: 'The modem accepted the SMS. Verify receipt on the phone separately.',
-  outcomeUnknown: 'The result is unknown. Do not retry, to avoid a duplicate SMS.',
-  notSubmitted: 'The modem did not submit the SMS; review the report.',
-  deviceError: 'The device reported an error; no automatic retry was made.',
-  duplicateRefused: 'The device refused a duplicate command and did not resend.',
-  sendError: 'The staging command could not be submitted; check the status.',
+  title: 'SMSRelay dashboard', login: 'Sign in', register: 'Create account', email: 'Email', password: 'Password', name: 'Full name', submit: 'Continue', local: 'Local preview', localText: 'This interface is not connected to the production backend. Preview data is stored only in this browser.',
+  dashboard: 'Dashboard', devices: 'Devices', claim: 'Register device', send: 'Send SMS', history: 'History', api: 'API and keys', settings: 'Settings', logout: 'Sign out',
+  connected: 'Connected', waiting: 'Waiting for connection', setup: 'Needs setup', pending: 'Claim pending', to: 'Recipient', message: 'Message', save: 'Save', cancel: 'Cancel', empty: 'No data yet.', edit: 'Edit', localOnly: 'Browser preview only',
+  claimTitle: 'Register your device', claimText: 'In production, a one-time code comes from the device or QR. This form only demonstrates the local state.', claimCode: 'One-time code', claimButton: 'Register locally',
+  sendTitle: 'Send an SMS', sendText: 'This form is not connected to the production queue. Real sending is restricted to the secure admin panel and an approved test device.', sendNow: 'Save to local history',
+  localSaved: 'Saved to local history; no real SMS was sent.', adminRequired: 'Real diagnostic sending is available from the secure admin panel.', openAdmin: 'Open real SMS test panel', recipientRequired: 'Enter a recipient.', messageRequired: 'Enter a message.', claimValid: 'Use at least 6 letters or digits.', claimSaved: 'Device registered locally; cloud ownership is not confirmed.',
+  apiTitle: 'API keys', apiText: 'This key is a local UI identifier only and is not valid against any backend.', generate: 'Generate preview key', copy: 'Copy', copied: 'Copied',
+  account: 'Account', accountText: 'These values are stored only in this browser localStorage.', deviceCount: 'Active devices', sentCount: 'Saved messages', noDevice: 'No device registered yet', quickStart: 'Quick start', stepPower: 'Power on the device', stepWifi: 'Complete Wi-Fi and claim', stepSend: 'Create a message in the dashboard', status: 'Status', lastSeen: 'Last seen', never: 'Not seen yet', type: 'Type', date: 'Date', recipient: 'Recipient', statusLocal: 'Local',
 };
 
 let lang = localStorage.getItem('smsrelay-lang') || 'fa';
 const t = (key) => (lang === 'fa' ? fa : en)[key] || key;
+const storeKey = 'smsrelay-local-preview-v2';
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[char]);
+function readState() {
+  try {
+    const state = JSON.parse(localStorage.getItem(storeKey) || '{}');
+    return { user: state.user || null, device: state.device || null, history: Array.isArray(state.history) ? state.history : [], apiKey: state.apiKey || '' };
+  } catch { return { user: null, device: null, history: [], apiKey: '' }; }
 }
-
+function saveState(state) { localStorage.setItem(storeKey, JSON.stringify(state)); }
+function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
+function applyPublicLanguage() {
+  document.querySelectorAll('[data-fa][data-en]').forEach((element) => { element.textContent = element.dataset[lang]; });
+}
 function setLang() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
-  document.querySelectorAll('[data-lang-toggle]').forEach((button) => {
-    button.textContent = lang === 'fa' ? 'EN' : 'FA';
-  });
+  document.querySelectorAll('[data-lang-toggle]').forEach((button) => { button.textContent = lang === 'fa' ? 'EN' : 'FA'; });
+  applyPublicLanguage();
 }
 
 document.addEventListener('click', (event) => {
@@ -68,131 +55,108 @@ document.addEventListener('click', (event) => {
 });
 
 function renderAuth(root, route) {
-  root.innerHTML = `<section class="auth"><div class="auth-card">
-    <a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a>
-    <span class="local-badge">${t('local')}</span><h1>${t(route)}</h1>
-    <p class="muted-text">${t('localText')}</p>
-    <form id="auth-form">${route === 'register' ? `<label>${t('name')}<input required name="name"></label>` : ''}
-      <label>${t('email')}<input required type="email" name="email"></label>
-      <label>${t('password')}<input required type="password" name="password" minlength="8"></label>
-      <button class="btn" type="submit">${t('submit')}</button>
-    </form><p class="switch">${route === 'login' ? `${t('register')}؟ <a href="#register">${t('register')}</a>` : `${t('login')}؟ <a href="#login">${t('login')}</a>`}</p>
-  </div></section>`;
+  root.innerHTML = `<section class="auth"><div class="auth-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><span class="local-badge">${t('local')}</span><h1>${t(route)}</h1><p class="muted-text">${t('localText')}</p><form id="auth-form">${route === 'register' ? `<label>${t('name')}<input required name="name" autocomplete="name"></label>` : ''}<label>${t('email')}<input required type="email" name="email" autocomplete="email"></label><label>${t('password')}<input required type="password" name="password" minlength="8" autocomplete="current-password"></label><button class="btn" type="submit">${t('submit')}</button></form><p class="switch">${route === 'login' ? `${t('register')}؟ <a href="#register">${t('register')}</a>` : `${t('login')}؟ <a href="#login">${t('login')}</a>`}</p></div></section>`;
   document.querySelector('#auth-form').onsubmit = (event) => {
     event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const state = readState();
+    state.user = { name: form.get('name') || String(form.get('email')).split('@')[0], email: form.get('email') };
+    saveState(state);
     location.hash = 'dashboard';
   };
 }
 
-function renderSend() {
-  return `<div class="panel test-sms-panel">
-    <div class="local-banner"><b>${t('testOnly')}</b><span>${t('testOnlyText')}</span></div>
-    <h2>${t('send')}</h2>
-    <p class="muted-text" id="test-connection">${t('working')}</p>
-    <form id="test-sms-form" class="send-form">
-      <label>${t('to')}<input id="test-destination" readonly aria-readonly="true" value="…"></label>
-      <label>${t('message')}<textarea id="test-message" readonly aria-readonly="true" rows="4">…</textarea></label>
-      <label class="confirm-label"><input id="confirm-real-sms" type="checkbox"> ${t('confirmSend')}</label>
-      <button id="send-test-sms" class="btn" type="submit" disabled>${t('sendNow')}</button>
-      <p class="muted-text" id="test-result" role="status" aria-live="polite"></p>
-    </form>
-  </div>`;
+function renderOverview(state) {
+  const count = state.device ? 1 : 0;
+  return `<div class="stat-grid"><div class="stat"><span>${t('devices')}</span><b>${count}</b><small>${t('deviceCount')}</small></div><div class="stat"><span>${t('send')}</span><b>${state.history.length}</b><small>${t('sentCount')}</small></div><div class="stat"><span>${t('status')}</span><b>${state.device ? '◌' : '—'}</b><small>${state.device ? t('waiting') : t('noDevice')}</small></div></div><div class="panel"><div class="panel-title"><h2>${t('quickStart')}</h2><a class="btn btn-small" href="#devices">${t('claim')}</a></div><div class="checklist"><p>① ${t('stepPower')}</p><p>② ${t('stepWifi')}</p><p>③ ${t('stepSend')}</p></div></div>`;
 }
 
-function renderView(route) {
-  if (route === 'send') return renderSend();
-  if (route === 'devices') return `<div class="panel"><div class="panel-title"><h2>${t('devices')}</h2><button class="btn btn-small" disabled>+ ${lang === 'fa' ? 'افزودن دستگاه' : 'Add device'}</button></div><div class="device-row"><span class="device-icon">⌁</span><div><b>MsgFlow prototype</b><small>ESP32 · SIM800C</small></div><span class="status amber">${t('setup')}</span></div></div>`;
-  if (route === 'history') return `<div class="panel"><h2>${t('history')}</h2><div class="empty">${t('empty')}</div></div>`;
-  if (route === 'settings') return `<div class="panel"><h2>${t('settings')}</h2><div class="empty">${t('empty')}</div></div>`;
-  return `<div class="stat-grid"><div class="stat"><span>${t('devices')}</span><b>۰</b><small>${lang === 'fa' ? 'دستگاه فعال' : 'active devices'}</small></div><div class="stat"><span>${t('send')}</span><b>۰</b><small>${lang === 'fa' ? 'این ماه' : 'this month'}</small></div><div class="stat"><span>${lang === 'fa' ? 'وضعیت حساب' : 'account'}</span><b>✓</b><small>${t('connected')}</small></div></div><div class="panel"><h2>${lang === 'fa' ? 'شروع سریع' : 'Quick start'}</h2><div class="checklist"><p>① ${lang === 'fa' ? 'دستگاه خود را روشن کنید' : 'Power on your device'}</p><p>② ${lang === 'fa' ? 'به Wi-Fi وصل و claim کنید' : 'Connect Wi-Fi and claim it'}</p><p>③ ${lang === 'fa' ? 'اولین پیامک را ارسال کنید' : 'Send your first SMS'}</p></div></div>`;
+function renderDevices(state) {
+  if (!state.device) return `<div class="panel"><h2>${t('claimTitle')}</h2><p class="muted-text">${t('claimText')}</p><form id="claim-form" class="send-form"><label>${t('claimCode')}<input name="claimCode" minlength="6" maxlength="32" autocomplete="one-time-code" required></label><button class="btn" type="submit">${t('claimButton')}</button><p class="muted-text" id="claim-result" role="status" aria-live="polite"></p></form></div>`;
+  return `<div class="panel"><div class="panel-title"><h2>${t('devices')}</h2><span class="status amber">${t('pending')}</span></div><div class="device-row"><span class="device-icon">⌁</span><div><b>${escapeHtml(state.device.name)}</b><small>ESP32 · SIM800C · ${escapeHtml(state.device.code)}</small></div><span class="status amber">${t('waiting')}</span></div><p class="muted-text">${t('claimSaved')}</p></div>`;
+}
+
+function renderSend(state) {
+  return `<div class="panel"><div class="local-banner"><b>${t('localOnly')}</b><span>${t('sendText')}</span></div><div class="panel-title"><h2>${t('sendTitle')}</h2><a class="btn btn-small btn-ghost" href="/admin">${t('openAdmin')}</a></div><form id="local-send-form" class="send-form"><label>${t('to')}<input id="local-recipient" inputmode="tel" placeholder="+989..." required></label><label>${t('message')}<textarea id="local-message" rows="5" maxlength="512" required></textarea></label><button class="btn" type="submit">${t('sendNow')}</button><p class="muted-text" id="local-send-result" role="status" aria-live="polite"></p></form></div>`;
+}
+
+function renderHistory(state) {
+  if (!state.history.length) return `<div class="panel"><h2>${t('history')}</h2><div class="empty">${t('empty')}</div></div>`;
+  const rows = state.history.slice().reverse().map((entry) => `<tr><td>${escapeHtml(new Date(entry.at).toLocaleString(lang === 'fa' ? 'fa-IR' : 'en-US'))}</td><td dir="ltr">${escapeHtml(entry.to)}</td><td>${escapeHtml(entry.text)}</td><td><span class="status amber">${t('statusLocal')}</span></td></tr>`).join('');
+  return `<div class="panel"><div class="panel-title"><h2>${t('history')}</h2><span class="muted-text">${t('localOnly')}</span></div><div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('recipient')}</th><th>${t('message')}</th><th>${t('status')}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+function createPreviewKey() { const bytes = crypto.getRandomValues(new Uint8Array(12)); return `local_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`; }
+function renderApi(state) {
+  const key = state.apiKey || '—';
+  return `<div class="panel"><h2>${t('apiTitle')}</h2><p class="muted-text">${t('apiText')}</p><div class="api-key"><code id="local-api-key">${escapeHtml(key)}</code><button class="btn btn-small btn-ghost" data-generate-key>${t('generate')}</button>${key !== '—' ? `<button class="btn btn-small btn-ghost" data-copy-key>${t('copy')}</button>` : ''}</div><p class="muted-text" id="api-result" role="status" aria-live="polite"></p></div>`;
+}
+
+function renderSettings(state) {
+  return `<div class="panel"><h2>${t('account')}</h2><p class="muted-text">${t('accountText')}</p><form id="settings-form" class="send-form"><label>${t('name')}<input name="name" value="${escapeHtml(state.user?.name || '')}" required></label><label>${t('email')}<input name="email" type="email" value="${escapeHtml(state.user?.email || '')}" required></label><button class="btn" type="submit">${t('save')}</button><p class="muted-text" id="settings-result" role="status" aria-live="polite"></p></form></div>`;
+}
+
+function renderView(route, state) {
+  if (route === 'devices') return renderDevices(state);
+  if (route === 'send') return renderSend(state);
+  if (route === 'history') return renderHistory(state);
+  if (route === 'api') return renderApi(state);
+  if (route === 'settings') return renderSettings(state);
+  return renderOverview(state);
 }
 
 function renderDashboard(root, route) {
-  root.innerHTML = `<div class="dashboard"><aside><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><nav>
-    <a href="#dashboard">⌂ ${t('dashboard')}</a><a href="#devices">◈ ${t('devices')}</a><a class="active" href="#send">✦ ${t('send')}</a><a href="#history">◷ ${t('history')}</a><a href="#settings">⚙ ${t('settings')}</a>
-  </nav><a class="logout" href="#login">↪ ${t('logout')}</a></aside><section class="dash-main">
-    <div class="local-banner"><b>${t('local')}</b><span>${t('localText')}</span></div>
-    <header class="dash-header"><div><p class="eyebrow">SMSRelay</p><h1>${t(route === 'dashboard' ? 'dashboard' : route)}</h1></div><div class="avatar">پ</div></header>
-    ${renderView(route)}</section></div>`;
+  const state = readState();
+  const userName = state.user?.name || (lang === 'fa' ? 'کاربر محلی' : 'Local user');
+  const items = [['dashboard', '⌂'], ['devices', '◈'], ['send', '✦'], ['history', '◷'], ['api', '⌘'], ['settings', '⚙']];
+  const nav = items.map(([name, icon]) => `<a class="${route === name ? 'active' : ''}" href="#${name}">${icon} ${t(name)}</a>`).join('');
+  root.innerHTML = `<div class="dashboard"><aside><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><nav>${nav}</nav><a class="logout" href="#login">↪ ${t('logout')}</a></aside><section class="dash-main"><div class="local-banner"><b>${t('local')}</b><span>${t('localText')}</span></div><header class="dash-header"><div><p class="eyebrow">SMSRelay</p><h1>${t(route)}</h1></div><div class="avatar" title="${escapeHtml(userName)}">${escapeHtml(userName.slice(0, 1).toUpperCase())}</div></header>${renderView(route, state)}</section></div>`;
+  bindDashboardActions(route);
 }
 
-async function initializeTestForm() {
-  const form = document.querySelector('#test-sms-form');
-  if (!form) return;
-  const destination = document.querySelector('#test-destination');
-  const message = document.querySelector('#test-message');
-  const connection = document.querySelector('#test-connection');
-  const result = document.querySelector('#test-result');
-  const checkbox = document.querySelector('#confirm-real-sms');
-  const button = document.querySelector('#send-test-sms');
-  let commandId = null;
-  let submitted = false;
-
-  try {
-    const response = await fetch('/api/test-config', { cache: 'no-store' });
-    if (!response.ok) throw new Error('test config unavailable');
-    const config = await response.json();
-    if (!form.isConnected) return;
-    if (config.mode === 'admin-auth-required') {
-      connection.textContent = t('adminRequired');
-      form.innerHTML = `<a class="btn" href="/admin">${t('openAdmin')}</a>`;
-      return;
-    }
-    if (config.mode !== 'one-shot-staging-test') throw new Error('test mode unsupported');
-    destination.value = config.destination;
-    message.value = config.message;
-    connection.textContent = config.brokerConnected ? (lang === 'fa' ? 'اتصال staging برقرار است.' : 'Staging broker connected.') : t('brokerDown');
-    button.disabled = !config.sendAvailable;
-  } catch {
-    connection.textContent = t('backendMissing');
-  }
-
-  form.addEventListener('submit', async (event) => {
+function bindDashboardActions(route) {
+  const state = readState();
+  const claimForm = document.querySelector('#claim-form');
+  if (claimForm) claimForm.onsubmit = (event) => {
     event.preventDefault();
-    if (submitted || !checkbox.checked) return;
-    const prompt = lang === 'fa'
-      ? 'یک پیامک واقعی آزمایشی به شماره نمایش‌داده‌شده ارسال می‌شود. ادامه می‌دهید؟'
-      : 'One real test SMS will be sent to the displayed number. Continue?';
-    if (!window.confirm(prompt)) return;
-    submitted = true;
-    button.disabled = true;
-    checkbox.disabled = true;
-    result.textContent = t('working');
-    try {
-      const response = await fetch('/api/test-sms', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ confirm: true }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'send failed');
-      commandId = data.id;
-      while (commandId) {
-        await new Promise((resolve) => setTimeout(resolve, 1200));
-        const statusResponse = await fetch(`/api/test-sms/${encodeURIComponent(commandId)}`, { cache: 'no-store' });
-        if (!statusResponse.ok) throw new Error('status unavailable');
-        const status = await statusResponse.json();
-        const statusLabels = {
-          queued: t('working'), broker_accepted: t('brokerAccepted'), waiting_device: t('working'),
-          modem_accepted: t('modemAccepted'), outcome_unknown: t('outcomeUnknown'),
-          not_submitted: t('notSubmitted'), duplicate_refused: t('duplicateRefused'), device_error: t('deviceError'),
-        };
-        result.textContent = statusLabels[status.status] || t('working');
-        if (!['queued', 'broker_accepted', 'waiting_device'].includes(status.status)) commandId = null;
-      }
-    } catch {
-      result.textContent = t('sendError');
-    }
-  });
+    const code = String(new FormData(claimForm).get('claimCode') || '').trim();
+    const result = document.querySelector('#claim-result');
+    if (code.length < 6) { result.textContent = t('claimValid'); return; }
+    state.device = { name: 'SMSRelay prototype', code: code.slice(0, 16), claimedAt: new Date().toISOString() };
+    saveState(state); result.textContent = t('claimSaved');
+    setTimeout(() => app(), 500);
+  };
+  const sendForm = document.querySelector('#local-send-form');
+  if (sendForm) sendForm.onsubmit = (event) => {
+    event.preventDefault();
+    const to = document.querySelector('#local-recipient').value.trim();
+    const text = document.querySelector('#local-message').value.trim();
+    const result = document.querySelector('#local-send-result');
+    if (!to) { result.textContent = t('recipientRequired'); return; }
+    if (!text) { result.textContent = t('messageRequired'); return; }
+    state.history.push({ at: new Date().toISOString(), to, text });
+    saveState(state); result.textContent = t('localSaved'); sendForm.reset();
+  };
+  const settingsForm = document.querySelector('#settings-form');
+  if (settingsForm) settingsForm.onsubmit = (event) => {
+    event.preventDefault(); const values = new FormData(settingsForm); state.user = { name: values.get('name'), email: values.get('email') }; saveState(state);
+    document.querySelector('#settings-result').textContent = t('localSaved');
+  };
+  const generate = document.querySelector('[data-generate-key]');
+  if (generate) generate.onclick = () => { state.apiKey = createPreviewKey(); saveState(state); app(); };
+  const copy = document.querySelector('[data-copy-key]');
+  if (copy) copy.onclick = async () => { await navigator.clipboard?.writeText(state.apiKey); document.querySelector('#api-result').textContent = t('copied'); };
+  if (route === 'login' || route === 'register') return;
 }
 
 function app() {
   const root = document.querySelector('#app-root');
-  if (!root) return;
-  const route = location.hash.slice(1) || 'login';
-  if (['login', 'register'].includes(route)) renderAuth(root, route);
-  else renderDashboard(root, route);
+  if (root) {
+    const route = location.hash.slice(1) || 'login';
+    if (['login', 'register'].includes(route)) renderAuth(root, route);
+    else renderDashboard(root, route);
+  }
   setLang();
-  if (route === 'send') initializeTestForm();
 }
 
 window.addEventListener('hashchange', app);

@@ -11,7 +11,19 @@ python -m http.server 4173
 
 Open `http://localhost:4173/` for the public site or `http://localhost:4173/app.html#login` for the local application shell.
 
-The public pages, language switcher, responsive layouts, login/register navigation, dashboard navigation, device view and SMS form are implemented locally. The yellow local-preview banner is intentional: the account pages are still a frontend demo and do not provide production authentication or customer data.
+The public site now includes Home, About, How it works, Features, Use cases,
+Hardware, Security, API introduction, Pricing, FAQ and Contact sections. It is
+Persian-first with an English switch, RTL/LTR direction changes, responsive
+layouts and accessible landmark/heading structure. The customer application
+shell includes local-preview flows for registration/login, dashboard, device
+claiming, editable SMS composition, local history, API-key presentation and
+account settings. Local actions are stored in browser `localStorage` only; they
+do not authenticate a customer, claim a production device or send an SMS.
+
+The yellow local-preview banner is intentional. Production authentication,
+tenant data, device claiming, durable queues and customer SMS sending remain
+backend-dependent. The secure administrator diagnostic at `/admin` is a
+separate flow and must not be presented as the customer application.
 
 ## One-shot hardware SMS test panel
 
