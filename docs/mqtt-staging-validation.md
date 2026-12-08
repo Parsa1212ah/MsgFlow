@@ -225,7 +225,15 @@ PDU encoder, and keeps the same bounded timeout, Ctrl+Z boundary, journal and
 no-resend behavior. The result event is also version 2.
 
 The live admin asset was updated and verified over HTTPS (`admin.js` HTTP 200
-with the editable-message marker). The new panel-test firmware was built but
-was not flashed or run on hardware in this change; the device remains in the
-previously verified SAFE_BOOT image and the consumed server one-shot journal
-was not cleared.
+with the editable-message marker). A fresh `msgflow_panel3` image was built,
+flashed to COM5, and used for one authorized edited-message attempt. Wi-Fi,
+SNTP, WSS/TLS, MQTT subscription, SIM readiness, home registration and signal
+preflight all passed. SIM800C accepted the PDU prompt and the firmware sent
+Ctrl+Z once, but no `+CMGS` or final `OK` arrived before the bounded result
+timeout. The device therefore committed `OUTCOME_UNKNOWN`, published that
+result, and did not retry. Handset receipt is not verified for this attempt.
+
+The panel-test image was then replaced with the SAFE_BOOT image without
+erasing NVS. SAFE_BOOT was restored to keep modem, Wi-Fi, MQTT and credential
+access disabled. The server and device one-shot journals for this attempt are
+consumed; do not clear them or resend without a separate engineering review.

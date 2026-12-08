@@ -80,6 +80,12 @@ observed. The operator separately confirmed that this SMS arrived on the
 destination phone. Both persistent one-shot journals are consumed; do not
 clear them or repeat the test.
 
+The subsequent editable-message attempt used the new `msgflow_panel3` journal.
+The device completed Wi-Fi/MQTT/TLS and SIM800C preflight, received the PDU
+prompt and transmitted Ctrl+Z, but no `+CMGS` or final `OK` arrived before the
+bounded timeout. Its result was `OUTCOME_UNKNOWN`; the firmware did not retry
+and handset receipt was not verified. SAFE_BOOT was restored afterward.
+
 The local admin login file is the ignored `web/.admin-credentials.txt`. Keep
 its contents private and out of Git. The /admin tool is an engineering
 diagnostic, not a customer SMS feature.

@@ -92,3 +92,10 @@ are kept in ignored `web/.admin-credentials.txt`; never commit or paste that
 file into chat. The service environment remains server-only. After the test,
 the SAFE_BOOT image was flashed to COM5; the boot log confirmed no modem
 commands, UART1 traffic, Wi-Fi, MQTT, or credential access. NVS was not erased.
+
+The next editable-message attempt used the separate `msgflow_panel3` journal.
+The ESP32 completed network and SIM800C preflight and sent Ctrl+Z after the PDU
+prompt, but no `+CMGS` or final `OK` arrived before the bounded timeout. The
+device published `OUTCOME_UNKNOWN`, did not retry, and handset receipt was not
+verified. SAFE_BOOT was restored afterward; the server and device journals for
+that attempt remain consumed.
