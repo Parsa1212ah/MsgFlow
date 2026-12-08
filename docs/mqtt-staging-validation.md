@@ -73,6 +73,13 @@ The Wi-Fi image used for this run logged `mqtt_tls: client_not_implemented`
 and did not attempt MQTT. Combined with the server's loopback-only, non-TLS
 listener, a physical ESP32 MQTT test was not possible with that image.
 
+On 2026-12-08 the Wi-Fi diagnostic was flashed again after the MQTT run using
+the saved NVS credentials. It reproduced five disconnections with reason `201`
+and ended with `wifi_setup: PROVISIONING_FAIL: ESP_ERR_TIMEOUT`; no DHCP, DNS,
+HTTPS or MQTT stage was reached. This confirms the current blocker is Wi-Fi
+association/credentials or access-point state on the physical test network,
+not an MQTT protocol result. SAFE_BOOT was restored after the run.
+
 ## ESP32 MQTT/TLS diagnostic image
 
 The repository now contains a separate `MSGFLOW_MQTT_TEST` profile in
