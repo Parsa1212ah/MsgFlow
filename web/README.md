@@ -36,6 +36,29 @@ The customer application remains a frontend preview. Production registration, lo
 
 The admin service and `/admin` assets are prepared locally but are not active on the public host. The last deployment attempt found the DNS target `86.104.83.239` unreachable on both HTTPS and the authorized SSH port. A reachable private host has a separate static mirror and no local MQTT broker, so it was not used as a substitute. No DNS, reverse-proxy, or production service changes were made for the admin panel.
 
+On 2026-12-08 the owner confirmed that the Aschkan server is offline. The
+website send page has now been corrected in source: when served by the admin
+backend, `/api/test-config` advertises an authenticated `/admin` entry point,
+and the customer preview links there instead of attempting the local-only
+`/api/test-sms` endpoint. That legacy send endpoint remains unavailable on the
+public backend. No destination, message or credentials are returned by this
+public discovery endpoint. A static-only preview still reports that the send
+service is unavailable; it cannot send an SMS by itself.
+
+The admin page polls connection and job status while idle as well as during a
+test. Polling preserves the operator's form input. A failed status check,
+in-flight submission, or lost submission response disables sending; the page
+never automatically repeats a POST. The backend preserves known modem results
+against duplicate/contradictory result messages and refuses inconsistent saved
+one-shot state. Missing public assets return 404 without crashing the service.
+
+Validation: `npm test` passed 24 tests, including HTTP auth/CSRF, public-route
+discovery, persisted unknown outcomes, duplicate protection, and UI event/
+polling tests using a simulated DOM and MQTT. JavaScript syntax checks passed.
+Browser automation could not initialize (`failed to write kernel assets`), so
+these are not browser rendering checks. No new firmware flash or physical SMS
+test was performed for this fix. The admin service is still not deployed.
+
 ## Admin-only physical SMS test
 
 The `/admin` page is a separate, administrator-only first-device diagnostic tool. Its server process reaches the same-host Mosquitto WebSocket listener through loopback; the ESP32 still connects to the public broker over WSS/TLS. A dedicated MQTT account can publish only the fixed diagnostic command and read its result. The destination and Persian message are server configuration, never request inputs. The page masks the destination, requires a secure admin session, CSRF token, operator confirmation that the device test firmware is active, a second SMS confirmation, and the typed phrase `SEND TEST`; it records one durable attempt and never retries an uncertain send. A modem acceptance result does not verify delivery to the phone.

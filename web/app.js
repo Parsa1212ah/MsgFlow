@@ -5,10 +5,12 @@ const fa = {
   dashboard: 'داشبورد', devices: 'دستگاه‌ها', send: 'ارسال پیامک آزمایشی', history: 'تاریخچه',
   settings: 'تنظیمات', logout: 'خروج', connected: 'متصل', setup: 'نیازمند راه‌اندازی',
   to: 'شمارهٔ مقصد', message: 'متن پیامک', sendNow: 'ارسال یک پیامک واقعی آزمایشی',
-  empty: 'هنوز داده‌ای ثبت نشده است.', testOnly: 'تست staging محلی؛ فقط یک پیامک',
+  empty: 'هنوز داده‌ای ثبت نشده است.', testOnly: 'آزمون یک‌بارهٔ پیامک با دستگاه',
   testOnlyText: 'مقصد و متن پیام از قبل برای تست تعیین شده‌اند. این دکمه پیامک واقعی می‌فرستد؛ قبل از ارسال، شماره و متن را بررسی کنید.',
   confirmSend: 'مطمئنم؛ یک پیامک واقعی ارسال شود', brokerDown: 'اتصال آزمایشی به broker برقرار نیست.',
-  backendMissing: 'سرویس محلی تست اجرا نشده است؛ هنوز پیامکی ارسال نشده.',
+  backendMissing: 'سرویس ارسال این سایت در دسترس نیست؛ از این فرم پیامکی ارسال نشده است.',
+  adminRequired: 'ارسال واقعی آزمایشی از پنل امن مدیر انجام می‌شود. حساب‌های این صفحه هنوز نمایشی هستند.',
+  openAdmin: 'ورود به پنل ارسال واقعی',
   working: 'در حال انتظار برای دستگاه و مودم…', brokerAccepted: 'Broker فرمان را پذیرفت؛ منتظر گزارش ESP هستیم.',
   modemAccepted: 'مودم پیامک را پذیرفت. رسیدن پیامک به گوشی را جداگانه بررسی کنید.',
   outcomeUnknown: 'نتیجه نامشخص است. برای جلوگیری از پیامک تکراری، دوباره ارسال نکنید.',
@@ -24,10 +26,12 @@ const en = {
   dashboard: 'Dashboard', devices: 'Devices', send: 'Test SMS', history: 'History',
   settings: 'Settings', logout: 'Sign out', connected: 'Connected', setup: 'Needs setup',
   to: 'Recipient', message: 'Message', sendNow: 'Send one real test SMS', empty: 'No data yet.',
-  testOnly: 'Local staging test; one SMS only',
+  testOnly: 'One-shot hardware SMS test',
   testOnlyText: 'The recipient and message are fixed for this test. This button sends a real SMS; review both before sending.',
   confirmSend: 'I understand; send one real SMS', brokerDown: 'Staging broker is not connected.',
-  backendMissing: 'Local test service is not running; no SMS was sent.',
+  backendMissing: 'This site’s sending service is unavailable; this form has not sent an SMS.',
+  adminRequired: 'Real diagnostic SMS sending requires the secure admin panel. Customer accounts here are still a preview.',
+  openAdmin: 'Open real SMS test panel',
   working: 'Waiting for the device and modem…',
   brokerAccepted: 'Broker accepted the command; waiting for the ESP result.',
   modemAccepted: 'The modem accepted the SMS. Verify receipt on the phone separately.',
@@ -128,6 +132,13 @@ async function initializeTestForm() {
     const response = await fetch('/api/test-config', { cache: 'no-store' });
     if (!response.ok) throw new Error('test config unavailable');
     const config = await response.json();
+    if (!form.isConnected) return;
+    if (config.mode === 'admin-auth-required') {
+      connection.textContent = t('adminRequired');
+      form.innerHTML = `<a class="btn" href="/admin">${t('openAdmin')}</a>`;
+      return;
+    }
+    if (config.mode !== 'one-shot-staging-test') throw new Error('test mode unsupported');
     destination.value = config.destination;
     message.value = config.message;
     connection.textContent = config.brokerConnected ? (lang === 'fa' ? 'اتصال staging برقرار است.' : 'Staging broker connected.') : t('brokerDown');

@@ -153,3 +153,28 @@ sent by this panel implementation. The device must be flashed with the new
 opt-in panel-test build and its MQTT subscription verified before the operator
 can submit; SAFE_BOOT remains the default. Domain activation is pending until
 the server SSH/HTTPS endpoint is reachable again.
+
+## Website send-path correction — 2026-12-08
+
+Investigation found the customer send page calling the loopback test API on
+the public static site, where that API was absent. The source now discovers
+the authenticated admin entry point and directs the operator to `/admin`.
+The admin UI continuously refreshes status without clearing confirmations and
+locks submission when connection status is unavailable or the send outcome is
+uncertain. Durable-state validation, result correlation and final-result
+preservation are covered by regression tests, as is missing-asset recovery.
+
+`npm test`: **24 passed, 0 failed** (host-side HTTP, simulated MQTT, UI DOM/event
+fixtures, number normalization and SMS segmentation). `node --check` passed
+for the changed browser/server JavaScript. The browser tools failed to start,
+so browser rendering and device execution were not verified in this run.
+There was no new physical SMS or firmware flash. Prior physical test records
+above remain separate evidence.
+
+DNS still points to `86.104.83.239`; HTTPS/443 and SSH/1222 checks timed out.
+The owner subsequently confirmed Aschkan is offline. The private replica has
+no broker and was not substituted. No production service was changed. The
+remaining work is deployment, dedicated broker authorization, physical-device
+subscription verification, then one authorized SMS with separate handset
+receipt confirmation. Customer authentication, claiming and arbitrary SMS
+sending are still outside this diagnostic implementation.

@@ -1,4 +1,5 @@
-import { createReadStream, existsSync, mkdirSync, openSync, readFileSync, renameSync, closeSync, fsyncSync, writeFileSync, chmodSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, renameSync, closeSync, fsyncSync, writeFileSync, chmodSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,6 +21,8 @@ const DEVICE_STATUSES = new Map([
   ['NOT_SUBMITTED', 'not_submitted'],
   ['DUPLICATE_REFUSED', 'duplicate_refused'],
 ]);
+const STORED_STATUSES = new Set([...ACTIVE_STATUSES, ...DEVICE_STATUSES.values(), 'device_error']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const STATIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
@@ -152,8 +155,9 @@ function readState(path) {
   try { state = JSON.parse(readFileSync(path, 'utf8')); }
   catch { throw new Error('STATE_FILE_INVALID'); }
   if (state?.version !== 1 || typeof state.used !== 'boolean' ||
-      !(state.job === null || (typeof state.job === 'object' && typeof state.job.id === 'string' &&
-        typeof state.job.status === 'string'))) {
+      (!state.used && state.job !== null) ||
+      (state.used && (!state.job || !UUID.test(state.job.id) || !STORED_STATUSES.has(state.job.status) ||
+        !Number.isFinite(Date.parse(state.job.createdAt)) || !Number.isFinite(Date.parse(state.job.updatedAt))))) {
     throw new Error('STATE_FILE_INVALID');
   }
   return state;
@@ -199,6 +203,15 @@ function staticHeaders(response, isAdmin = false) {
     response.setHeader('content-security-policy',
       "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   }
+}
+
+async function serveAsset(request, response, webRoot, asset) {
+  let contents;
+  try { contents = await readFile(resolve(webRoot, asset[0])); }
+  catch { json(response, 404, { error: 'ASSET_NOT_FOUND' }); return; }
+  staticHeaders(response, asset[0].startsWith('admin'));
+  response.writeHead(200, { 'content-type': asset[1], 'cache-control': 'no-store' });
+  response.end(request.method === 'HEAD' ? undefined : contents);
 }
 
 export class SmsRelayAdminService {
@@ -291,15 +304,10 @@ export class SmsRelayAdminService {
     try { url = new URL(request.url, this.config.publicOrigin); }
     catch { json(response, 400, { error: 'BAD_REQUEST' }); return; }
 
-    if (url.pathname === '/admin' || url.pathname === '/admin/') {
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
-        json(response, 405, { error: 'METHOD_NOT_ALLOWED' }); return;
-      }
-      const file = resolve(this.config.webRoot, 'admin.html');
-      staticHeaders(response, true);
-      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      if (request.method === 'HEAD') response.end();
-      else createReadStream(file).pipe(response);
+    // The customer preview must not call the unauthenticated local test bridge
+    // on a public host. Advertise the authenticated diagnostic entry point only.
+    if (url.pathname === '/api/test-config' && request.method === 'GET') {
+      json(response, 200, { mode: 'admin-auth-required', adminPath: '/admin', sendAvailable: false });
       return;
     }
 
@@ -313,10 +321,7 @@ export class SmsRelayAdminService {
       response.writeHead(404, { 'cache-control': 'no-store' }).end();
       return;
     }
-    const file = resolve(this.config.webRoot, asset[0]);
-    response.writeHead(200, { 'content-type': asset[1], 'cache-control': 'no-store' });
-    if (request.method === 'HEAD') response.end();
-    else createReadStream(file).pipe(response);
+    await serveAsset(request, response, this.config.webRoot, asset);
   }
 
   async handleApi(request, response, path) {
@@ -406,7 +411,8 @@ export class SmsRelayAdminService {
         if (this.state.job && ACTIVE_STATUSES.has(this.state.job.status)) {
           this.state.job.status = 'outcome_unknown';
           this.state.job.updatedAt = new Date().toISOString();
-          this.save();
+          try { this.save(); }
+          catch { console.error('[smsrelay-admin] state_write=failed automatic_retry=false'); }
         }
       }, JOB_TIMEOUT_MS);
       this.timeout.unref();
@@ -442,11 +448,16 @@ export class SmsRelayAdminService {
     let event;
     try { event = JSON.parse(Buffer.from(payload).toString('utf8')); }
     catch { return; }
-    if (event?.version !== 1 || event.command_id !== this.state.job.id || typeof event.status !== 'string') return;
-    const status = DEVICE_STATUSES.get(event.status) || 'device_error';
+    if (event?.version !== 1 || event.command_id !== this.state.job.id ||
+        !DEVICE_STATUSES.has(event.status) || event.receipt_verified !== false) return;
+    // Late PUBACKs, duplicate deliveries and contradictory modem reports must
+    // never replace a known outcome. A late result may resolve an unknown one.
+    if (!ACTIVE_STATUSES.has(this.state.job.status) && this.state.job.status !== 'outcome_unknown') return;
+    const status = DEVICE_STATUSES.get(event.status);
     this.state.job.status = status;
     this.state.job.updatedAt = new Date().toISOString();
     this.state.job.receiptVerified = false;
+    clearTimeout(this.timeout);
     this.save();
   }
 
@@ -490,11 +501,16 @@ export async function startProductionService(env = process.env) {
       timeoutMs: 10_000,
     });
     mqtt = { client, ready: false };
-    client.on('message', (topic, payload) => { void admin.handleDeviceMessage(topic, payload); });
+    client.on('message', (topic, payload) => {
+      void admin.handleDeviceMessage(topic, payload).catch(() => {
+        console.error('[smsrelay-admin] result_persistence=failed automatic_retry=false');
+      });
+    });
     client.on('close', () => {
       if (mqtt.client !== client || stopping) return;
       mqtt = { client: null, ready: false };
-      admin.markBrokerUnavailable();
+      try { admin.markBrokerUnavailable(); }
+      catch { console.error('[smsrelay-admin] state_write=failed automatic_retry=false'); }
       console.warn('[smsrelay-admin] broker=disconnected');
       scheduleReconnect();
     });
@@ -505,7 +521,7 @@ export async function startProductionService(env = process.env) {
       if (mqtt.client !== client || stopping) { client.close(); return; }
       mqtt.ready = true;
       reconnectDelay = 1000;
-      console.info('[smsrelay-admin] broker=connected transport=wss');
+      console.info(`[smsrelay-admin] broker=connected transport=${new URL(config.mqttUri).protocol === 'wss:' ? 'wss' : 'loopback_ws'}`);
     } catch {
       if (mqtt.client === client) mqtt = { client: null, ready: false };
       client.close();

@@ -48,3 +48,21 @@ static directory and service unit. After installation, verify `/` and `/admin`
 over HTTPS, verify unauthenticated `/api/admin/status` returns 401, and verify
 the admin MQTT session connects before allowing an operator to submit the
 one-shot test.
+
+## Pending activation after the server returns
+
+The owner confirmed Aschkan is offline on 2026-12-08. Source changes are
+prepared and locally tested, but `/admin` and its send API are not live yet.
+The public app now discovers `/admin` through a read-only `/api/test-config`
+response; the unauthenticated local `/api/test-sms` route is never enabled by
+this service.
+
+Before a real send, install the dedicated MQTT account and restricted ACL,
+deploy the allowlisted assets and service, and verify HTTPS login, CSRF, and
+the broker subscription. Check that the fixed message and destination in the
+server environment match the firmware build. Then flash the opt-in panel-test
+image, verify the physical device subscription, and submit the authorized
+one-shot test during its five-minute command window. Record broker acceptance,
+modem acceptance, and handset receipt separately. Neither server nor device
+journals should be cleared after an uncertain result. SAFE_BOOT and unrelated
+services remain unchanged by the source-only fix.

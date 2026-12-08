@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import test from 'node:test';
+
+const source = readFileSync(new URL('../web/admin.js', import.meta.url), 'utf8');
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+// Small DOM/event fixture for the actual client script. This exercises polling
+// and submission races; it is not a browser layout or hardware test.
+async function setup(language = 'fa') {
+  const elements = new Map();
+  const timers = new Map();
+  let nextTimer = 0;
+  let click;
+  let renders = 0;
+  const calls = [];
+  const state = {
+    status: { csrfToken: 'test-csrf', brokerConnected: false, oneShotUsed: false,
+      destination: '+989••••000', message: 'تست', job: null },
+    statusError: false,
+    statusCode: 200,
+    submit: async () => ({ status: 202, data: { id: 'test', status: 'broker_accepted' } }),
+  };
+  function element() {
+    return { checked: false, value: '', disabled: false, textContent: '', className: '',
+      events: {}, addEventListener(name, handler) { this.events[name] = handler; } };
+  }
+  const root = element();
+  Object.defineProperty(root, 'innerHTML', {
+    set(html) {
+      renders++;
+      for (const key of [...elements.keys()]) if (key !== '#admin-root') elements.delete(key);
+      for (const match of html.matchAll(/id="([^"]+)"/g)) elements.set(`#${match[1]}`, element());
+    },
+  });
+  elements.set('#admin-root', root);
+  const toggle = element();
+  const document = { documentElement: {},
+    querySelector(selector) { return selector === '[data-lang-toggle]' ? toggle : elements.get(selector) || null; },
+    addEventListener(name, handler) { if (name === 'click') click = handler; },
+  };
+  const context = {
+    document, localStorage: { getItem: () => language, setItem() {} },
+    window: { confirm: () => true }, AbortSignal: { timeout() { return undefined; } },
+    setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    async fetch(path, options) {
+      calls.push({ path, options });
+      let result;
+      if (path === '/api/admin/status') {
+        if (state.statusError) throw new Error('offline');
+        result = { status: state.statusCode, data: structuredClone(state.status) };
+      } else if (path === '/api/admin/test') result = await state.submit();
+      else result = { status: 200, data: {} };
+      return { status: result.status, ok: result.status >= 200 && result.status < 300,
+        json: async () => result.data };
+    },
+  };
+  runInNewContext(source, context);
+  await settle();
+  return {
+    state, elements, calls, document, timers,
+    get renders() { return renders; },
+    async poll() {
+      const entry = timers.entries().next().value;
+      assert.ok(entry, 'a status poll must be scheduled even without an active SMS');
+      timers.delete(entry[0]);
+      entry[1]();
+      await settle();
+    },
+    confirm() {
+      elements.get('#admin-device-ready').checked = true;
+      elements.get('#admin-confirm-check').checked = true;
+      elements.get('#admin-confirm-phrase').value = 'SEND TEST';
+      elements.get('#admin-confirm-phrase').events.input();
+    },
+    async toggleLanguage() { click({ target: { closest: () => toggle } }); await settle(); },
+  };
+}
+
+test('admin polls idle broker changes without discarding confirmations; Persian and English direction is applied', async () => {
+  const ui = await setup();
+  assert.equal(ui.document.documentElement.dir, 'rtl');
+  const button = ui.elements.get('#admin-send-test');
+  ui.confirm();
+  assert.equal(button.disabled, true);
+  ui.state.status.brokerConnected = true;
+  await ui.poll();
+  assert.equal(button.disabled, false);
+  assert.equal(ui.renders, 1);
+  assert.equal(ui.elements.get('#admin-confirm-phrase').value, 'SEND TEST');
+  ui.state.status.brokerConnected = false;
+  await ui.poll();
+  assert.equal(button.disabled, true);
+  await ui.toggleLanguage();
+  assert.equal(ui.document.documentElement.lang, 'en');
+  assert.equal(ui.document.documentElement.dir, 'ltr');
+});
+
+test('status transport failure disables sending until a fresh successful check', async () => {
+  const ui = await setup('en');
+  ui.state.status.brokerConnected = true;
+  await ui.poll();
+  ui.confirm();
+  const button = ui.elements.get('#admin-send-test');
+  assert.equal(button.disabled, false);
+  ui.state.statusError = true;
+  await ui.poll();
+  assert.equal(button.disabled, true);
+  ui.state.statusError = false;
+  await ui.poll();
+  assert.equal(button.disabled, false);
+  ui.state.statusCode = 401;
+  await ui.poll();
+  assert.equal(ui.elements.has('#admin-login-form'), true);
+  assert.equal(ui.timers.size, 0);
+});
+
+test('polling cannot unlock an in-flight or uncertain SMS submission and never retries POST', async () => {
+  const ui = await setup('en');
+  ui.state.status.brokerConnected = true;
+  await ui.poll();
+  ui.confirm();
+  let rejectSubmit;
+  ui.state.submit = () => new Promise((_, reject) => { rejectSubmit = reject; });
+  const button = ui.elements.get('#admin-send-test');
+  const pending = button.events.click();
+  await settle();
+  await ui.poll();
+  assert.equal(button.disabled, true);
+  rejectSubmit(new Error('response lost'));
+  await pending;
+  await ui.poll();
+  assert.equal(button.disabled, true);
+  await button.events.click();
+  assert.equal(ui.calls.filter(({ path }) => path === '/api/admin/test').length, 1);
+});

@@ -51,10 +51,15 @@ const translations = {
   },
 };
 
-let language = localStorage.getItem('smsrelay-admin-lang') || 'fa';
+let language = localStorage.getItem('smsrelay-admin-lang') === 'en' ? 'en' : 'fa';
 let csrfToken = '';
 let currentStatus = null;
 let pollTimer = null;
+let refreshInFlight = false;
+let sessionGeneration = 0;
+let sending = false;
+let submissionUncertain = false;
+let statusAvailable = false;
 const root = document.querySelector('#admin-root');
 const t = (key) => translations[language][key] || key;
 
@@ -73,13 +78,19 @@ async function request(path, options = {}) {
   if (csrfToken && options.method === 'POST' && path !== '/api/admin/login') {
     headers['x-csrf-token'] = csrfToken;
   }
-  const response = await fetch(path, { cache: 'no-store', credentials: 'same-origin', ...options, headers });
+  const response = await fetch(path, { cache: 'no-store', credentials: 'same-origin',
+    signal: AbortSignal.timeout(8000), ...options, headers });
   let data = {};
   try { data = await response.json(); } catch { /* use the status code */ }
   return { response, data };
 }
 
 function renderLogin(error = '') {
+  clearTimeout(pollTimer);
+  currentStatus = null;
+  csrfToken = '';
+  statusAvailable = false;
+  sessionGeneration++;
   root.innerHTML = `
     <section class="admin-card admin-login">
       <div class="admin-heading"><span class="admin-mark">↗</span><p class="eyebrow">SMSRelay</p></div>
@@ -127,7 +138,7 @@ function renderDashboard(status) {
       </div>
       <p class="admin-muted">${t('adminOnly')}</p>
       <div class="admin-status-grid">
-        <div class="admin-status-item"><span>${t('broker')}</span><b class="${status.brokerConnected ? 'is-online' : 'is-offline'}">${status.brokerConnected ? t('connected') : t('disconnected')}</b></div>
+        <div class="admin-status-item"><span>${t('broker')}</span><b id="admin-broker-status"></b></div>
         <div class="admin-status-item"><span>${t('device')}</span><b class="is-unknown">${t('unknown')}</b></div>
       </div>
       <div class="admin-test-info">
@@ -154,11 +165,24 @@ function renderDashboard(status) {
   document.querySelector('#admin-confirm-check').addEventListener('change', updateSendButton);
   document.querySelector('#admin-confirm-phrase').addEventListener('input', updateSendButton);
   document.querySelector('#admin-logout').addEventListener('click', logout);
+  updateDashboardStatus(status);
+}
+
+function updateDashboardStatus(status) {
+  currentStatus = status;
+  csrfToken = status.csrfToken;
+  statusAvailable = true;
+  const broker = document.querySelector('#admin-broker-status');
+  broker.textContent = status.brokerConnected ? t('connected') : t('disconnected');
+  broker.className = status.brokerConnected ? 'is-online' : 'is-offline';
+  document.querySelector('#admin-job-status').textContent = status.job
+    ? statusText(status.job.status) : status.oneShotUsed ? t('consumed') : t('disabled');
   updateSendButton();
-  clearInterval(pollTimer);
-  if (status.job && ['queued', 'broker_accepted'].includes(status.job.status)) {
-    pollTimer = setInterval(() => { void refreshStatus(); }, 2500);
-  }
+}
+
+function scheduleStatusRefresh() {
+  clearTimeout(pollTimer);
+  if (currentStatus) pollTimer = setTimeout(() => { void refreshStatus(); }, 2500);
 }
 
 function escapeHtml(value) {
@@ -175,11 +199,11 @@ function updateSendButton() {
   const deviceReady = document.querySelector('#admin-device-ready')?.checked;
   const checked = document.querySelector('#admin-confirm-check')?.checked;
   const phrase = document.querySelector('#admin-confirm-phrase')?.value;
-  button.disabled = !currentStatus.brokerConnected || currentStatus.oneShotUsed || !deviceReady || !checked || phrase !== 'SEND TEST';
+  button.disabled = sending || submissionUncertain || !statusAvailable || !currentStatus.brokerConnected || currentStatus.oneShotUsed || !deviceReady || !checked || phrase !== 'SEND TEST';
 }
 
 async function sendTest() {
-  if (!currentStatus?.brokerConnected || currentStatus.oneShotUsed ||
+  if (sending || submissionUncertain || !statusAvailable || !currentStatus?.brokerConnected || currentStatus.oneShotUsed ||
       !document.querySelector('#admin-device-ready')?.checked ||
       !document.querySelector('#admin-confirm-check')?.checked ||
       document.querySelector('#admin-confirm-phrase')?.value !== 'SEND TEST') return;
@@ -187,6 +211,8 @@ async function sendTest() {
     ? 'این کار یک پیامک واقعی با مقصد و متن نمایش‌داده‌شده می‌فرستد و فقط یک بار مجاز است. ادامه می‌دهید؟'
     : 'This sends one real SMS to the displayed recipient and can be attempted only once. Continue?';
   if (!window.confirm(prompt)) return;
+  sending = true;
+  submissionUncertain = true;
   const button = document.querySelector('#admin-send-test');
   const action = document.querySelector('#admin-action-status');
   button.disabled = true;
@@ -196,48 +222,74 @@ async function sendTest() {
       method: 'POST', body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
     });
     if (!response.ok) {
-      if (response.status === 401) { csrfToken = ''; renderLogin('sessionExpired'); return; }
+      // Only a definitive refusal before publication can unlock the control.
+      if ([400, 401, 403, 409, 413, 415, 503].includes(response.status)) submissionUncertain = false;
+      if (response.status === 401) { renderLogin('sessionExpired'); return; }
       action.textContent = response.status === 503 ? t('disconnected') : t('sendFailed');
       await refreshStatus();
       return;
     }
     action.textContent = statusText(data.status);
     await refreshStatus();
-  } catch { action.textContent = t('sendFailed'); }
+  } catch {
+    // A lost HTTP response may follow a real publish. Resolve status with GET;
+    // never repeat the POST automatically or re-enable sending on stale data.
+    statusAvailable = false;
+    action.textContent = t('outcome_unknown');
+    await refreshStatus();
+  } finally {
+    sending = false;
+    updateSendButton();
+  }
 }
 
 async function logout() {
+  sessionGeneration++;
+  clearTimeout(pollTimer);
+  statusAvailable = false;
+  updateSendButton();
   try { await request('/api/admin/logout', { method: 'POST', body: '{}' }); } catch { /* local session will expire */ }
   csrfToken = '';
   currentStatus = null;
-  clearInterval(pollTimer);
   renderLogin();
 }
 
-async function refreshStatus() {
+async function refreshStatus(forceRender = false) {
+  if (refreshInFlight) return;
+  refreshInFlight = true;
+  const generation = sessionGeneration;
   try {
     const { response, data } = await request('/api/admin/status');
-    if (response.status === 401) { csrfToken = ''; renderLogin(); return; }
-    if (!response.ok) { renderLogin('unavailable'); return; }
+    if (generation !== sessionGeneration) return;
+    if (response.status === 401) { renderLogin(); return; }
+    if (!response.ok) throw new Error('STATUS_UNAVAILABLE');
     const previous = currentStatus?.job?.status;
-    renderDashboard(data);
+    if (forceRender || !document.querySelector('#admin-send-test')) renderDashboard(data);
+    else updateDashboardStatus(data);
     if (data.job && data.job.status !== previous) {
       const action = document.querySelector('#admin-action-status');
       if (action) action.textContent = statusText(data.job.status);
     }
-  } catch { renderLogin('unavailable'); }
+  } catch {
+    if (generation !== sessionGeneration) return;
+    statusAvailable = false;
+    const broker = document.querySelector('#admin-broker-status');
+    if (broker) {
+      broker.textContent = t('unavailable');
+      broker.className = 'is-unknown';
+      updateSendButton();
+    } else renderLogin('unavailable');
+  } finally {
+    refreshInFlight = false;
+    scheduleStatusRefresh();
+  }
 }
 
 async function render() {
   document.documentElement.lang = language;
   document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';
   document.querySelector('[data-lang-toggle]').textContent = language === 'fa' ? 'EN' : 'FA';
-  if (csrfToken) { await refreshStatus(); return; }
-  try {
-    const { response } = await request('/api/admin/status');
-    if (response.ok) { await refreshStatus(); return; }
-    renderLogin();
-  } catch { renderLogin('unavailable'); }
+  await refreshStatus(true);
 }
 
 void render();

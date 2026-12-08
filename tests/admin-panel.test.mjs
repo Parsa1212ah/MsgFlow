@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +53,7 @@ async function setup(t, brokerReady = true) {
   });
   const url = `http://127.0.0.1:${service.server.address().port}`;
   t.after(async () => {
+    clearTimeout(service.timeout);
     service.server.closeAllConnections();
     await new Promise((resolveClose) => service.server.close(resolveClose));
     rmSync(directory, { recursive: true, force: true });
@@ -194,4 +195,78 @@ test('only public assets are served and the private server source is not exposed
   assert.match(await adminPage.text(), /SMSRelay/);
   assert.equal(adminScript.status, 200);
   assert.equal(privateSource.status, 404);
+});
+
+test('public send page discovers the secure admin route without exposing test details', async (t) => {
+  const { url, publishes } = await setup(t);
+  const response = await fetch(`${url}/api/test-config`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    mode: 'admin-auth-required', adminPath: '/admin', sendAvailable: false,
+  });
+  assert.equal((await fetch(`${url}/api/test-sms`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"confirm":true}',
+  })).status, 404);
+  assert.equal(publishes.length, 0);
+});
+
+test('missing static asset returns 404 and the admin server remains alive', async (t) => {
+  const { service, url } = await setup(t);
+  service.config.webRoot = join(service.config.stateFile, 'missing');
+  assert.equal((await fetch(`${url}/admin`)).status, 404);
+  assert.equal((await fetch(`${url}/app.js`)).status, 404);
+  assert.equal((await fetch(`${url}/api/admin/status`)).status, 401);
+});
+
+test('all admin page aliases get the same CSP', async (t) => {
+  const { url } = await setup(t);
+  for (const path of ['/admin', '/admin/', '/admin.html']) {
+    const response = await fetch(`${url}${path}`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  }
+});
+
+test('malformed or inconsistent durable state fails closed', async (t) => {
+  const { service } = await setup(t);
+  for (const state of [
+    { version: 1, used: true, job: null },
+    { version: 1, used: false, job: { id: 'existing-job', status: 'queued' } },
+    { version: 1, used: true, job: { id: 'bad-id', status: 'queued' } },
+  ]) {
+    writeFileSync(service.config.stateFile, JSON.stringify(state));
+    assert.throws(() => createAdminServer({ config: service.config }), /STATE_FILE_INVALID/);
+  }
+});
+
+test('unknown outcome survives restart and resolves only from a matching valid device result', async (t) => {
+  const { service, url, broker, publishes } = await setup(t);
+  broker.client.publishQos1 = async (topic, payload) => {
+    publishes.push({ topic, payload: JSON.parse(payload) });
+    throw new Error('PUBACK_TIMEOUT');
+  };
+  const cookie = await login(url);
+  const { data: status } = await getStatus(url, cookie);
+  const response = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+  });
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).status, 'outcome_unknown');
+  const restarted = createAdminServer({ config: service.config });
+  assert.equal(restarted.state.used, true);
+  assert.equal(restarted.state.job.status, 'outcome_unknown');
+  const event = { version: 1, command_id: service.state.job.id, receipt_verified: false };
+  for (const changes of [{ status: 'UNRECOGNIZED' }, { status: 'MODEM_ACCEPTED', receipt_verified: true },
+    { status: 'MODEM_ACCEPTED', command_id: 'wrong-command' }]) {
+    await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({ ...event, ...changes }));
+    assert.equal(service.state.job.status, 'outcome_unknown');
+  }
+  await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({ ...event, status: 'MODEM_ACCEPTED' }));
+  assert.equal(service.state.job.status, 'modem_accepted');
+  await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({ ...event, status: 'DUPLICATE_REFUSED' }));
+  assert.equal(service.state.job.status, 'modem_accepted');
+  assert.equal(service.state.job.receiptVerified, false);
+  assert.equal(publishes.length, 1);
 });
