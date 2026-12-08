@@ -205,7 +205,7 @@ CI gates: reproducible install, typecheck, lint, unit tests, build, integration 
 
 ## 19. Deployment architecture
 
-Development Compose will include backend, worker, dashboard, PostgreSQL, Redis and Mosquitto, private network and persistent volumes. Bind local developer entry points to loopback; broker TLS remains mandatory for integrated device tests. Staging uses distinct certificates, data and domain. Cloud hosting proposal (not device hardware): initially one Linux host with Nginx HTTPS, firewall exposing only 443 and MQTT TLS 8883; SSH restricted to management network. Compose restart policies, healthchecks, non-root apps and resource limits. Database/Redis have no public published ports.
+Historical hosting proposal: development Compose includes backend, worker, dashboard, PostgreSQL, Redis and Mosquitto on a private network. The selected device transport is WSS on existing HTTPS port 443 through the dedicated `mqtt.smsrelay.ir` reverse-proxy route; native MQTT/TLS 8883 is retained only as an evaluated alternative. SSH remains management-only, and database/Redis have no public ports.
 
 Release flow: CI artifact → staging migration/tests → backup → reviewed production migration → rollout → readiness verification; application rollback only if schema remains compatible. Document restore commands and measure restore time. Monitor queue age, unknown outcomes, modem recovery count, last heartbeat, DB/Redis health, outbox lag, certificate expiry and disk space. Distinguish liveness from dependency readiness. No production configuration is claimed deployed.
 

@@ -43,14 +43,15 @@ python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-wifi "-DSDKCONFIG=sdkco
 python "$env:IDF_PATH/tools/idf.py" -B build-wifi -p COM5 flash monitor
 ```
 
-The physical recovery-button flow has been validated: GPIO33 long-press exposed the setup AP, phone provisioning saved new credentials, and the board reconnected to the new Wi-Fi. On 2026-12-03 the board also passed SNTP, DNS and verified HTTPS to `MsgFlow.relaynode.ir` with HTTP status 200 after the Wi-Fi diagnostic main-task stack was increased to 8192 bytes. MQTT remains blocked on an explicitly verified broker, approved port/protocol, trust chain, device authentication and ACL/topic policy. No broker setting or credential is assumed. See [server integration requirements](../../docs/server-integration.md).
+The physical recovery-button flow has been validated: GPIO33 long-press exposed the setup AP, phone provisioning saved new credentials, and the board reconnected to the new Wi-Fi. On 2026-12-03 the board also passed SNTP, DNS and verified HTTPS to `MsgFlow.relaynode.ir` with HTTP status 200 after the Wi-Fi diagnostic main-task stack was increased to 8192 bytes. The staging broker route at `mqtt.smsrelay.ir` has since passed external WSS and authenticated MQTT QoS 1 tests. The ESP32 has not passed this MQTT test: its latest physical run failed Wi-Fi association with reason 201 before SNTP or MQTT. Production per-device onboarding and ACL lifecycle remain unimplemented. See [server integration requirements](../../docs/server-integration.md) and [staging validation results](../../docs/mqtt-staging-validation.md).
 
 ## Opt-in MQTT over TLS diagnostic
 
 `MSGFLOW_MQTT_TEST` is a separate, one-shot diagnostic image. It starts the
 ESP32 station with credentials supplied in the ignored `sdkconfig.mqtt` or,
 when those fields are blank, from the existing `msgflow_wifi` NVS namespace,
-requires an `mqtts://` DNS URI, synchronizes trusted time with the configured
+requires a `wss://` DNS URI through the existing HTTPS listener on port 443,
+synchronizes trusted time with the configured
 SNTP server, validates the broker certificate with the ESP-IDF certificate
 bundle, connects using MQTT 3.1.1, publishes one configured diagnostic payload
 at QoS 1, waits for the broker `PUBLISH_ACK`, then stops all
@@ -69,13 +70,14 @@ python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-mqtt "-DSDKCONFIG=sdkco
 python "$env:IDF_PATH/tools/idf.py" -B build-mqtt -p COM5 flash monitor
 ```
 
-Only run the flash command after a public TLS listener, certificate chain,
-per-device credentials and the final topic ACL have been provisioned and
-verified. The staging server now has a TLS listener on `8883`, but the public
-gateway port-forward is still unverified; see
-`docs/mqtt-staging-validation.md`. A successful diagnostic means only that the
-broker acknowledged one publish; it does not validate SMS delivery or
-production device onboarding.
+The diagnostic uses MQTT over WSS on `mqtt.smsrelay.ir:443/mqtt`. The existing
+HTTPS reverse proxy terminates TLS and routes only that hostname's WebSocket
+upgrade to a loopback-only Mosquitto WebSocket listener. No public 8883 listener
+or router port-forward is required. The server certificate is validated with
+ESP-IDF's CA bundle. A successful diagnostic means only that the broker
+acknowledged one publish; it does not validate SMS delivery or production
+device onboarding. See `docs/mqtt-staging-validation.md` for current server and
+hardware test status.
 
 ## First-boot AP configuration page
 

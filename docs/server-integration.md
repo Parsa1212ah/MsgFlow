@@ -15,13 +15,13 @@ behind the existing reverse-proxy layer:
 
 `MsgFlow.relaynode.ir` remains a compatibility hostname during migration. The
 ESP32 endpoint stays configurable so migration does not require forced device
-firmware updates.
+firmware updates. The current device MQTT hostname is `mqtt.smsrelay.ir`; it
+is a dedicated virtual-host route on the existing HTTPS reverse proxy, not a
+separate server or public listener.
 
-The official, configurable server hostname is `MsgFlow.relaynode.ir`. Firmware
-must resolve this name through DNS and must never hardcode a server IP address.
-The ESP32 Wi-Fi diagnostic uses it for DNS verification and defaults its HTTPS
-probe to `https://MsgFlow.relaynode.ir/`. The same hostname is reserved as the
-future MQTT-over-TLS server target, subject to the broker requirements below.
+The ESP32 Wi-Fi diagnostic still uses `MsgFlow.relaynode.ir` for its HTTPS
+probe. MQTT uses the configurable `mqtt.smsrelay.ir` hostname and WSS path
+`/mqtt`; firmware must resolve DNS and must never hardcode a server IP address.
 
 ## Current verified state
 
@@ -66,10 +66,13 @@ fix. This confirms HTTPS transport only; it does not establish MQTT readiness.
 A private Mosquitto staging broker is installed on the Aschkan server for
 protocol tests. It is intentionally not a production endpoint:
 
-- Mosquitto keeps the existing local `127.0.0.1:1883` listener and now also
-  listens on TLS `0.0.0.0:8883`.
-- The TLS listener uses the existing `smsrelay.ir` wildcard certificate,
-  TLS 1.2, password authentication and an isolated diagnostic ACL.
+- Mosquitto keeps the existing local `127.0.0.1:1883` listener and has a
+  WebSocket listener bound only to `127.0.0.1:9001`.
+- The public `mqtt.smsrelay.ir` route is served by the existing HTTPS reverse
+  proxy on 443, which forwards WebSocket Upgrade traffic to that loopback
+  listener. TLS terminates at the existing wildcard certificate for
+  `smsrelay.ir`.
+- No separate public MQTT listener or router port-forward is used.
 - Anonymous clients are disabled; the test identity is stored outside git.
 - The staging ACL grants `smsrelay/v1/devices/device-test/#` and explicitly
   denies another device namespace.
@@ -77,33 +80,45 @@ protocol tests. It is intentionally not a production endpoint:
 - PostgreSQL 17 is installed for staging and listens only on
   `127.0.0.1:5432`.
 
-Server checks passed: authenticated TLS QoS 1 publish/subscribe delivery on
-the server, invalid credential rejection and cross-device ACL delivery drop.
-The external workstation check to `mqtt.smsrelay.ir:8883` is still blocked by
-the upstream gateway port-forward configuration; this is not a DNS or
-Mosquitto listener failure. No ESP32 MQTT result is claimed until that path is
-opened and tested.
+The server-side route was verified on 2026-12-08: an external workstation
+completed TLS verification and received an HTTP 101 WebSocket upgrade at
+`https://mqtt.smsrelay.ir/mqtt`. An authenticated MQTT 3.1.1 client then
+received CONNACK and completed a QoS 1 publish through the proxy with PUBACK.
+This verifies the server route and staging broker, not ESP32 connectivity or
+production device provisioning.
+
+The `smsrelay.ir` and `shoppix.ir` HTTPS routes were also checked server-side
+and returned HTTP 200 with valid certificates. The route is selected by the
+exact `mqtt.smsrelay.ir` host and forwards only WebSocket upgrade traffic to
+the loopback broker listener, so these checks found no impact to the tested
+web routes. The ESP32's most recent physical run failed Wi-Fi association with
+reason 201 before DHCP, so it has not yet exercised WSS from the device.
 
 ## Requirements before ESP32 MQTT connection testing
 
-The production MQTT phase remains blocked until all of these are explicitly
-supplied and verified. For the current bounded staging diagnostic, the server
-TLS listener and test credentials exist, but the gateway forward is still
-missing:
+The server-side staging path is now verified. Production fleet connectivity
+and SMS command execution remain blocked until device onboarding and the
+production policy are implemented and verified. The staging endpoint uses
+the existing public HTTPS listener and does not require gateway port
+forwarding:
 
-- A broker is running and reachable for `MsgFlow.relaynode.ir`.
-- The MQTT protocol/version and TLS listener port are approved.
-- The broker presents a certificate valid for `MsgFlow.relaynode.ir`, with a
-  trust chain supported by the device and a defined rotation policy.
-- Per-device authentication is selected and provisioned; no shared fleet secret.
-- Broker ACLs and the exact device topic namespace are approved.
-- QoS, keepalive, session/reconnect behavior and payload limits are defined.
+- Staging broker endpoint: `mqtt.smsrelay.ir`, MQTT 3.1.1 over WSS on HTTPS
+  port 443 and WebSocket path `/mqtt`.
+- The broker route presents a certificate valid for `mqtt.smsrelay.ir`; the
+  ESP32 firmware must continue full TLS and hostname validation.
+- Provision unique per-device authentication; the staging test identity is not
+  a fleet credential and no shared fleet secret is allowed.
+- Approve production broker ACLs and the exact device topic namespace; the
+  current `device-test` ACL is only a staging fixture.
+- Define production QoS, keepalive, session/reconnect behavior and payload
+  limits; the current diagnostic only verifies one QoS 1 publish.
 - The ESP32 has a trusted-time strategy suitable for certificate validation.
 - TLS heap use and simultaneous Wi-Fi/SIM800C behavior pass bench testing.
 - Failure logging remains sanitized and never exposes credentials, keys, phone
   numbers, message bodies or MQTT payloads.
 
-Do not infer a public port, username, password, client certificate, CA, topic
-or broker implementation from the working HTTPS endpoint. The staging test
-proves broker behavior on the server only; it does not prove DNS, public
-reachability, TLS, or ESP32 connectivity.
+The staging test identity and ACL are not a production enrollment system and
+must not be copied as fleet credentials. The server-side test proves DNS,
+public TLS/WSS reachability and authenticated broker behavior from the test
+workstation only. It does not prove physical ESP32 connectivity; the current
+board is blocked earlier at Wi-Fi association (reason 201).

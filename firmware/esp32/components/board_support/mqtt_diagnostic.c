@@ -76,7 +76,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
     esp_mqtt_event_handle_t event = event_data;
     switch ((esp_mqtt_event_id_t)event_id) {
     case MQTT_EVENT_CONNECTED: {
-        ESP_LOGI(TAG, "event=CONNECTED protocol=mqtt3.1.1 tls=required");
+        ESP_LOGI(TAG, "event=CONNECTED protocol=mqtt3.1.1 transport=wss tls=verified");
         if (!s_publish_requested) {
             s_publish_requested = true;
             const int msg_id = esp_mqtt_client_publish(
@@ -122,9 +122,8 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
 
 static esp_err_t init_wifi(void)
 {
-    if (CONFIG_MSGFLOW_MQTT_BROKER_URI[0] != 'm' ||
-        strncmp(CONFIG_MSGFLOW_MQTT_BROKER_URI, "mqtts://", 8) != 0) {
-        ESP_LOGE(TAG, "broker_config=TLS_URI_REQUIRED");
+    if (strncmp(CONFIG_MSGFLOW_MQTT_BROKER_URI, "wss://", 6) != 0) {
+        ESP_LOGE(TAG, "broker_config=WSS_URI_REQUIRED");
         return ESP_ERR_INVALID_ARG;
     }
 

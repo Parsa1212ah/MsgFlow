@@ -6,20 +6,24 @@ Date: 2026-12-08
 
 This validation covers the private Mosquitto broker installed for SMSRelay
 staging on the Aschkan server. It is not a production broker or device
-provisioning service. The listener and DNS record are prepared for a bounded
-ESP32 diagnostic, but the upstream gateway still has to forward the public
-MQTT port.
+provisioning service. Devices use MQTT 3.1.1 over WSS at
+`wss://mqtt.smsrelay.ir:443/mqtt`, routed by the existing HTTPS reverse proxy
+to a loopback-only Mosquitto listener.
 
 ## Server configuration
 
-- Listener: existing local `127.0.0.1:1883` plus TLS listener `0.0.0.0:8883`
-- TLS: existing `smsrelay.ir` wildcard certificate, TLS 1.2, certificate and
-  key readable by Mosquitto only
+- MQTT listeners: existing local `127.0.0.1:1883` plus WebSocket listener
+  `127.0.0.1:9001`
+- Public WSS: existing reverse proxy on HTTPS 443, dedicated route for
+  `mqtt.smsrelay.ir`, forwarding WebSocket Upgrade to `127.0.0.1:9001`
+- TLS: terminated at the reverse proxy using the existing `smsrelay.ir`
+  wildcard certificate and verified by the device CA bundle
 - Anonymous clients: disabled
 - Test identity: stored in the server-only password file (not committed)
 - Allowed topic namespace: `smsrelay/v1/devices/device-test/#`
 - Other-device namespace: explicitly denied in the current staging ACL
 - DNS: `mqtt.smsrelay.ir` A record points to the server public address
+- No public broker port or gateway port-forward is configured
 
 PostgreSQL 17 is also installed as a private local cluster and remains bound
 to `127.0.0.1:5432`; application database/schema provisioning is still a
@@ -33,10 +37,14 @@ backend milestone.
 | Authenticated QoS 1 publish/subscribe on allowed topic | PASS |
 | Invalid credentials rejected | PASS (Mosquitto rc=5) |
 | Cross-device ACL delivery | PASS (message dropped) |
-| Broker TLS listener on server | PASS (`0.0.0.0:8883`) |
-| Authenticated TLS QoS 1 loopback publish/subscribe | PASS (certificate verification bypassed only for server-local smoke test) |
-| Broker public TCP reachability | BLOCKED (gateway port-forward missing) |
-| MQTT over TLS from ESP32 | NOT YET PASSING (external path unavailable) |
+| Public TLS/WSS handshake at `mqtt.smsrelay.ir:443/mqtt` | PASS (HTTP 101, MQTT subprotocol negotiated) |
+| Authenticated MQTT CONNECT through reverse proxy | PASS (CONNACK accepted) |
+| Authenticated QoS 1 publish through reverse proxy | PASS (PUBACK received) |
+| Existing `smsrelay.ir` HTTPS route | PASS (HTTP 200, certificate verified) |
+| Existing `shoppix.ir` HTTPS route | PASS on server-side route check (HTTP 200, certificate verified) |
+| Public native MQTT/TLS listener on 8883 | DISABLED |
+| Additional public MQTT port / port-forward | NOT REQUIRED |
+| MQTT via WSS from ESP32 | BLOCKED before MQTT by Wi-Fi association |
 | ESP32 MQTT diagnostic physical run | BOOT PASS; Wi-Fi association timeout before MQTT |
 | ESP32 connectivity | Wi-Fi image flashed; association failed (reason 201) |
 
@@ -45,16 +53,14 @@ create a unique identity/ACL per physical ESP32 and must not reuse it.
 
 ## Current external reachability gate
 
-The server-side TLS/auth/ACL smoke tests pass, and the DNS record resolves to
-the public server address. From the development workstation,
-`Test-NetConnection mqtt.smsrelay.ir -Port 8883` is still false. The server is
-behind gateway `192.168.11.1`; its firewall accepts the listener, but the
-gateway has no verified TCP forward for public `8883`. Until the gateway maps
-public TCP 8883 to the server LAN address, an ESP32 MQTT success cannot be
-claimed. Do not weaken TLS or use a public IP as a workaround.
-
-After the forward is added, repeat the external TCP check, then flash the
-one-shot diagnostic. The staging password and loopback port must never be
+The device connects to public TCP 443 using WSS. The reverse proxy selects the
+exact `mqtt.smsrelay.ir` route and tunnels the WebSocket Upgrade to the broker
+listener bound to loopback. An external workstation received HTTP 101, then an
+authenticated MQTT CONNECT and QoS 1 publish completed through this route with
+CONNACK and PUBACK. No customer-router or additional public server
+port-forward is needed. Existing `smsrelay.ir` and `shoppix.ir` routes also
+returned HTTP 200 in the server-side route checks. This validates those tested
+routes, not every service on the host. The staging password must never be
 embedded in committed firmware.
 
 ## ESP32 Wi-Fi test result
@@ -93,14 +99,12 @@ then shuts down. It never logs credentials or the
 payload and does not implement production registration, durable queues or
 automatic SMS command handling.
 
-The build completed locally on 2026-12-08 in `firmware/esp32/build-mqtt` and
-produced `msgflow_phase_a.bin` (0xe91c0 bytes; 9% free in the 1 MiB app
-partition). The ESP32 chip on COM5 was detected and the diagnostic image was
-flashed with verified hashes. The physical run booted correctly, but the board
-could not associate with its saved Wi-Fi network during the 30-second bounded
-window; it ended with `MQTT_DIAGNOSTIC_FAIL: ESP_ERR_TIMEOUT` before SNTP,
-DNS, TLS or MQTT. This is a physical Wi-Fi reachability failure, not evidence
-of broker failure or success. The SAFE_BOOT image was flashed back afterward
-and booted with modem/network initialization disabled. The exact build/flash
+The MQTT firmware now uses WSS at `mqtt.smsrelay.ir:443/mqtt`; the prior
+`mqtts://...:8883` configuration was removed because it required a separate
+public listener. The external WSS route and authenticated QoS 1 publish passed
+from a workstation. The ESP32's latest physical run still failed Wi-Fi
+association with reason 201 before SNTP, DNS, TLS or MQTT. The SAFE_BOOT image
+was restored and booted with modem/network initialization disabled. Therefore
+no physical WSS or MQTT publish result is claimed. The exact build/flash
 commands and the fail-closed configuration are documented in the firmware
 README above.

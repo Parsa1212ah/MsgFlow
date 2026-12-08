@@ -111,12 +111,13 @@ config MSGFLOW_MQTT_WIFI_PASSWORD
     default ""
     depends on MSGFLOW_MQTT_TEST
 config MSGFLOW_MQTT_BROKER_URI
-    string "MQTT over TLS broker URI"
-    default "mqtts://mqtt.smsrelay.ir:8883"
+    string "MQTT over WSS broker URI"
+    default "wss://mqtt.smsrelay.ir:443/mqtt"
     depends on MSGFLOW_MQTT_TEST
     help
-        Use a DNS hostname and mqtts://. Do not enter an IP address or a
-        plaintext mqtt:// URI. The server certificate must match the hostname.
+        Use WSS through the existing HTTPS listener on port 443. Do not enter
+        an IP address, native mqtts:// port, or plaintext ws:// URI. The server
+        certificate must match the hostname.
 config MSGFLOW_MQTT_USERNAME
     string "MQTT test username (local sdkconfig only)"
     default ""

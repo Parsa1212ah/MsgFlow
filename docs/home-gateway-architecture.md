@@ -73,16 +73,16 @@ Cloud commands travel back over the device-initiated connection. No listener exp
 
 Broker hostname, port, TLS server name, HTTPS enrollment URL, trust anchors and configuration version are configuration fields, not constants tied to a provider. Use separate API and broker DNS names even if initially hosted together. Domain/certificates can be supplied later. CA trust and hostname verification prevent DNS spoofing from authenticating a fake broker. Endpoint/trust changes require authenticated, versioned configuration; keep overlapping trust during planned rotation and retain a recovery path.
 
-Default proposed endpoint: MQTT TLS on 8883. Some networks block it; a dedicated TLS listener on 443 can be configured after testing, without adding device ports. Sharing 443 with HTTPS needs distinct address/edge routing or a qualified MQTT-over-WebSocket client; changing the number alone does not make MQTT HTTPS. No automatic downgrade to plaintext.
+Approved device transport: MQTT over secure WebSocket (WSS) at the configurable broker hostname on HTTPS port 443, path `/mqtt`. The existing reverse proxy routes the dedicated `mqtt.smsrelay.ir` hostname to a loopback-only Mosquitto WebSocket listener. Devices make outbound connections through normal HTTPS egress; no customer router port-forward or additional public server port is required. Native MQTT/TLS on 8883 remains an evaluated alternative only and is not the selected path. Never downgrade to plaintext.
 
 ## Transport evaluation
 
 | Option | Fit | Decision |
 | --- | --- | --- |
-| MQTT 3.1.1 / TLS | Small framing, push, keepalive, last will, standard broker | Preferred MCU baseline, pending actual client QoS/TLS tests |
+| MQTT 3.1.1 / WSS | Small framing, push, keepalive, last will; uses standard outbound HTTPS port and existing WebSocket-aware proxy | Selected MCU baseline; verify proxy, TLS, QoS and actual device reconnect behavior |
 | MQTT 5 / TLS | Adds message expiry and flow/session controls | Optional capable profile; correctness must not rely on these extensions |
 | HTTPS polling | Simple routing through common firewalls; repeated polling/load or long-lived request needed | Fallback candidate if measured MQTT constraints warrant it; same durable command IDs |
-| WebSocket custom protocol | Bidirectional on web infrastructure | Adds framing/recovery/application acknowledgement work without current benefit |
+| Native MQTT/TLS on 8883 | Direct broker transport | Not selected for deployment because it requires a separately reachable public port |
 | SIM800 GPRS transport | Separate internet path | Outside initial scope; firmware/TLS/operator data behavior differs |
 
 MQTT QoS 1 permits duplicates; QoS 2 does not provide exactly-once physical modem execution. MQTT packet IDs are not business deduplication IDs. [OASIS MQTT 3.1.1 specification](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html)
