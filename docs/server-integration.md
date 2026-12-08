@@ -61,27 +61,35 @@ was physically verified on the ESP32 on 2026-12-03: SNTP, DNS, TLS peer
 verification and an HTTP 200 response all passed after the diagnostic task-stack
 fix. This confirms HTTPS transport only; it does not establish MQTT readiness.
 
-## Staging broker validation (2026-12-07)
+## Staging broker validation (2026-12-08)
 
 A private Mosquitto staging broker is installed on the Aschkan server for
 protocol tests. It is intentionally not a production endpoint:
 
-- Mosquitto listens only on `127.0.0.1:1883`.
+- Mosquitto keeps the existing local `127.0.0.1:1883` listener and now also
+  listens on TLS `0.0.0.0:8883`.
+- The TLS listener uses the existing `smsrelay.ir` wildcard certificate,
+  TLS 1.2, password authentication and an isolated diagnostic ACL.
 - Anonymous clients are disabled; the test identity is stored outside git.
 - The staging ACL grants `smsrelay/v1/devices/device-test/#` and explicitly
   denies another device namespace.
+- `mqtt.smsrelay.ir` has an A record for the server public address.
 - PostgreSQL 17 is installed for staging and listens only on
   `127.0.0.1:5432`.
 
-Server checks passed: authenticated QoS 1 publish/subscribe delivery, invalid
-credential rejection, cross-device ACL delivery drop, and loopback-only
-listener verification. No TLS listener is configured (`8883` is absent), so
-the ESP32 cannot connect to this staging listener from a home network.
+Server checks passed: authenticated TLS QoS 1 publish/subscribe delivery on
+the server, invalid credential rejection and cross-device ACL delivery drop.
+The external workstation check to `mqtt.smsrelay.ir:8883` is still blocked by
+the upstream gateway port-forward configuration; this is not a DNS or
+Mosquitto listener failure. No ESP32 MQTT result is claimed until that path is
+opened and tested.
 
 ## Requirements before ESP32 MQTT connection testing
 
-The MQTT phase remains blocked until all of these are explicitly supplied and
-verified:
+The production MQTT phase remains blocked until all of these are explicitly
+supplied and verified. For the current bounded staging diagnostic, the server
+TLS listener and test credentials exist, but the gateway forward is still
+missing:
 
 - A broker is running and reachable for `MsgFlow.relaynode.ir`.
 - The MQTT protocol/version and TLS listener port are approved.

@@ -1,21 +1,25 @@
 # MQTT staging validation
 
-Date: 2026-12-07
+Date: 2026-12-08
 
 ## Scope
 
 This validation covers the private Mosquitto broker installed for SMSRelay
-staging on the Aschkan server. It does not expose a production MQTT endpoint
-and does not change the existing reverse proxy or DNS.
+staging on the Aschkan server. It is not a production broker or device
+provisioning service. The listener and DNS record are prepared for a bounded
+ESP32 diagnostic, but the upstream gateway still has to forward the public
+MQTT port.
 
 ## Server configuration
 
-- Listener: `127.0.0.1:1883` only
-- TLS: not configured; no `8883` listener
+- Listener: existing local `127.0.0.1:1883` plus TLS listener `0.0.0.0:8883`
+- TLS: existing `smsrelay.ir` wildcard certificate, TLS 1.2, certificate and
+  key readable by Mosquitto only
 - Anonymous clients: disabled
 - Test identity: stored in the server-only password file (not committed)
 - Allowed topic namespace: `smsrelay/v1/devices/device-test/#`
 - Other-device namespace: explicitly denied in the current staging ACL
+- DNS: `mqtt.smsrelay.ir` A record points to the server public address
 
 PostgreSQL 17 is also installed as a private local cluster and remains bound
 to `127.0.0.1:5432`; application database/schema provisioning is still a
@@ -29,20 +33,29 @@ backend milestone.
 | Authenticated QoS 1 publish/subscribe on allowed topic | PASS |
 | Invalid credentials rejected | PASS (Mosquitto rc=5) |
 | Cross-device ACL delivery | PASS (message dropped) |
-| Broker public listener | NOT ENABLED (intentional) |
-| MQTT over TLS | NOT CONFIGURED (intentional) |
+| Broker TLS listener on server | PASS (`0.0.0.0:8883`) |
+| Authenticated TLS QoS 1 loopback publish/subscribe | PASS (certificate verification bypassed only for server-local smoke test) |
+| Broker public TCP reachability | BLOCKED (gateway port-forward missing) |
+| MQTT over TLS from ESP32 | NOT YET PASSING (external path unavailable) |
+| ESP32 MQTT diagnostic physical run | BOOT PASS; Wi-Fi association timeout before MQTT |
 | ESP32 connectivity | Wi-Fi image flashed; association failed (reason 201) |
 
 The test identity is for broker smoke testing only. Device provisioning must
 create a unique identity/ACL per physical ESP32 and must not reuse it.
 
-## Next gate
+## Current external reachability gate
 
-Before a physical ESP32 MQTT test, provision a public TLS listener with a
-certificate for the approved hostname, define the final topic contract and
-per-device credentials, and then run the ESP-IDF MQTT client against that
-listener. The staging password and loopback port must never be embedded in
-firmware.
+The server-side TLS/auth/ACL smoke tests pass, and the DNS record resolves to
+the public server address. From the development workstation,
+`Test-NetConnection mqtt.smsrelay.ir -Port 8883` is still false. The server is
+behind gateway `192.168.11.1`; its firewall accepts the listener, but the
+gateway has no verified TCP forward for public `8883`. Until the gateway maps
+public TCP 8883 to the server LAN address, an ESP32 MQTT success cannot be
+claimed. Do not weaken TLS or use a public IP as a workaround.
+
+After the forward is added, repeat the external TCP check, then flash the
+one-shot diagnostic. The staging password and loopback port must never be
+embedded in committed firmware.
 
 ## ESP32 Wi-Fi test result
 
@@ -73,9 +86,14 @@ then shuts down. It never logs credentials or the
 payload and does not implement production registration, durable queues or
 automatic SMS command handling.
 
-The build completed locally on 2026-12-07 in `firmware/esp32/build-mqtt` and
-produced `msgflow_phase_a.bin`; no MQTT image was flashed because the verified
-staging broker still has no public TLS listener or ESP32-ready per-device
-credentials. Therefore no physical ESP32 MQTT result is claimed. The exact
-build/flash commands and the fail-closed configuration are documented in the
-firmware README above.
+The build completed locally on 2026-12-08 in `firmware/esp32/build-mqtt` and
+produced `msgflow_phase_a.bin` (0xe91c0 bytes; 9% free in the 1 MiB app
+partition). The ESP32 chip on COM5 was detected and the diagnostic image was
+flashed with verified hashes. The physical run booted correctly, but the board
+could not associate with its saved Wi-Fi network during the 30-second bounded
+window; it ended with `MQTT_DIAGNOSTIC_FAIL: ESP_ERR_TIMEOUT` before SNTP,
+DNS, TLS or MQTT. This is a physical Wi-Fi reachability failure, not evidence
+of broker failure or success. The SAFE_BOOT image was flashed back afterward
+and booted with modem/network initialization disabled. The exact build/flash
+commands and the fail-closed configuration are documented in the firmware
+README above.

@@ -71,10 +71,11 @@ python "$env:IDF_PATH/tools/idf.py" -B build-mqtt -p COM5 flash monitor
 
 Only run the flash command after a public TLS listener, certificate chain,
 per-device credentials and the final topic ACL have been provisioned and
-verified. The current staging broker is loopback-only plaintext MQTT on
-`127.0.0.1:1883`, so it is intentionally incompatible with this image. A
-successful diagnostic means only that the broker acknowledged one publish; it
-does not validate SMS delivery or production device onboarding.
+verified. The staging server now has a TLS listener on `8883`, but the public
+gateway port-forward is still unverified; see
+`docs/mqtt-staging-validation.md`. A successful diagnostic means only that the
+broker acknowledged one publish; it does not validate SMS delivery or
+production device onboarding.
 
 ## First-boot AP configuration page
 
