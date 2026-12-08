@@ -87,8 +87,11 @@ subscribes to one diagnostic command topic, and waits; it sends no SMS merely
 because it booted. The local web panel requires an explicit confirmation and
 can publish only the fixed Persian test message to the locally configured,
 previously authorized test destination. The phone number and broker credentials
-are not committed. The panel test uses a separate persistent `msgflow_panel`
-NVS journal; one accepted command consumes the test even if power is lost.
+are not committed. The panel test uses a persistent NVS journal; one accepted
+command consumes that test generation even if power is lost. The next reviewed
+panel-test build uses `msgflow_panel2`, leaving the previously consumed
+`msgflow_panel` journal and saved Wi-Fi NVS untouched. This creates one new
+one-shot attempt only; it is not a journal reset or a retry mechanism.
 After the Ctrl+Z submission boundary, the firmware never retries. It publishes
 `MODEM_ACCEPTED`, `OUTCOME_UNKNOWN`, `NOT_SUBMITTED`, or `DUPLICATE_REFUSED`;
 `MODEM_ACCEPTED` is not handset delivery confirmation.
@@ -108,10 +111,12 @@ $env:MSGFLOW_TEST_DESTINATION = Read-Host "Authorized test destination (local on
 
 Only flash this explicitly gated profile with the verified ESP32/SIM800C wiring
 and a powered modem. The test image subscribes after TLS/MQTT setup and must be
-online before the local panel's one-shot button is used. See `../../web/README.md`
-for running the local panel. After collecting sanitized logs, restore the
-SAFE_BOOT image; do not erase NVS to repeat the test without reviewing the
-uncertain-send risk.
+online before an admin panel's one-shot button is used. Check the serial log
+for the subscription acknowledgement before confirming a real SMS. The admin
+panel masks the fixed recipient and requires separate device-readiness and
+SMS confirmations. After collecting sanitized logs, restore the SAFE_BOOT
+image; do not erase NVS to repeat the test without reviewing the uncertain-send
+risk.
 
 ## First-boot AP configuration page
 

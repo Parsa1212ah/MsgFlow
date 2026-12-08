@@ -27,4 +27,6 @@ firmware/esp32/sdkconfig.paneltest
 firmware/esp32/sdkconfig.paneltest.old
 firmware/esp32/sdkconfig.safe
 firmware/esp32/sdkconfig.safe.old
+web/.admin-deployment.env
+web/.admin-credentials.txt
 firmware/esp32/managed_components/

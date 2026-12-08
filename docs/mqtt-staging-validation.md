@@ -140,3 +140,16 @@ log confirmed no modem commands, Wi-Fi, MQTT, or credentials were initialized.
 The test binary fit the existing 1 MiB app partition, but left approximately
 3% free; this is a capacity warning for future firmware growth, not a change to
 the approved 2 MiB image-header configuration.
+
+## Admin-only domain test panel preparation
+
+The project now includes a separate `/admin` service design for the existing
+`smsrelay.ir` host. It uses a dedicated broker principal restricted to the
+diagnostic command and result topics, a durable server one-shot journal, and a
+versioned device journal (`msgflow_panel2`) for one additional authorized
+attempt without clearing saved Wi-Fi credentials or the earlier journal. Its
+HTTP flow is covered by mocked MQTT and authentication tests. No real SMS was
+sent by this panel implementation. The device must be flashed with the new
+opt-in panel-test build and its MQTT subscription verified before the operator
+can submit; SAFE_BOOT remains the default. Domain activation is pending until
+the server SSH/HTTPS endpoint is reachable again.

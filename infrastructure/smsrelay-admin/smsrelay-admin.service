@@ -1,0 +1,32 @@
+[Unit]
+Description=SMSRelay admin-only physical SMS test panel
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aschkan
+Group=aschkan
+WorkingDirectory=/home/aschkan/Desktop/smsrelay-admin-service
+EnvironmentFile=/etc/smsrelay-admin.env
+StateDirectory=smsrelay-admin
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/node /home/aschkan/Desktop/smsrelay-admin-service/admin-server.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/smsrelay-admin
+
+[Install]
+WantedBy=multi-user.target

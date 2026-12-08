@@ -1,0 +1,50 @@
+# SMSRelay admin-only physical SMS test
+
+This service serves the public static site and the administrator-only `/admin`
+diagnostic page through the existing `smsrelay.ir` HTTPS route. It binds only
+to `127.0.0.1:8102`, the upstream already used by that route. It does not
+change DNS, the reverse proxy, TLS termination, or the ESP32's WSS connection.
+
+## Security boundaries
+
+- The customer app is still a frontend preview; this service does not add
+  production customer registration, tenant management, or an arbitrary SMS API.
+- The admin page uses a password-derived login, secure HttpOnly/SameSite
+  session cookie, same-origin checks, CSRF token, and login rate limits.
+- The MQTT identity is separate from the ESP32 identity. Its ACL should allow
+  only write access to `smsrelay/v1/devices/diagnostic/command` and read access
+  to `smsrelay/v1/devices/diagnostic/events/test-sms`.
+- The server connects to the broker over `ws://127.0.0.1:9001/mqtt`, a listener
+  bound to loopback on this same host. The ESP32 continues to use
+  `wss://mqtt.smsrelay.ir/mqtt` with TLS.
+- The admin tool has a persistent one-shot journal. It fixes the recipient and
+  message in server configuration; the browser cannot choose either value.
+  An uncertain result is not retried. Modem acceptance does not prove handset
+  receipt.
+- The device must be running the opt-in panel-test firmware with an unused
+  NVS journal. SAFE_BOOT does not receive SMS commands. Device online status
+  is not currently exposed to the panel, so verify test firmware and MQTT
+  subscription from the device diagnostics before using the send control.
+
+## Runtime configuration
+
+The service unit is `smsrelay-admin.service`. The server-only environment file
+is `/etc/smsrelay-admin.env`, mode `0600` or `0640` and owned by root with only
+the service account able to read it. Its untracked template is
+[`../../web/admin.env.example`](../../web/admin.env.example). Generate a unique
+admin password and a dedicated MQTT password; store only the PBKDF2 hash/salt
+for the admin login. Never commit a populated env file, password, or broker
+hash.
+
+The one-shot state file is `/var/lib/smsrelay-admin/test-state.json`, created
+with mode `0600` and persisted across service restarts. Do not clear it to
+repeat an uncertain test. The firmware maintains its own NVS replay guard.
+
+Deploy `admin-server.mjs` and `mqtt-wss-client.mjs` in the service working
+directory; serve only the allowlisted public assets from the existing site
+directory. The Python static-server process currently bound to port 8102 must
+be stopped before starting this systemd service. Keep a rollback copy of the
+static directory and service unit. After installation, verify `/` and `/admin`
+over HTTPS, verify unauthenticated `/api/admin/status` returns 401, and verify
+the admin MQTT session connects before allowing an operator to submit the
+one-shot test.

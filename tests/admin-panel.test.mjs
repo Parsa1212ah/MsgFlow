@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { createAdminServer, makePasswordHash } from '../web/admin-server.mjs';
+import { MqttWssClient } from '../web/mqtt-wss-client.mjs';
+
+const ORIGIN = 'https://smsrelay.ir';
+const RESULT_TOPIC = 'smsrelay/v1/devices/diagnostic/events/test-sms';
+const ADMIN_PASSWORD = 'admin-password-used-only-by-this-test';
+const WEB_ROOT = fileURLToPath(new URL('../web/', import.meta.url));
+
+async function setup(t, brokerReady = true) {
+  const directory = mkdtempSync(join(tmpdir(), 'smsrelay-admin-'));
+  let service;
+  const publishes = [];
+  const broker = {
+    ready: brokerReady,
+    client: {
+      async publishQos1(topic, payload) {
+        publishes.push({ topic, payload: JSON.parse(payload) });
+        await service.handleDeviceMessage(RESULT_TOPIC, Buffer.from(JSON.stringify({
+          version: 1,
+          command_id: JSON.parse(payload).command_id,
+          status: 'MODEM_ACCEPTED',
+          receipt_verified: false,
+        })));
+      },
+    },
+  };
+  const credentials = makePasswordHash(ADMIN_PASSWORD, Buffer.alloc(16, 17));
+  const config = {
+    adminUser: 'admin',
+    passwordSalt: Buffer.from(credentials.salt, 'base64'),
+    passwordHash: Buffer.from(credentials.hash, 'base64'),
+    publicOrigin: ORIGIN,
+    mqttUri: 'wss://mqtt.smsrelay.ir/mqtt',
+    mqttUser: 'test-user',
+    mqttPassword: 'never-return-this-secret',
+    destination: '+989332926862',
+    message: 'سلام! تست پیامک',
+    webRoot: WEB_ROOT,
+    stateFile: join(directory, 'state.json'),
+    port: 8102,
+    bind: '127.0.0.1',
+  };
+  service = createAdminServer({ config, getMqttState: () => broker });
+  await new Promise((resolveListen, rejectListen) => {
+    service.server.once('error', rejectListen);
+    service.server.listen(0, '127.0.0.1', resolveListen);
+  });
+  const url = `http://127.0.0.1:${service.server.address().port}`;
+  t.after(async () => {
+    service.server.closeAllConnections();
+    await new Promise((resolveClose) => service.server.close(resolveClose));
+    rmSync(directory, { recursive: true, force: true });
+  });
+  return { service, url, broker, publishes };
+}
+
+async function login(url) {
+  const response = await fetch(`${url}/api/admin/login`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: ADMIN_PASSWORD }),
+  });
+  assert.equal(response.status, 200);
+  return response.headers.get('set-cookie').split(';')[0];
+}
+
+async function getStatus(url, cookie) {
+  const response = await fetch(`${url}/api/admin/status`, { headers: { cookie } });
+  return { response, data: await response.json() };
+}
+
+test('admin test endpoint authenticates, requires CSRF and allows one fixed SMS test only', async (t) => {
+  const { service, url, publishes } = await setup(t);
+  const unauthorized = await fetch(`${url}/api/admin/status`);
+  assert.equal(unauthorized.status, 401);
+
+  const cookie = await login(url);
+  assert.match(cookie, /^smsrelay_admin=/);
+  const { response: statusResponse, data: status } = await getStatus(url, cookie);
+  assert.equal(statusResponse.status, 200);
+  assert.equal(status.destination, '+989••••862');
+  assert.equal(status.brokerConnected, true);
+  assert.equal(status.deviceReachability, 'unknown');
+  assert.equal(JSON.stringify(status).includes('never-return-this-secret'), false);
+
+  const noCsrf = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+  });
+  assert.equal(noCsrf.status, 403);
+
+  const deviceNotReady = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceReady: false, confirm: true, phrase: 'SEND TEST' }),
+  });
+  assert.equal(deviceNotReady.status, 400);
+  assert.equal(publishes.length, 0);
+
+  const csrf = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ confirm: true, phrase: 'wrong phrase' }),
+  });
+  assert.equal(csrf.status, 400);
+  assert.equal(publishes.length, 0);
+
+  const submitted = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+  });
+  assert.equal(submitted.status, 202);
+  assert.equal(publishes.length, 1);
+  assert.equal(publishes[0].topic, 'smsrelay/v1/devices/diagnostic/command');
+  assert.equal(publishes[0].payload.type, 'sms.test.send');
+
+  const { data: finalStatus } = await getStatus(url, cookie);
+  assert.equal(finalStatus.oneShotUsed, true);
+  assert.equal(finalStatus.job.status, 'modem_accepted');
+  assert.equal(finalStatus.job.receiptVerified, false);
+
+  const restarted = createAdminServer({
+    config: service.config,
+    getMqttState: () => ({ ready: false, client: null }),
+  });
+  assert.equal(restarted.state.used, true);
+  assert.equal(restarted.state.job.status, 'modem_accepted');
+
+  const duplicate = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal(publishes.length, 1);
+  assert.equal(service.state.used, true);
+});
+
+test('admin test endpoint refuses submission while broker is unavailable', async (t) => {
+  const { url, publishes } = await setup(t, false);
+  const cookie = await login(url);
+  const { data: status } = await getStatus(url, cookie);
+  const response = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST' }),
+  });
+  assert.equal(response.status, 503);
+  assert.equal(publishes.length, 0);
+});
+
+test('admin login rejects a foreign Origin and bad credentials', async (t) => {
+  const { url } = await setup(t);
+  const foreignOrigin = await fetch(`${url}/api/admin/login`, {
+    method: 'POST',
+    headers: { origin: 'https://attacker.example', 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: ADMIN_PASSWORD }),
+  });
+  assert.equal(foreignOrigin.status, 403);
+
+  const badPassword = await fetch(`${url}/api/admin/login`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: 'wrong' }),
+  });
+  assert.equal(badPassword.status, 401);
+});
+
+test('MQTT test client permits public WSS or the broker loopback WebSocket only', () => {
+  const credentials = { username: 'panel', password: 'secret', clientId: 'test-client' };
+  assert.doesNotThrow(() => new MqttWssClient({ uri: 'wss://mqtt.smsrelay.ir/mqtt', ...credentials }));
+  assert.doesNotThrow(() => new MqttWssClient({ uri: 'ws://127.0.0.1:9001/mqtt', ...credentials }));
+  assert.throws(() => new MqttWssClient({ uri: 'ws://192.168.1.2:9001/mqtt', ...credentials }));
+  assert.throws(() => new MqttWssClient({ uri: 'ws://127.0.0.1:9002/mqtt', ...credentials }));
+  assert.throws(() => new MqttWssClient({ uri: 'wss://mqtt.smsrelay.ir:1883/mqtt', ...credentials }));
+});
+
+test('only public assets are served and the private server source is not exposed', async (t) => {
+  const { url } = await setup(t);
+  const home = await fetch(`${url}/`);
+  const adminPage = await fetch(`${url}/admin`);
+  const adminScript = await fetch(`${url}/admin.js`);
+  const privateSource = await fetch(`${url}/admin-server.mjs`);
+  assert.equal(home.status, 200);
+  assert.equal(adminPage.status, 200);
+  assert.match(await adminPage.text(), /SMSRelay/);
+  assert.equal(adminScript.status, 200);
+  assert.equal(privateSource.status, 404);
+});

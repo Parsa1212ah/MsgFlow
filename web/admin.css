@@ -1,0 +1,38 @@
+.admin-shell{min-height:100vh;background:#f4f7fb;color:#14243a}
+.admin-topbar{position:sticky;top:0;z-index:5}
+.admin-main{width:min(920px,calc(100% - 32px));margin:46px auto 80px}
+.admin-card{background:#fff;border:1px solid #e4eaf2;border-radius:22px;box-shadow:0 18px 56px #15365b12;padding:clamp(22px,5vw,48px)}
+.admin-login{max-width:480px;margin:8vh auto}
+.admin-heading{display:flex;align-items:center;gap:12px;color:#57708e}
+.admin-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#dceeff;color:#1672c4;font-size:25px;font-weight:800}
+.admin-page-title{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:12px}
+.admin-page-title h1,.admin-login h1{font-size:clamp(24px,4vw,34px);margin:4px 0 0}
+.admin-muted{color:#60738b;line-height:1.9;margin:12px 0 26px}
+.admin-card form,.admin-test-info{display:grid;gap:18px}
+.admin-card label{display:grid;gap:8px;color:#304760;font-size:14px;font-weight:650}
+.admin-card input,.admin-card textarea{width:100%;border:1px solid #d5deea;border-radius:11px;padding:12px 14px;background:#fbfcfe;color:#172c44;font:inherit;line-height:1.8}
+.admin-card input:focus,.admin-card textarea:focus{outline:3px solid #dceeff;border-color:#3391e0}
+.admin-card textarea{resize:vertical;min-height:80px}
+.admin-card button:disabled{opacity:.48;cursor:not-allowed;filter:grayscale(.25)}
+.admin-error{padding:10px 13px;border-radius:10px;background:#fff0ef;color:#a4342a}
+.admin-status-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:24px 0}
+.admin-status-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border:1px solid #e4eaf2;border-radius:13px;background:#fbfcfe}
+.admin-status-item span{color:#60738b}
+.admin-status-item b{font-size:14px}
+.is-online{color:#14804a}.is-offline{color:#b43e36}.is-unknown{color:#79631a}
+.admin-test-info{grid-template-columns:1fr;margin:24px 0}
+.admin-notice{margin:12px 0;padding:14px 16px;border-radius:12px;line-height:1.9;font-size:14px}
+.admin-notice.warning{background:#fff6e3;border:1px solid #f1dfb6;color:#745318}
+.admin-notice.caution{background:#fff0ef;border:1px solid #f2cfcb;color:#883a32}
+.admin-notice.info{background:#edf6ff;border:1px solid #d5e8fa;color:#345a7a}
+.admin-confirm{display:grid;gap:16px;margin-top:24px;padding-top:22px;border-top:1px solid #e7edf4}
+.admin-check{display:flex!important;grid-template-columns:auto 1fr;align-items:start;gap:11px!important;line-height:1.9}
+.admin-check input{width:18px;height:18px;margin:5px 0 0;accent-color:#1477c9}
+.admin-confirm>label:not(.admin-check) input{max-width:280px;font-family:ui-monospace,Consolas,monospace;font-weight:700;letter-spacing:.08em}
+.admin-confirm .btn{min-height:48px}
+.admin-action-status{min-height:28px;color:#345a7a;font-weight:700}
+.admin-job{margin-top:20px;padding:16px;border-radius:13px;background:#f2f6fa}
+.admin-job h2{margin:0 0 8px;font-size:16px}
+.admin-job p{margin:0;line-height:1.8}
+.admin-loading{padding:24px;color:#60738b;text-align:center}
+@media(max-width:600px){.admin-main{margin:20px auto 44px}.admin-status-grid{grid-template-columns:1fr}.admin-page-title{align-items:flex-start}.admin-card{border-radius:16px}.admin-status-item{align-items:flex-start;flex-direction:column}}

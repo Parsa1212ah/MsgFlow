@@ -22,6 +22,8 @@
 static const char *TAG = "sms_test";
 static const char TEST_MESSAGE[] =
     "سلام! این یک پیام آزمایشی از دستگاه MsgFlow مبتنی بر ESP32 و SIM800C است.";
+/* Preserve the consumed v1 journal and Wi-Fi NVS when preparing one new test. */
+static const char PANEL_TEST_JOURNAL[] = "msgflow_panel2";
 /*
  * Keep the maximum multipart workspace out of app_main's task stack. Ten PDU
  * buffers are several KiB and reserving them in this function's stack frame
@@ -315,7 +317,7 @@ esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char **stat
         return err;
     }
     nvs_handle_t journal;
-    err = nvs_open("msgflow_panel", NVS_READWRITE, &journal);
+    err = nvs_open(PANEL_TEST_JOURNAL, NVS_READWRITE, &journal);
     if (err != ESP_OK) return err;
     uint8_t existing_state = 0;
     err = nvs_get_u8(journal, "state", &existing_state);

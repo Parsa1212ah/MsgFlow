@@ -58,13 +58,19 @@ function waitFor(promise, timeoutMs, code) {
   ]).finally(() => clearTimeout(timer));
 }
 
-/** Small MQTT 3.1.1 subset for the loopback-only test-panel bridge. */
+/** Small MQTT 3.1.1 subset for the test panels and same-host broker link. */
 export class MqttWssClient extends EventEmitter {
   constructor({ uri, username, password, clientId, timeoutMs = 10000 }) {
     super();
     const endpoint = new URL(uri);
-    // WHATWG URL normalizes an explicit default :443 port to an empty string.
-    if (endpoint.protocol !== 'wss:' || (endpoint.port !== '' && endpoint.port !== '443') || endpoint.pathname !== '/mqtt') {
+    // Public clients use WSS/443. The server admin service may use unencrypted
+    // WS only to the broker's listener bound to this same host's loopback.
+    const publicWss = endpoint.protocol === 'wss:' &&
+      (endpoint.port === '' || endpoint.port === '443');
+    const sameHostWs = endpoint.protocol === 'ws:' &&
+      endpoint.hostname === '127.0.0.1' && endpoint.port === '9001';
+    if ((!publicWss && !sameHostWs) || endpoint.pathname !== '/mqtt' ||
+        endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
       throw new Error('MQTT_WSS_ENDPOINT_INVALID');
     }
     this.uri = endpoint.href;
