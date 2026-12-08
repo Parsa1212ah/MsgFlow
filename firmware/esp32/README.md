@@ -30,7 +30,7 @@ The opt-in preset asserts board confirmation and modem disconnection; it is not 
 
 Do not add Wi-Fi passwords, keys or client certificates to committed sdkconfig/source. `mqtt.smsrelay.ir` is the planned device endpoint and remains configurable; `MsgFlow.relaynode.ir` is retained during migration. Future production credentials are provisioned; credential slots and APIs are specified in [firmware architecture](../../docs/firmware-architecture.md).
 
-Hardware reset button: connect a normally-open button between GPIO33 and GND. A short press restarts the device; holding it for 10 seconds erases only the `msgflow_wifi` Wi-Fi credentials namespace and restarts into the existing SoftAP provisioning flow. GPIO25/26 remain UART1 and GPIO27 remains reserved for future SIM800C PWRKEY control.
+Wi-Fi reset button (provisioning image only): connect a normally-open external button between GPIO33 and GND. SAFE_BOOT and the MQTT diagnostic image do not compile this button handler, so pressing it in those images cannot start an AP. In the provisioning image, saved Wi-Fi credentials cause a STA connection test at boot; the AP is started automatically only when no credentials are saved. After the provisioning image has booted, hold the external GPIO33 button low for 10 seconds; it erases only the `msgflow_wifi` namespace and restarts into `MsgFlow-Setup-XXXX` at `http://192.168.4.1/`. The board BOOT/EN buttons are not substitutes. GPIO25/26 remain UART1 and GPIO27 remains reserved for future SIM800C PWRKEY control.
 
 ## Opt-in Wi-Fi internet diagnostic
 
@@ -43,7 +43,7 @@ python "$env:IDF_PATH/tools/idf.py" --no-ccache -B build-wifi "-DSDKCONFIG=sdkco
 python "$env:IDF_PATH/tools/idf.py" -B build-wifi -p COM5 flash monitor
 ```
 
-The physical recovery-button flow has been validated: GPIO33 long-press exposed the setup AP, phone provisioning saved new credentials, and the board reconnected to the new Wi-Fi. On 2026-12-03 the board also passed SNTP, DNS and verified HTTPS to `MsgFlow.relaynode.ir` with HTTP status 200 after the Wi-Fi diagnostic main-task stack was increased to 8192 bytes. The staging broker route at `mqtt.smsrelay.ir` has since passed external WSS and authenticated MQTT QoS 1 tests. The ESP32 has not passed this MQTT test: its latest physical run failed Wi-Fi association with reason 201 before SNTP or MQTT. Production per-device onboarding and ACL lifecycle remain unimplemented. See [server integration requirements](../../docs/server-integration.md) and [staging validation results](../../docs/mqtt-staging-validation.md).
+The physical recovery-button flow was previously validated: GPIO33 long-press exposed the setup AP, phone provisioning saved new credentials, and the board reconnected to Wi-Fi. On 2026-12-03 the board also passed SNTP, DNS and verified HTTPS to `MsgFlow.relaynode.ir` with HTTP status 200 after the Wi-Fi diagnostic main-task stack was increased to 8192 bytes. On 2026-12-08 the ESP32 passed the physical MQTT/WSS diagnostic at `mqtt.smsrelay.ir`: TLS verified, MQTT connected and the QoS 1 publish received PUBACK. SAFE_BOOT was restored and confirmed after the test. Production per-device onboarding and ACL lifecycle remain unimplemented. See [server integration requirements](../../docs/server-integration.md) and [staging validation results](../../docs/mqtt-staging-validation.md).
 
 ## Opt-in MQTT over TLS diagnostic
 

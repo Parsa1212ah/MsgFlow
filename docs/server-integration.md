@@ -84,21 +84,24 @@ The server-side route was verified on 2026-12-08: an external workstation
 completed TLS verification and received an HTTP 101 WebSocket upgrade at
 `https://mqtt.smsrelay.ir/mqtt`. An authenticated MQTT 3.1.1 client then
 received CONNACK and completed a QoS 1 publish through the proxy with PUBACK.
-This verifies the server route and staging broker, not ESP32 connectivity or
-production device provisioning.
+The physical ESP32 subsequently passed the same WSS path: ESP-IDF validated the
+broker certificate, MQTT CONNECT succeeded, and a QoS 1 diagnostic publish
+received PUBACK. This is staging transport evidence, not production device
+provisioning or SMS execution.
 
 The `smsrelay.ir` and `shoppix.ir` HTTPS routes were also checked server-side
 and returned HTTP 200 with valid certificates. The route is selected by the
 exact `mqtt.smsrelay.ir` host and forwards only WebSocket upgrade traffic to
 the loopback broker listener, so these checks found no impact to the tested
-web routes. The ESP32's most recent physical run failed Wi-Fi association with
-reason 201 before DHCP, so it has not yet exercised WSS from the device.
+web routes. Earlier ESP32 runs failed Wi-Fi association with reason 201; the
+later COM5 MQTT test connected to Wi-Fi, obtained DHCP, synchronized time and
+completed WSS/MQTT. SAFE_BOOT was restored after the test.
 
 ## Requirements before ESP32 MQTT connection testing
 
-The server-side staging path is now verified. Production fleet connectivity
-and SMS command execution remain blocked until device onboarding and the
-production policy are implemented and verified. The staging endpoint uses
+The server-side and one physical ESP32 staging path are now verified.
+Production fleet connectivity and SMS command execution remain blocked until
+device onboarding and the production policy are implemented and verified. The staging endpoint uses
 the existing public HTTPS listener and does not require gateway port
 forwarding:
 
@@ -118,7 +121,6 @@ forwarding:
   numbers, message bodies or MQTT payloads.
 
 The staging test identity and ACL are not a production enrollment system and
-must not be copied as fleet credentials. The server-side test proves DNS,
-public TLS/WSS reachability and authenticated broker behavior from the test
-workstation only. It does not prove physical ESP32 connectivity; the current
-board is blocked earlier at Wi-Fi association (reason 201).
+must not be copied as fleet credentials. The server and ESP32 tests prove this
+staging route and one QoS 1 publish; they do not prove production identity
+enrollment, durable command handling, SMS execution or delivery.

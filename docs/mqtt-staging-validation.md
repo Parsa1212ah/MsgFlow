@@ -44,9 +44,9 @@ backend milestone.
 | Existing `shoppix.ir` HTTPS route | PASS on server-side route check (HTTP 200, certificate verified) |
 | Public native MQTT/TLS listener on 8883 | DISABLED |
 | Additional public MQTT port / port-forward | NOT REQUIRED |
-| MQTT via WSS from ESP32 | BLOCKED before MQTT by Wi-Fi association |
-| ESP32 MQTT diagnostic physical run | BOOT PASS; Wi-Fi association timeout before MQTT |
-| ESP32 connectivity | Wi-Fi image flashed; association failed (reason 201) |
+| MQTT via WSS from ESP32 | PASS (TLS verified; QoS 1 PUBACK received) |
+| ESP32 MQTT diagnostic physical run | PASS on COM5; SAFE_BOOT restored afterward |
+| ESP32 connectivity | Wi-Fi, DHCP, SNTP, WSS/TLS and MQTT publish all passed |
 
 The test identity is for broker smoke testing only. Device provisioning must
 create a unique identity/ACL per physical ESP32 and must not reuse it.
@@ -63,7 +63,7 @@ returned HTTP 200 in the server-side route checks. This validates those tested
 routes, not every service on the host. The staging password must never be
 embedded in committed firmware.
 
-## ESP32 Wi-Fi test result
+## Earlier ESP32 Wi-Fi test failures
 
 The current Wi-Fi image rebuilt successfully (`msgflow_phase_a.bin`, 13% app
 partition free) and was flashed to the verified ESP32 on `COM5`. `esptool`
@@ -79,12 +79,12 @@ The Wi-Fi image used for this run logged `mqtt_tls: client_not_implemented`
 and did not attempt MQTT. Combined with the server's loopback-only, non-TLS
 listener, a physical ESP32 MQTT test was not possible with that image.
 
-On 2026-12-08 the Wi-Fi diagnostic was flashed again after the MQTT run using
-the saved NVS credentials. It reproduced five disconnections with reason `201`
-and ended with `wifi_setup: PROVISIONING_FAIL: ESP_ERR_TIMEOUT`; no DHCP, DNS,
-HTTPS or MQTT stage was reached. This confirms the current blocker is Wi-Fi
-association/credentials or access-point state on the physical test network,
-not an MQTT protocol result. SAFE_BOOT was restored after the run.
+Those association failures were resolved in the subsequent physical run
+recorded below. On 2026-12-08 the provisioning profile also connected using
+the saved credentials, obtained DHCP, synchronized time and resolved
+`MsgFlow.relaynode.ir`. Its HTTPS probe failed TLS with `-0x2700`; this did not
+prevent the separate MQTT profile from verifying the broker certificate and
+completing WSS.
 
 ## ESP32 MQTT/TLS diagnostic image
 
@@ -99,12 +99,18 @@ then shuts down. It never logs credentials or the
 payload and does not implement production registration, durable queues or
 automatic SMS command handling.
 
-The MQTT firmware now uses WSS at `mqtt.smsrelay.ir:443/mqtt`; the prior
+The MQTT firmware uses WSS at `mqtt.smsrelay.ir:443/mqtt`; the prior
 `mqtts://...:8883` configuration was removed because it required a separate
-public listener. The external WSS route and authenticated QoS 1 publish passed
-from a workstation. The ESP32's latest physical run still failed Wi-Fi
-association with reason 201 before SNTP, DNS, TLS or MQTT. The SAFE_BOOT image
-was restored and booted with modem/network initialization disabled. Therefore
-no physical WSS or MQTT publish result is claimed. The exact build/flash
-commands and the fail-closed configuration are documented in the firmware
-README above.
+public listener. On 2026-12-08 the MQTT image was flashed to the ESP32 on COM5.
+The physical log showed Wi-Fi association and DHCP, SNTP `PASS`, ESP-IDF
+certificate-bundle validation, `event=CONNECTED protocol=mqtt3.1.1
+transport=wss tls=verified`, and `event=PUBLISH_ACK` for the diagnostic QoS 1
+publish. The firmware reported `diagnostic=PASS broker_publish_ack=true` and
+stopped its network tasks. SAFE_BOOT was then flashed back and its boot log
+confirmed modem, Wi-Fi and MQTT initialization disabled.
+
+This verifies one staging-broker publish from the physical ESP32. It does not
+validate production device enrollment, persistent sessions, command delivery,
+SMS execution or handset receipt. The test uses local staging credentials and
+does not log the credential or payload. Exact build/flash instructions and
+fail-closed configuration remain in the firmware README above.
