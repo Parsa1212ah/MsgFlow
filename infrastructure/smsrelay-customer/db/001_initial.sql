@@ -202,6 +202,8 @@ CREATE OR REPLACE FUNCTION app.current_org_id() RETURNS uuid
 LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.org_id', true), '')::uuid $$;
 CREATE OR REPLACE FUNCTION app.current_user_id() RETURNS uuid
 LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.user_id', true), '')::uuid $$;
+CREATE OR REPLACE FUNCTION app.current_device_uid() RETURNS text
+LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.device_uid', true), '') $$;
 
 ALTER TABLE app.organization_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.devices ENABLE ROW LEVEL SECURITY;
@@ -217,11 +219,11 @@ ALTER TABLE app.audit_log ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS organization_members_org_policy ON app.organization_members;
 CREATE POLICY organization_members_org_policy ON app.organization_members USING (organization_id = app.current_org_id() OR user_id = app.current_user_id()) WITH CHECK (organization_id = app.current_org_id() OR user_id = app.current_user_id());
 DROP POLICY IF EXISTS devices_org_policy ON app.devices;
-CREATE POLICY devices_org_policy ON app.devices USING (organization_id IS NULL OR organization_id = app.current_org_id()) WITH CHECK (organization_id = app.current_org_id());
+CREATE POLICY devices_org_policy ON app.devices USING (organization_id IS NULL OR organization_id = app.current_org_id() OR device_uid = app.current_device_uid()) WITH CHECK (organization_id IS NULL OR organization_id = app.current_org_id() OR device_uid = app.current_device_uid());
 DROP POLICY IF EXISTS device_claims_org_policy ON app.device_claims;
 CREATE POLICY device_claims_org_policy ON app.device_claims USING (organization_id = app.current_org_id()) WITH CHECK (organization_id = app.current_org_id());
 DROP POLICY IF EXISTS device_credentials_org_policy ON app.device_credentials;
-CREATE POLICY device_credentials_org_policy ON app.device_credentials USING (EXISTS (SELECT 1 FROM app.devices d WHERE d.id = device_id AND d.organization_id = app.current_org_id())) WITH CHECK (EXISTS (SELECT 1 FROM app.devices d WHERE d.id = device_id AND d.organization_id = app.current_org_id()));
+CREATE POLICY device_credentials_org_policy ON app.device_credentials USING (EXISTS (SELECT 1 FROM app.devices d WHERE d.id = device_id AND (d.organization_id = app.current_org_id() OR d.device_uid = app.current_device_uid()))) WITH CHECK (EXISTS (SELECT 1 FROM app.devices d WHERE d.id = device_id AND (d.organization_id = app.current_org_id() OR d.device_uid = app.current_device_uid())));
 DROP POLICY IF EXISTS messages_org_policy ON app.messages;
 CREATE POLICY messages_org_policy ON app.messages USING (organization_id = app.current_org_id()) WITH CHECK (organization_id = app.current_org_id());
 DROP POLICY IF EXISTS message_segments_org_policy ON app.message_segments;

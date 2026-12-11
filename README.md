@@ -10,6 +10,8 @@ Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **
 
 ## Current state
 
+On 2026-12-11 the enrollment image was built and flashed, but the board reported Wi-Fi disconnect reason 201 (configured AP not found), so HTTPS hello and MQTT were not reached. The temporary bearer was revoked and SAFE_BOOT was restored. See [the validation record](docs/device-enrollment-validation.md).
+
 Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and a separate bounded SIM800C AT diagnostic. User-supplied output confirms UART, SIM readiness, home registration and signal queries. Phase C preparation adds an independently gated, one-shot Persian multipart PDU transmission image with an NVS no-resend journal; it is not automatic production modem operation, and no physical send is claimed from repository verification. Phase D includes a separate one-shot MQTT/WSS diagnostic; on 2026-12-08 the physical ESP32 verified TLS to `mqtt.smsrelay.ir`, connected over MQTT 3.1.1/WSS and received PUBACK for a QoS 1 test publish. SAFE_BOOT was restored afterward. The production customer API and PostgreSQL tenant foundation are now deployed; MQTT outbox dispatch, device credential issuance, delivery receipts and reconnect orchestration remain unimplemented. The production AT engine, inbound SMS and secure provisioning remain unimplemented. The TypeScript SMS planner/tests are preserved and now include Iranian-number normalization.
 
 - [Current firmware architecture and Aâ€“F roadmap](docs/firmware-architecture.md)
@@ -26,6 +28,7 @@ Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and
 - [Architecture decisions](docs/decisions/README.md)
 - [Progress and next steps](docs/progress.md)
 - [Customer backend and PostgreSQL deployment](infrastructure/smsrelay-customer/README.md): production API, schema migrations, tenant RLS and remaining worker/security milestones.
+- [Prototype device hello and MQTT validation](docs/device-enrollment-validation.md): time-limited, device-bound HTTPS hello followed by a staging MQTT health publish; no SMS, ownership claim, command processing, or production MQTT identity.
 
 ## Run the foundation tests
 

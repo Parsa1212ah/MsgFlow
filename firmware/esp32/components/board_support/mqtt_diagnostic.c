@@ -13,6 +13,9 @@
 #include "esp_netif_sntp.h"
 #include "esp_wifi.h"
 #include "mqtt_client.h"
+#ifdef CONFIG_MSGFLOW_DEVICE_ENROLLMENT
+#include "device_enrollment.h"
+#endif
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
@@ -54,12 +57,13 @@ static esp_err_t load_wifi_credentials(char ssid[33], char password[64])
 static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
-    (void)data;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         ESP_LOGI(TAG, "wifi_event=STA_START action=connect");
         (void)esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        ESP_LOGW(TAG, "wifi_event=DISCONNECTED retry_policy=until_test_deadline");
+        const wifi_event_sta_disconnected_t *event = data;
+        ESP_LOGW(TAG, "wifi_event=DISCONNECTED reason=%u retry_policy=until_test_deadline",
+                 event != NULL ? (unsigned)event->reason : 0U);
         xEventGroupClearBits(s_events, WIFI_CONNECTED_BIT);
         (void)esp_wifi_connect();
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
@@ -212,6 +216,11 @@ esp_err_t msgflow_mqtt_diagnostic_start(void)
     }
     err = sync_trusted_time();
     if (err != ESP_OK) goto cleanup_wifi;
+
+#ifdef CONFIG_MSGFLOW_DEVICE_ENROLLMENT
+    err = msgflow_device_enrollment_hello();
+    if (err != ESP_OK) goto cleanup_wifi;
+#endif
 
     const esp_mqtt_client_config_t config = {
         .broker = {

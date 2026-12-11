@@ -19,6 +19,10 @@ database role.
 
 Migration `002_membership_rls_context` additionally allows a signed-in user to
 resolve only their own membership row before the organization context is known.
+Migration `003_device_bootstrap_rls` adds the device-UID context needed for a
+time-limited, device-bound HTTPS hello. The hello endpoint only updates last
+seen state and reports ownership; it does not claim the device or authorize SMS
+commands.
 
 ## Server bootstrap
 
@@ -28,6 +32,9 @@ database using a random password stored only in a root-readable environment
 file. Then run `db/001_initial.sql` as the migration administrator. Never run
 the migration against the existing `postgres` database or a shared product
 database.
+
+Apply later numbered SQL migrations in order and verify each recorded version
+in `app.schema_migrations` before deploying API code that depends on it.
 
 The schema does not enable SMS dispatch by itself. The API must write a message
 and an outbox event in one transaction; a future worker publishes only the

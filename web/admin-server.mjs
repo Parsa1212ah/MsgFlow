@@ -166,7 +166,7 @@ async function proxyCustomerApi(request, response, url) {
     requestBody = Buffer.concat(chunks);
   }
   const headers = {};
-  for (const name of ['accept', 'content-type', 'cookie', 'origin', 'user-agent']) {
+  for (const name of ['accept', 'authorization', 'content-type', 'cookie', 'origin', 'user-agent']) {
     if (request.headers[name]) headers[name] = request.headers[name];
   }
   let upstream;

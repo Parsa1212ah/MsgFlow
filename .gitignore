@@ -25,6 +25,8 @@ firmware/esp32/sdkconfig.mqtt
 firmware/esp32/sdkconfig.mqtt.old
 firmware/esp32/sdkconfig.paneltest
 firmware/esp32/sdkconfig.paneltest.old
+firmware/esp32/sdkconfig.enrollment
+firmware/esp32/sdkconfig.enrollment.old
 firmware/esp32/sdkconfig.safe
 firmware/esp32/sdkconfig.safe.old
 web/.admin-deployment.env

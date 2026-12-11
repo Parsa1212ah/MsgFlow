@@ -98,6 +98,24 @@ async function handle(request, response) {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (!path.startsWith('/api/v1/')) return error(response, 404, 'NOT_FOUND');
   if (path === '/api/v1/health' && request.method === 'GET') { await pool.query('SELECT 1'); return json(response, 200, { ok: true, service: 'smsrelay-api', database: 'ready' }); }
+  if (path === '/api/v1/device/hello' && request.method === 'POST') {
+    const input = await body(request); const deviceUid = string(input.device_uid, 128);
+    const authorization = request.headers.authorization || '';
+    const match = /^Bearer ([a-fA-F0-9]{64})$/.exec(authorization);
+    if (!deviceUid || !match) return error(response, 401, 'DEVICE_AUTH_FAILED');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.device_uid',$1,true)", [deviceUid]);
+      const credential = (await client.query(`SELECT d.id,d.organization_id,d.status FROM app.devices d JOIN app.device_credentials c ON c.device_id=d.id WHERE d.device_uid=$1 AND c.credential_type='bootstrap_token' AND c.credential_hash=$2 AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())`, [deviceUid, sha256(match[1])])).rows[0];
+      if (!credential) { await client.query('ROLLBACK'); return error(response, 401, 'DEVICE_AUTH_FAILED'); }
+      const device = (await client.query(`UPDATE app.devices SET last_seen_at=now(),updated_at=now(),status=CASE WHEN organization_id IS NULL THEN 'unclaimed' WHEN status='claim_pending' THEN 'claim_pending' ELSE 'online' END WHERE id=$1 RETURNING device_uid,status,organization_id`, [credential.id])).rows[0];
+      await client.query('COMMIT');
+      const ownership = device.organization_id ? (device.status === 'claim_pending' ? 'claim_pending' : 'claimed') : 'unclaimed';
+      return json(response, 200, { accepted: true, device_uid: device.device_uid, status: device.status, ownership, firmware_version: string(input.firmware_version, 48) || null });
+    } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
+    finally { client.release(); }
+  }
   if (path === '/api/v1/auth/register' && request.method === 'POST') {
     const input = await body(request); const name = string(input.name, 160); const address = email(input.email); const password = string(input.password, 200);
     if (!name || !address || !password || password.length < 12) return error(response, 400, 'INVALID_ACCOUNT');
@@ -143,7 +161,7 @@ const server = createServer(async (request, response) => {
   try { await handle(request, response); } catch (err) { console.error(`[smsrelay-api] request_failed code=${String(err.code || err.message || 'INTERNAL').replace(/[^A-Z0-9_:-]/gi, '')}`); if (!response.headersSent) error(response, err.status || 500, err.status ? err.message : 'INTERNAL_ERROR'); }
 });
 
-export { pool, server, passwordHash, verifyPassword, normalizeRecipient };
+export { pool, server, handle, passwordHash, verifyPassword, normalizeRecipient };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   pool.query('SELECT 1').then(() => server.listen(PORT, HOST, () => console.log(`[smsrelay-api] listening=${HOST}:${PORT}`))).catch((err) => { console.error('[smsrelay-api] startup_failed=DATABASE_UNAVAILABLE'); process.exitCode = 1; });

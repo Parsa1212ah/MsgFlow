@@ -157,4 +157,17 @@ config MSGFLOW_MQTT_SMS_TEST
         one authenticated MQTT command, runs AT preflight, then sends the fixed
         Persian PDU message to MSGFLOW_SMS_TEST_DESTINATION. A persistent
         journal prevents replay/resend. Modem acceptance is not handset receipt.
+config MSGFLOW_DEVICE_ENROLLMENT
+    bool "Authenticate this device to the customer API over HTTPS"
+    depends on MSGFLOW_MQTT_TEST && !MSGFLOW_MQTT_SMS_TEST
+    default n
+    help
+        Prototype-only one-device enrollment check. Uses a unique bootstrap
+        bearer supplied through the local build environment, validates HTTPS
+        with ESP-IDF's CA bundle, and reports ownership state. This does not
+        enable SMS commands or production MQTT credentials.
+config MSGFLOW_DEVICE_ENROLLMENT_URL
+    string "Device enrollment API URL"
+    default "https://smsrelay.ir/api/v1/device/hello"
+    depends on MSGFLOW_DEVICE_ENROLLMENT
 endmenu
