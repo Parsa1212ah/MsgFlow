@@ -215,7 +215,7 @@ ALTER TABLE app.api_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.audit_log ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS organization_members_org_policy ON app.organization_members;
-CREATE POLICY organization_members_org_policy ON app.organization_members USING (organization_id = app.current_org_id()) WITH CHECK (organization_id = app.current_org_id());
+CREATE POLICY organization_members_org_policy ON app.organization_members USING (organization_id = app.current_org_id() OR user_id = app.current_user_id()) WITH CHECK (organization_id = app.current_org_id() OR user_id = app.current_user_id());
 DROP POLICY IF EXISTS devices_org_policy ON app.devices;
 CREATE POLICY devices_org_policy ON app.devices USING (organization_id IS NULL OR organization_id = app.current_org_id()) WITH CHECK (organization_id = app.current_org_id());
 DROP POLICY IF EXISTS device_claims_org_policy ON app.device_claims;
