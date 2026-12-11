@@ -114,6 +114,14 @@ async function handle(request, response) {
   if (path === '/api/v1/auth/logout' && request.method === 'POST') { if (auth) { await pool.query('UPDATE app.sessions SET revoked_at=now() WHERE token_hash=$1', [sha256(auth.token)]); } setSessionCookie(response, '', 0); return json(response, 200, { ok: true }); }
   if (path === '/api/v1/auth/me' && request.method === 'GET') { if (!auth) return error(response, 401, 'AUTH_REQUIRED'); return json(response, 200, authPayload(auth)); }
   if (!auth) return error(response, 401, 'AUTH_REQUIRED');
+  if (path === '/api/v1/profile' && request.method === 'PUT') {
+    const input = await body(request); const name = string(input.name, 160); const address = email(input.email);
+    if (!name || !address) return error(response, 400, 'INVALID_PROFILE');
+    try {
+      const user = await transaction(auth, (client) => client.query('UPDATE app.users SET display_name=$1,email=$2,updated_at=now() WHERE id=$3 RETURNING id,email,display_name', [name, address, auth.user.id]).then((result) => result.rows[0]));
+      return json(response, 200, { user: publicUser(user, auth.membership), mode: 'production' });
+    } catch (err) { if (err.code === '23505') return error(response, 409, 'EMAIL_IN_USE'); throw err; }
+  }
   if (path === '/api/v1/devices' && request.method === 'GET') return json(response, 200, { devices: await transaction(auth, (client) => client.query('SELECT id,device_uid,name,status,hardware_model,firmware_version,last_seen_at,claimed_at FROM app.devices WHERE organization_id=$1 ORDER BY created_at DESC', [auth.membership.organization_id]).then((r) => r.rows)), mode: 'production' });
   if (path === '/api/v1/devices/claim' && request.method === 'POST') {
     const input = await body(request); const deviceUid = string(input.device_uid, 128); const code = string(input.claim_code, 256); const name = string(input.name, 120) || 'SMSRelay device'; if (!deviceUid || !code) return error(response, 400, 'INVALID_CLAIM');
