@@ -11,6 +11,25 @@ python -m http.server 4173
 
 Open `http://localhost:4173/` for the public site or `http://localhost:4173/app.html#login` for the local application shell.
 
+## Local customer backend
+
+For a working local customer flow (rather than browser-only `localStorage`),
+run the dependency-free development server from the repository root:
+
+```powershell
+node web/customer-server.mjs
+```
+
+Then open `http://localhost:4174/`. The server provides local-only
+registration/login sessions, profile settings, device-claim records, a
+non-delivery message queue, and preview API-key generation through
+`/api/local/*`. Passwords are stored as scrypt hashes and the local state file
+(`web/.local-customer-data.json`) is ignored by Git. The queue deliberately
+does not publish to MQTT or send through an ESP32; `sentToModem` remains false.
+This is a development foundation, not a production authentication, tenant,
+SMS, or device-ownership service. It must not be exposed to a LAN or deployed
+without the production security and data-model work described in the roadmap.
+
 The public site now includes Home, About, How it works, Features, Use cases,
 Hardware, Security, API introduction, Pricing, FAQ and Contact sections. It is
 Persian-first with an English switch, RTL/LTR direction changes, responsive

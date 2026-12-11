@@ -1,6 +1,6 @@
 const fa = {
   title: 'پنل SMSRelay', login: 'ورود به پنل', register: 'ساخت حساب', email: 'ایمیل', password: 'رمز عبور',
-  name: 'نام و نام خانوادگی', submit: 'ادامه', local: 'نسخهٔ محلی', localText: 'این رابط به backend production وصل نیست. داده‌های این پیش‌نمایش فقط در همین مرورگر ذخیره می‌شوند.',
+  name: 'نام و نام خانوادگی', submit: 'ادامه', local: 'نسخهٔ محلی', localText: 'این نسخه به backend production وصل نیست؛ در حالت توسعه‌ای، داده‌ها در سرور محلی یا مرورگر ذخیره می‌شوند.',
   dashboard: 'داشبورد', devices: 'دستگاه‌ها', claim: 'ثبت دستگاه', send: 'ارسال پیامک', history: 'تاریخچه', api: 'API و کلیدها', settings: 'تنظیمات', logout: 'خروج',
   connected: 'متصل', waiting: 'در انتظار اتصال', setup: 'نیازمند راه‌اندازی', pending: 'در انتظار claim', to: 'شمارهٔ مقصد', message: 'متن پیامک',
   save: 'ذخیره', cancel: 'لغو', empty: 'هنوز داده‌ای ثبت نشده است.', edit: 'ویرایش', localOnly: 'فقط نمایشی در مرورگر',
@@ -9,19 +9,19 @@ const fa = {
   localSaved: 'در تاریخچهٔ محلی ذخیره شد؛ هیچ پیامک واقعی ارسال نشد.', adminRequired: 'ارسال واقعی آزمایشی از پنل امن مدیر انجام می‌شود.', openAdmin: 'ورود به پنل ارسال واقعی',
   recipientRequired: 'شماره مقصد را وارد کنید.', messageRequired: 'متن پیام را وارد کنید.', claimValid: 'کد باید حداقل ۶ حرف یا رقم باشد.', claimSaved: 'دستگاه به‌صورت محلی ثبت شد؛ تأیید cloud هنوز انجام نشده است.',
   apiTitle: 'کلیدهای API', apiText: 'کلید زیر فقط یک شناسهٔ محلی برای طراحی رابط است و در هیچ backendی اعتبار ندارد.', generate: 'ساخت کلید نمایشی', copy: 'کپی', copied: 'کپی شد',
-  account: 'حساب کاربری', accountText: 'اطلاعات زیر فقط در localStorage این مرورگر نگهداری می‌شود.', deviceCount: 'دستگاه فعال', sentCount: 'پیامک ثبت‌شده', noDevice: 'هنوز دستگاهی ثبت نشده', quickStart: 'شروع سریع',
+  account: 'حساب کاربری', accountText: 'در حالت backend محلی، اطلاعات در فایل توسعه‌ای محلی نگهداری می‌شود؛ در حالت static فقط localStorage استفاده می‌شود.', deviceCount: 'دستگاه فعال', sentCount: 'پیامک ثبت‌شده', noDevice: 'هنوز دستگاهی ثبت نشده', quickStart: 'شروع سریع', authError: 'عملیات انجام نشد؛ اطلاعات را بررسی کنید.',
   stepPower: 'دستگاه را روشن کنید', stepWifi: 'Wi-Fi و claim را تکمیل کنید', stepSend: 'یک پیامک را در پنل بسازید', status: 'وضعیت', lastSeen: 'آخرین مشاهده', never: 'هنوز مشاهده نشده',
   type: 'نوع', date: 'تاریخ', recipient: 'مقصد', statusLocal: 'محلی',
 };
 const en = {
-  title: 'SMSRelay dashboard', login: 'Sign in', register: 'Create account', email: 'Email', password: 'Password', name: 'Full name', submit: 'Continue', local: 'Local preview', localText: 'This interface is not connected to the production backend. Preview data is stored only in this browser.',
+  title: 'SMSRelay dashboard', login: 'Sign in', register: 'Create account', email: 'Email', password: 'Password', name: 'Full name', submit: 'Continue', local: 'Local development', localText: 'This build is not connected to the production backend; local mode stores data in the development server or browser.',
   dashboard: 'Dashboard', devices: 'Devices', claim: 'Register device', send: 'Send SMS', history: 'History', api: 'API and keys', settings: 'Settings', logout: 'Sign out',
   connected: 'Connected', waiting: 'Waiting for connection', setup: 'Needs setup', pending: 'Claim pending', to: 'Recipient', message: 'Message', save: 'Save', cancel: 'Cancel', empty: 'No data yet.', edit: 'Edit', localOnly: 'Browser preview only',
   claimTitle: 'Register your device', claimText: 'In production, a one-time code comes from the device or QR. This form only demonstrates the local state.', claimCode: 'One-time code', claimButton: 'Register locally',
   sendTitle: 'Send an SMS', sendText: 'This form is not connected to the production queue. Real sending is restricted to the secure admin panel and an approved test device.', sendNow: 'Save to local history',
   localSaved: 'Saved to local history; no real SMS was sent.', adminRequired: 'Real diagnostic sending is available from the secure admin panel.', openAdmin: 'Open real SMS test panel', recipientRequired: 'Enter a recipient.', messageRequired: 'Enter a message.', claimValid: 'Use at least 6 letters or digits.', claimSaved: 'Device registered locally; cloud ownership is not confirmed.',
   apiTitle: 'API keys', apiText: 'This key is a local UI identifier only and is not valid against any backend.', generate: 'Generate preview key', copy: 'Copy', copied: 'Copied',
-  account: 'Account', accountText: 'These values are stored only in this browser localStorage.', deviceCount: 'Active devices', sentCount: 'Saved messages', noDevice: 'No device registered yet', quickStart: 'Quick start', stepPower: 'Power on the device', stepWifi: 'Complete Wi-Fi and claim', stepSend: 'Create a message in the dashboard', status: 'Status', lastSeen: 'Last seen', never: 'Not seen yet', type: 'Type', date: 'Date', recipient: 'Recipient', statusLocal: 'Local',
+  account: 'Account', accountText: 'With the local backend, values are stored in the ignored development state file; static mode uses browser localStorage.', deviceCount: 'Active devices', sentCount: 'Saved messages', noDevice: 'No device registered yet', quickStart: 'Quick start', authError: 'The operation failed; check the entered information.', stepPower: 'Power on the device', stepWifi: 'Complete Wi-Fi and claim', stepSend: 'Create a message in the dashboard', status: 'Status', lastSeen: 'Last seen', never: 'Not seen yet', type: 'Type', date: 'Date', recipient: 'Recipient', statusLocal: 'Local',
 };
 
 let lang = localStorage.getItem('smsrelay-lang') || 'fa';
@@ -35,6 +35,23 @@ function readState() {
   } catch { return { user: null, device: null, history: [], apiKey: '' }; }
 }
 function saveState(state) { localStorage.setItem(storeKey, JSON.stringify(state)); }
+async function localApi(path, options = {}) {
+  try {
+    const response = await fetch(path, { credentials: 'same-origin', ...options, headers: { 'content-type': 'application/json', ...(options.headers || {}) } });
+    let data = {};
+    try { data = await response.json(); } catch { /* static preview returns an HTML 404 */ }
+    return { available: response.status !== 404, ok: response.ok, status: response.status, data };
+  } catch { return { available: false, ok: false, status: 0, data: {} }; }
+}
+async function syncRemoteState() {
+  const me = await localApi('/api/local/me');
+  if (!me.available || !me.ok) return false;
+  const state = readState(); state.user = me.data.user || state.user;
+  const [devices, messages] = await Promise.all([localApi('/api/local/devices'), localApi('/api/local/messages')]);
+  if (devices.ok) state.device = devices.data.devices?.[0] || null;
+  if (messages.ok) state.history = (messages.data.messages || []).map((item) => ({ at: item.createdAt, to: item.to, text: item.text }));
+  saveState(state); return true;
+}
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
 function applyPublicLanguage() {
   document.querySelectorAll('[data-fa][data-en]').forEach((element) => { element.textContent = element.dataset[lang]; });
@@ -55,12 +72,15 @@ document.addEventListener('click', (event) => {
 });
 
 function renderAuth(root, route) {
-  root.innerHTML = `<section class="auth"><div class="auth-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><span class="local-badge">${t('local')}</span><h1>${t(route)}</h1><p class="muted-text">${t('localText')}</p><form id="auth-form">${route === 'register' ? `<label>${t('name')}<input required name="name" autocomplete="name"></label>` : ''}<label>${t('email')}<input required type="email" name="email" autocomplete="email"></label><label>${t('password')}<input required type="password" name="password" minlength="8" autocomplete="current-password"></label><button class="btn" type="submit">${t('submit')}</button></form><p class="switch">${route === 'login' ? `${t('register')}؟ <a href="#register">${t('register')}</a>` : `${t('login')}؟ <a href="#login">${t('login')}</a>`}</p></div></section>`;
-  document.querySelector('#auth-form').onsubmit = (event) => {
+  root.innerHTML = `<section class="auth"><div class="auth-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><span class="local-badge">${t('local')}</span><h1>${t(route)}</h1><p class="muted-text">${t('localText')}</p><form id="auth-form">${route === 'register' ? `<label>${t('name')}<input required name="name" autocomplete="name"></label>` : ''}<label>${t('email')}<input required type="email" name="email" autocomplete="email"></label><label>${t('password')}<input required type="password" name="password" minlength="8" autocomplete="current-password"></label><button class="btn" type="submit">${t('submit')}</button><p class="muted-text" id="auth-result" role="status" aria-live="polite"></p></form><p class="switch">${route === 'login' ? `${t('register')}؟ <a href="#register">${t('register')}</a>` : `${t('login')}؟ <a href="#login">${t('login')}</a>`}</p></div></section>`;
+  document.querySelector('#auth-form').onsubmit = async (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const result = document.querySelector('#auth-result');
+    const remote = await localApi(`/api/local/${route === 'register' ? 'register' : 'login'}`, { method: 'POST', body: JSON.stringify({ name: form.get('name'), email: form.get('email'), password: form.get('password') }) });
+    if (remote.available && !remote.ok) { result.textContent = t('authError'); return; }
     const state = readState();
-    state.user = { name: form.get('name') || String(form.get('email')).split('@')[0], email: form.get('email') };
+    state.user = remote.ok ? remote.data.user : { name: form.get('name') || String(form.get('email')).split('@')[0], email: form.get('email') };
     saveState(state);
     location.hash = 'dashboard';
   };
@@ -117,33 +137,39 @@ function renderDashboard(root, route) {
 function bindDashboardActions(route) {
   const state = readState();
   const claimForm = document.querySelector('#claim-form');
-  if (claimForm) claimForm.onsubmit = (event) => {
+  if (claimForm) claimForm.onsubmit = async (event) => {
     event.preventDefault();
     const code = String(new FormData(claimForm).get('claimCode') || '').trim();
     const result = document.querySelector('#claim-result');
     if (code.length < 6) { result.textContent = t('claimValid'); return; }
-    state.device = { name: 'SMSRelay prototype', code: code.slice(0, 16), claimedAt: new Date().toISOString() };
+    const remote = await localApi('/api/local/devices/claim', { method: 'POST', body: JSON.stringify({ code, name: 'SMSRelay prototype' }) });
+    if (remote.available && !remote.ok) { result.textContent = t('claimValid'); return; }
+    state.device = remote.ok ? remote.data.device : { name: 'SMSRelay prototype', code: code.slice(0, 16), claimedAt: new Date().toISOString() };
     saveState(state); result.textContent = t('claimSaved');
     setTimeout(() => app(), 500);
   };
   const sendForm = document.querySelector('#local-send-form');
-  if (sendForm) sendForm.onsubmit = (event) => {
+  if (sendForm) sendForm.onsubmit = async (event) => {
     event.preventDefault();
     const to = document.querySelector('#local-recipient').value.trim();
     const text = document.querySelector('#local-message').value.trim();
     const result = document.querySelector('#local-send-result');
     if (!to) { result.textContent = t('recipientRequired'); return; }
     if (!text) { result.textContent = t('messageRequired'); return; }
+    const remote = await localApi('/api/local/messages', { method: 'POST', body: JSON.stringify({ to, text }) });
+    if (remote.available && !remote.ok) { result.textContent = t('authError'); return; }
     state.history.push({ at: new Date().toISOString(), to, text });
     saveState(state); result.textContent = t('localSaved'); sendForm.reset();
   };
   const settingsForm = document.querySelector('#settings-form');
-  if (settingsForm) settingsForm.onsubmit = (event) => {
-    event.preventDefault(); const values = new FormData(settingsForm); state.user = { name: values.get('name'), email: values.get('email') }; saveState(state);
+  if (settingsForm) settingsForm.onsubmit = async (event) => {
+    event.preventDefault(); const values = new FormData(settingsForm); const remote = await localApi('/api/local/profile', { method: 'PUT', body: JSON.stringify({ name: values.get('name'), email: values.get('email') }) });
+    if (remote.available && !remote.ok) { document.querySelector('#settings-result').textContent = t('authError'); return; }
+    state.user = remote.ok ? remote.data.user : { name: values.get('name'), email: values.get('email') }; saveState(state);
     document.querySelector('#settings-result').textContent = t('localSaved');
   };
   const generate = document.querySelector('[data-generate-key]');
-  if (generate) generate.onclick = () => { state.apiKey = createPreviewKey(); saveState(state); app(); };
+  if (generate) generate.onclick = async () => { const remote = await localApi('/api/local/api-keys', { method: 'POST', body: '{}' }); state.apiKey = remote.ok ? remote.data.key : createPreviewKey(); saveState(state); app(); };
   const copy = document.querySelector('[data-copy-key]');
   if (copy) copy.onclick = async () => { await navigator.clipboard?.writeText(state.apiKey); document.querySelector('#api-result').textContent = t('copied'); };
   if (route === 'login' || route === 'register') return;
@@ -155,6 +181,7 @@ function app() {
     const route = location.hash.slice(1) || 'login';
     if (['login', 'register'].includes(route)) renderAuth(root, route);
     else renderDashboard(root, route);
+    if (!['login', 'register'].includes(route)) syncRemoteState().then((synced) => { if (synced && root.isConnected) { renderDashboard(root, route); setLang(); } });
   }
   setLang();
 }
