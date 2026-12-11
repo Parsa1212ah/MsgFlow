@@ -44,6 +44,22 @@ tenant data, device claiming, durable queues and customer SMS sending remain
 backend-dependent. The secure administrator diagnostic at `/admin` is a
 separate flow and must not be presented as the customer application.
 
+## Production customer backend
+
+The production customer API is now implemented in `customer-api.mjs` and uses
+the PostgreSQL schema under `../infrastructure/smsrelay-customer/`. It provides
+registration/login sessions, forced-RLS tenant queries, device-claim checks,
+idempotent message queue insertion with an outbox event, and one-time API key
+creation. The live service listens only on `127.0.0.1:8110`; the existing
+`smsrelay.ir` web service proxies `/api/v1/*` internally to it. The dashboard
+tries this API first and falls back to the local JSON backend only when the
+production endpoint is unavailable.
+
+The API queues messages and does not yet publish outbox events to MQTT. Device
+credential issuance, claim-code provisioning, outbox worker, delivery receipts,
+rate limits, email verification, password reset and backup/restore drills are
+explicit next milestones. Do not describe a queued message as handset delivery.
+
 ## One-shot hardware SMS test panel
 
 `test-server.mjs` is a local-only engineering bridge for the separately gated ESP32 panel-test image. It binds only to `127.0.0.1:4173`, reads the staging MQTT URI and credentials from the ignored `firmware/esp32/sdkconfig.mqtt`, and connects using WSS. It accepts one explicit confirmation, publishes one fixed-destination test command to the diagnostic device topic, and tracks the modem result. The recipient comes from the local `MSGFLOW_TEST_DESTINATION` environment variable and is masked in the UI and logs. This local bridge still uses its fixed engineering message; the authenticated domain admin panel supports editing the message. It cannot send arbitrary customer SMS and is not a production backend.
@@ -137,3 +153,15 @@ honest frontend preview until a production database, authentication, tenant
 model, device-claim service, API queue and MQTT authorization layer are
 implemented and reviewed. No DNS, broker, reverse-proxy or unrelated service
 configuration was changed in this asset deployment.
+
+## Production customer backend deployment — 2026-12-11
+
+The historical preview statements above are superseded for the customer API:
+the dedicated PostgreSQL database `smsrelay`, migrations `001_initial` and
+`002_membership_rls_context`, forced tenant RLS, `smsrelay_api` role and the
+isolated `smsrelay-customer-api.service` are active on the authorized server.
+The existing HTTPS web service proxies `/api/v1/*` to the loopback API, and
+the public dashboard now prefers those endpoints. Health, registration/session
+flows and a two-tenant RLS test passed. The API still queues an outbox event;
+the MQTT worker, device credential lifecycle and handset-delivery receipts are
+not implemented yet.

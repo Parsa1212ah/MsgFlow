@@ -15,6 +15,8 @@ const JOB_TIMEOUT_MS = 120_000;
 const MAX_SMS_MESSAGE_BYTES = 512;
 const COMMAND_TOPIC = 'smsrelay/v1/devices/diagnostic/command';
 const RESULT_TOPIC = 'smsrelay/v1/devices/diagnostic/events/test-sms';
+const CUSTOMER_API_ORIGIN = process.env.SMSRELAY_CUSTOMER_API_ORIGIN || 'http://127.0.0.1:8110';
+const CUSTOMER_API_MAX_BODY_BYTES = 32 * 1024;
 const ACTIVE_STATUSES = new Set(['queued', 'broker_accepted']);
 const DEVICE_STATUSES = new Map([
   ['MODEM_ACCEPTED', 'modem_accepted'],
@@ -145,6 +147,48 @@ function readJson(request) {
     });
     request.on('error', reject);
   });
+}
+
+async function proxyCustomerApi(request, response, url) {
+  const method = request.method || 'GET';
+  let requestBody;
+  if (method !== 'GET' && method !== 'HEAD') {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > CUSTOMER_API_MAX_BODY_BYTES) {
+        json(response, 413, { error: 'BODY_TOO_LARGE' });
+        return;
+      }
+      chunks.push(chunk);
+    }
+    requestBody = Buffer.concat(chunks);
+  }
+  const headers = {};
+  for (const name of ['accept', 'content-type', 'cookie', 'origin', 'user-agent']) {
+    if (request.headers[name]) headers[name] = request.headers[name];
+  }
+  let upstream;
+  try {
+    upstream = await fetch(`${CUSTOMER_API_ORIGIN}${url.pathname}${url.search}`, {
+      method,
+      headers,
+      body: requestBody,
+    });
+  } catch {
+    json(response, 502, { error: 'CUSTOMER_API_UNAVAILABLE' });
+    return;
+  }
+  const responseHeaders = {};
+  for (const [name, value] of upstream.headers) {
+    if (name !== 'set-cookie' && name !== 'connection' && name !== 'transfer-encoding') responseHeaders[name] = value;
+  }
+  const setCookies = typeof upstream.headers.getSetCookie === 'function'
+    ? upstream.headers.getSetCookie() : (upstream.headers.get('set-cookie') ? [upstream.headers.get('set-cookie')] : []);
+  if (setCookies.length) responseHeaders['set-cookie'] = setCookies;
+  response.writeHead(upstream.status, responseHeaders);
+  response.end(Buffer.from(await upstream.arrayBuffer()));
 }
 
 function initialState() {
@@ -325,6 +369,11 @@ export class SmsRelayAdminService {
     // on a public host. Advertise the authenticated diagnostic entry point only.
     if (url.pathname === '/api/test-config' && request.method === 'GET') {
       json(response, 200, { mode: 'admin-auth-required', adminPath: '/admin', sendAvailable: false });
+      return;
+    }
+
+    if (url.pathname.startsWith('/api/v1/')) {
+      await proxyCustomerApi(request, response, url);
       return;
     }
 

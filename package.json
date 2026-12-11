@@ -3,8 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.21.0" },
+  "engines": {
+    "node": ">=22.21.0"
+  },
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/segments.test.ts tests/phone-numbers.test.ts tests/admin-panel.test.mjs tests/admin-ui.test.mjs tests/public-site.test.mjs tests/customer-server.test.mjs"
+    "test": "node --experimental-strip-types --test tests/segments.test.ts tests/phone-numbers.test.ts tests/admin-panel.test.mjs tests/admin-ui.test.mjs tests/public-site.test.mjs tests/customer-server.test.mjs tests/customer-api.test.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }

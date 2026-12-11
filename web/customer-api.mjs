@@ -1,0 +1,142 @@
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { Pool } from 'pg';
+
+const PORT = Number(process.env.SMSRELAY_API_PORT || 8110);
+const HOST = process.env.SMSRELAY_API_HOST || '127.0.0.1';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_BODY_BYTES = 32 * 1024;
+const allowedOrigins = new Set((process.env.SMSRELAY_ALLOWED_ORIGINS || 'https://smsrelay.ir,https://app.smsrelay.ir').split(',').map((item) => item.trim()).filter(Boolean));
+
+const pool = new Pool({
+  host: process.env.SMSRELAY_DB_HOST || '127.0.0.1',
+  port: Number(process.env.SMSRELAY_DB_PORT || 5432),
+  database: process.env.SMSRELAY_DB_NAME || 'smsrelay',
+  user: process.env.SMSRELAY_DB_USER || 'smsrelay_api',
+  password: process.env.SMSRELAY_DB_PASSWORD,
+  max: Number(process.env.SMSRELAY_DB_POOL_SIZE || 10),
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 5_000,
+  ssl: process.env.SMSRELAY_DB_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
+});
+
+function send(response, status, body, headers = {}) {
+  response.writeHead(status, { 'Cache-Control': 'no-store', ...headers }); response.end(body);
+}
+function json(response, status, body, headers = {}) { send(response, status, JSON.stringify(body), { 'Content-Type': 'application/json; charset=utf-8', ...headers }); }
+function error(response, status, code) { return json(response, status, { error: code }); }
+function idempotentSlug(value) { return String(value || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'workspace'; }
+function randomId(prefix) { return `${prefix}_${randomBytes(12).toString('hex')}`; }
+function sha256(value) { return createHash('sha256').update(value).digest(); }
+function passwordHash(password) { const salt = randomBytes(16); const derived = scryptSync(password, salt, 32, { N: 16_384, r: 8, p: 1 }); return `scrypt$N=16384,r=8,p=1$${salt.toString('base64url')}$${derived.toString('base64url')}`; }
+function verifyPassword(password, encoded) {
+  const [, params, saltText, hashText] = String(encoded || '').split('$');
+  if (params !== 'N=16384,r=8,p=1' || !saltText || !hashText) return false;
+  try { const actual = scryptSync(password, Buffer.from(saltText, 'base64url'), 32, { N: 16_384, r: 8, p: 1 }); const expected = Buffer.from(hashText, 'base64url'); return actual.length === expected.length && timingSafeEqual(actual, expected); } catch { return false; }
+}
+function normalizeDigits(value) { return String(value || '').replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))); }
+function normalizeRecipient(value) {
+  const input = normalizeDigits(value).replace(/[\s()-]/g, '');
+  if (/^09\d{9}$/.test(input)) return `+98${input.slice(1)}`;
+  if (/^989\d{9}$/.test(input)) return `+${input}`;
+  if (/^\+989\d{9}$/.test(input)) return input;
+  if (/^00989\d{9}$/.test(input)) return `+${input.slice(2)}`;
+  if (/^\+[1-9]\d{7,14}$/.test(input)) return input;
+  return null;
+}
+function publicUser(user, membership) { return { id: user.id, email: user.email, name: user.display_name, organization: membership ? { id: membership.organization_id, role: membership.role } : null }; }
+function cookies(request) { return Object.fromEntries((request.headers.cookie || '').split(';').map((item) => item.trim().split('=')) .filter(([key, value]) => key && value).map(([key, ...value]) => [key, decodeURIComponent(value.join('='))])); }
+function setSessionCookie(response, token, maxAge = SESSION_TTL_MS / 1000) {
+  const domain = process.env.SMSRELAY_COOKIE_DOMAIN ? `; Domain=${process.env.SMSRELAY_COOKIE_DOMAIN}` : '';
+  const secure = process.env.SMSRELAY_COOKIE_SECURE === 'false' ? '' : '; Secure';
+  response.setHeader('Set-Cookie', `smsrelay_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge)}${secure}${domain}`);
+}
+async function body(request) {
+  const chunks = []; let size = 0;
+  for await (const chunk of request) { size += chunk.length; if (size > MAX_BODY_BYTES) throw Object.assign(new Error('BODY_TOO_LARGE'), { status: 413 }); chunks.push(chunk); }
+  if (!chunks.length) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw Object.assign(new Error('INVALID_JSON'), { status: 400 }); }
+}
+function string(value, max) { return typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : null; }
+function email(value) { const normalized = string(value, 254)?.toLowerCase(); return normalized && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) ? normalized : null; }
+function cors(request, response) {
+  const origin = request.headers.origin;
+  if (origin && allowedOrigins.has(origin)) { response.setHeader('Access-Control-Allow-Origin', origin); response.setHeader('Access-Control-Allow-Credentials', 'true'); response.setHeader('Vary', 'Origin'); }
+  return !origin || allowedOrigins.has(origin);
+}
+async function resolveSession(request) {
+  const token = cookies(request).smsrelay_session; if (!token) return null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query('SELECT s.user_id, s.expires_at, u.id, u.email, u.display_name, u.disabled_at FROM app.sessions s JOIN app.users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()', [sha256(token)]);
+    if (!result.rowCount || result.rows[0].disabled_at) { await client.query('ROLLBACK'); return null; }
+    const user = result.rows[0]; await client.query("SELECT set_config('app.user_id',$1,true)", [user.user_id]);
+    const membership = await client.query('SELECT organization_id, role FROM app.organization_members WHERE user_id=$1 ORDER BY created_at LIMIT 1', [user.user_id]);
+    await client.query('UPDATE app.sessions SET last_seen_at=now() WHERE token_hash=$1', [sha256(token)]); await client.query('COMMIT');
+    return { token, user: { id: user.id, email: user.email, display_name: user.display_name }, membership: membership.rows[0] || null };
+  } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; } finally { client.release(); }
+}
+async function transaction(auth, callback) {
+  if (!auth?.membership) throw Object.assign(new Error('AUTH_REQUIRED'), { status: 401 });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.user_id',$1,true), set_config('app.org_id',$2,true)", [auth.user.id, auth.membership.organization_id]);
+    const result = await callback(client);
+    await client.query('COMMIT'); return result;
+  } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; } finally { client.release(); }
+}
+async function createSession(client, userId) { const token = randomBytes(32).toString('base64url'); await client.query('INSERT INTO app.sessions(user_id,token_hash,expires_at) VALUES($1,$2,$3)', [userId, sha256(token), new Date(Date.now() + SESSION_TTL_MS)]); return token; }
+function authPayload(auth) { return { user: publicUser(auth.user, auth.membership), mode: 'production' }; }
+
+async function handle(request, response) {
+  if (!cors(request, response)) return error(response, 403, 'ORIGIN_NOT_ALLOWED');
+  if (request.method === 'OPTIONS') { response.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS'); response.setHeader('Access-Control-Allow-Headers', 'content-type'); return send(response, 204, ''); }
+  const path = new URL(request.url, 'http://localhost').pathname;
+  if (!path.startsWith('/api/v1/')) return error(response, 404, 'NOT_FOUND');
+  if (path === '/api/v1/health' && request.method === 'GET') { await pool.query('SELECT 1'); return json(response, 200, { ok: true, service: 'smsrelay-api', database: 'ready' }); }
+  if (path === '/api/v1/auth/register' && request.method === 'POST') {
+    const input = await body(request); const name = string(input.name, 160); const address = email(input.email); const password = string(input.password, 200);
+    if (!name || !address || !password || password.length < 12) return error(response, 400, 'INVALID_ACCOUNT');
+    const client = await pool.connect();
+    try { await client.query('BEGIN'); const user = (await client.query('INSERT INTO app.users(email,display_name,password_hash) VALUES($1,$2,$3) RETURNING id,email,display_name', [address, name, passwordHash(password)])).rows[0]; await client.query("SELECT set_config('app.user_id',$1,true)", [user.id]); const slug = `${idempotentSlug(name)}-${randomBytes(3).toString('hex')}`; const org = (await client.query('INSERT INTO app.organizations(name,slug) VALUES($1,$2) RETURNING id', [name, slug])).rows[0]; await client.query("SELECT set_config('app.org_id',$1,true)", [org.id]); await client.query('INSERT INTO app.organization_members(organization_id,user_id,role) VALUES($1,$2,$3)', [org.id, user.id, 'owner']); const token = await createSession(client, user.id); await client.query('COMMIT'); setSessionCookie(response, token); return json(response, 201, { user: publicUser(user, { organization_id: org.id, role: 'owner' }), mode: 'production' }); }
+    catch (err) { await client.query('ROLLBACK').catch(() => {}); if (err.code === '23505') return error(response, 409, 'EMAIL_IN_USE'); throw err; } finally { client.release(); }
+  }
+  if (path === '/api/v1/auth/login' && request.method === 'POST') {
+    const input = await body(request); const address = email(input.email); const password = string(input.password, 200); const result = await pool.query('SELECT id,email,display_name,password_hash,disabled_at FROM app.users WHERE lower(email)=$1', [address || '']); const user = result.rows[0];
+    if (!user || user.disabled_at || !password || !verifyPassword(password, user.password_hash)) return error(response, 401, 'INVALID_CREDENTIALS');
+    const client = await pool.connect(); try { await client.query('BEGIN'); await client.query("SELECT set_config('app.user_id',$1,true)", [user.id]); const membership = (await client.query('SELECT organization_id,role FROM app.organization_members WHERE user_id=$1 ORDER BY created_at LIMIT 1', [user.id])).rows[0]; if (!membership) { await client.query('ROLLBACK'); return error(response, 403, 'NO_ORGANIZATION'); } const token = await createSession(client, user.id); await client.query('COMMIT'); setSessionCookie(response, token); return json(response, 200, { user: publicUser(user, membership), mode: 'production' }); } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; } finally { client.release(); }
+  }
+  const auth = await resolveSession(request);
+  if (path === '/api/v1/auth/logout' && request.method === 'POST') { if (auth) { await pool.query('UPDATE app.sessions SET revoked_at=now() WHERE token_hash=$1', [sha256(auth.token)]); } setSessionCookie(response, '', 0); return json(response, 200, { ok: true }); }
+  if (path === '/api/v1/auth/me' && request.method === 'GET') { if (!auth) return error(response, 401, 'AUTH_REQUIRED'); return json(response, 200, authPayload(auth)); }
+  if (!auth) return error(response, 401, 'AUTH_REQUIRED');
+  if (path === '/api/v1/devices' && request.method === 'GET') return json(response, 200, { devices: await transaction(auth, (client) => client.query('SELECT id,device_uid,name,status,hardware_model,firmware_version,last_seen_at,claimed_at FROM app.devices WHERE organization_id=$1 ORDER BY created_at DESC', [auth.membership.organization_id]).then((r) => r.rows)), mode: 'production' });
+  if (path === '/api/v1/devices/claim' && request.method === 'POST') {
+    const input = await body(request); const deviceUid = string(input.device_uid, 128); const code = string(input.claim_code, 256); const name = string(input.name, 120) || 'SMSRelay device'; if (!deviceUid || !code) return error(response, 400, 'INVALID_CLAIM');
+    const device = await transaction(auth, async (client) => { const claim = (await client.query('SELECT c.id,c.device_id,d.device_uid FROM app.device_claims c JOIN app.devices d ON d.id=c.device_id WHERE d.device_uid=$1 AND c.code_hash=$2 AND c.expires_at>now() AND c.consumed_at IS NULL FOR UPDATE', [deviceUid, sha256(code)])).rows[0]; if (!claim) throw Object.assign(new Error('CLAIM_INVALID_OR_EXPIRED'), { status: 400 }); await client.query('UPDATE app.device_claims SET consumed_at=now() WHERE id=$1', [claim.id]); return (await client.query("UPDATE app.devices SET organization_id=$1,name=$2,status='claim_pending',claimed_at=now(),updated_at=now() WHERE id=$3 RETURNING id,device_uid,name,status,hardware_model,firmware_version,last_seen_at,claimed_at", [auth.membership.organization_id, name, claim.device_id])).rows[0]; });
+    return json(response, 201, { device, mode: 'production' });
+  }
+  if (path === '/api/v1/messages' && request.method === 'GET') return json(response, 200, { messages: await transaction(auth, (client) => client.query('SELECT id,device_id,recipient_e164,body,encoding,status,error_code,created_at,updated_at FROM app.messages WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 100', [auth.membership.organization_id]).then((r) => r.rows)), mode: 'production' });
+  if (path === '/api/v1/messages' && request.method === 'POST') {
+    const input = await body(request); const key = string(input.idempotency_key, 160); const recipient = normalizeRecipient(input.to || input.recipient_e164); const message = string(input.text || input.body, 512); const deviceId = string(input.device_id, 64); if (!key || !recipient || !message || !deviceId) return error(response, 400, 'INVALID_MESSAGE');
+    const created = await transaction(auth, async (client) => { const device = (await client.query('SELECT id,device_uid,status FROM app.devices WHERE id=$1 AND organization_id=$2 FOR UPDATE', [deviceId, auth.membership.organization_id])).rows[0]; if (!device || ['revoked', 'quarantined'].includes(device.status)) throw Object.assign(new Error('DEVICE_NOT_AVAILABLE'), { status: 409 }); const existing = (await client.query('SELECT id,status FROM app.messages WHERE organization_id=$1 AND idempotency_key=$2', [auth.membership.organization_id, key])).rows[0]; if (existing) return { existing: true, message: existing }; const row = (await client.query("INSERT INTO app.messages(organization_id,device_id,created_by,idempotency_key,recipient_e164,body,status) VALUES($1,$2,$3,$4,$5,$6,'queued') RETURNING id,device_id,recipient_e164,body,encoding,status,created_at,updated_at", [auth.membership.organization_id, device.id, auth.user.id, key, recipient, message])).rows[0]; const payload = { version: 1, command_id: row.id, type: 'sms.send', message_id: row.id, device_id: device.id, to: recipient, text: message }; await client.query('INSERT INTO app.outbox_events(organization_id,aggregate_type,aggregate_id,event_type,topic,payload) VALUES($1,$2,$3,$4,$5,$6)', [auth.membership.organization_id, 'message', row.id, 'message.created', `smsrelay/v1/devices/${device.device_uid}/commands`, payload]); return { existing: false, message: row }; });
+    return json(response, created.existing ? 200 : 202, { ...created, mode: 'production', dispatched: false });
+  }
+  if (path === '/api/v1/api-keys' && request.method === 'POST') { const input = await body(request); const name = string(input.name, 120) || 'Default API key'; const raw = `smsr_live_${randomBytes(24).toString('base64url')}`; const row = await transaction(auth, (client) => client.query('INSERT INTO app.api_keys(organization_id,created_by,name,key_prefix,key_hash) VALUES($1,$2,$3,$4,$5) RETURNING id,name,key_prefix,created_at', [auth.membership.organization_id, auth.user.id, name, raw.slice(0, 16), sha256(raw)]).then((r) => r.rows[0])); return json(response, 201, { key: raw, metadata: row, warning: 'Store this key now; it will not be shown again.' }); }
+  return error(response, 404, 'NOT_FOUND');
+}
+
+const server = createServer(async (request, response) => {
+  response.setHeader('X-Content-Type-Options', 'nosniff'); response.setHeader('Referrer-Policy', 'same-origin'); response.setHeader('X-Frame-Options', 'DENY');
+  try { await handle(request, response); } catch (err) { console.error(`[smsrelay-api] request_failed code=${String(err.code || err.message || 'INTERNAL').replace(/[^A-Z0-9_:-]/gi, '')}`); if (!response.headersSent) error(response, err.status || 500, err.status ? err.message : 'INTERNAL_ERROR'); }
+});
+
+export { pool, server, passwordHash, verifyPassword, normalizeRecipient };
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  pool.query('SELECT 1').then(() => server.listen(PORT, HOST, () => console.log(`[smsrelay-api] listening=${HOST}:${PORT}`))).catch((err) => { console.error('[smsrelay-api] startup_failed=DATABASE_UNAVAILABLE'); process.exitCode = 1; });
+}

@@ -1,0 +1,28 @@
+[Unit]
+Description=SMSRelay customer API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aschkan
+Group=aschkan
+WorkingDirectory=/opt/smsrelay-customer-api
+EnvironmentFile=-/etc/smsrelay-customer-db.env
+Environment=SMSRELAY_API_HOST=127.0.0.1
+Environment=SMSRELAY_API_PORT=8110
+Environment=SMSRELAY_COOKIE_SECURE=true
+Environment=SMSRELAY_ALLOWED_ORIGINS=https://smsrelay.ir,https://app.smsrelay.ir
+ExecStart=/usr/local/bin/node /opt/smsrelay-customer-api/customer-api.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadOnlyPaths=/opt/smsrelay-customer-api
+
+[Install]
+WantedBy=multi-user.target
