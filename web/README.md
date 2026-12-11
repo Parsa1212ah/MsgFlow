@@ -120,3 +120,20 @@ and handset receipt was not verified. SAFE_BOOT was restored afterward.
 The local admin login file is the ignored `web/.admin-credentials.txt`. Keep
 its contents private and out of Git. The /admin tool is an engineering
 diagnostic, not a customer SMS feature.
+
+## Public asset deployment — 2026-12-11
+
+The verified public assets (`index.html`, `app.html`, `app.js`, and
+`styles.css`) were uploaded to the existing `/home/aschkan/Desktop/msgflow-site`
+directory on the reachable SMSRelay server. A dated backup was created under
+`/home/aschkan/Desktop/msgflow-site-backups/20261211-213912` before replacement;
+remote SHA-256 hashes matched the local files. The HTTPS home page now serves
+the complete bilingual public site and the existing `/admin` route remained
+HTTP 200 after the update.
+
+The local customer backend (`customer-server.mjs`) and its ignored state file
+were not uploaded. The public customer application therefore remains an
+honest frontend preview until a production database, authentication, tenant
+model, device-claim service, API queue and MQTT authorization layer are
+implemented and reviewed. No DNS, broker, reverse-proxy or unrelated service
+configuration was changed in this asset deployment.
