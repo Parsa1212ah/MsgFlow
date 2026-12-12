@@ -2,5 +2,5 @@
 
 #include "esp_err.h"
 
-/** Wait for one authenticated staging MQTT command; no SMS is sent at startup. */
+/** Run the bounded opt-in customer SMS command window; boot alone sends no SMS. */
 esp_err_t msgflow_mqtt_sms_test_start(void);

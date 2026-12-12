@@ -15,6 +15,9 @@ endif()
 if(CONFIG_MSGFLOW_MQTT_SMS_TEST)
     list(APPEND board_support_sources "mqtt_sms_test.c")
 endif()
+if(CONFIG_MSGFLOW_MQTT_DEVICE_PING_TEST)
+    list(APPEND board_support_sources "mqtt_device_ping.c")
+endif()
 idf_component_register(SRCS ${board_support_sources} INCLUDE_DIRS "include"
     EMBED_TXTFILES ${board_support_embed_files}
     REQUIRES esp_driver_uart esp_driver_gpio esp_timer esp_hw_support nvs_flash
@@ -40,9 +43,5 @@ if(CONFIG_MSGFLOW_DEVICE_ENROLLMENT)
     target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 if(CONFIG_MSGFLOW_MQTT_SMS_TEST)
-    if(NOT DEFINED MSGFLOW_SMS_TEST_DESTINATION OR MSGFLOW_SMS_TEST_DESTINATION STREQUAL "")
-        message(FATAL_ERROR "MSGFLOW_SMS_TEST_DESTINATION is required for the MQTT SMS test build")
-    endif()
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE
-        "MSGFLOW_SMS_TEST_DESTINATION=\"${MSGFLOW_SMS_TEST_DESTINATION}\"")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MSGFLOW_MQTT_SMS_TEST_ENABLED=1)
 endif()

@@ -1,7 +1,8 @@
 # MsgFlow
 
-Firmware repository for **ESP-SIM**, the RelayNode Communication project.
-Parent domain: `relaynode.ir`; dedicated project subdomain: `MsgFlow.relaynode.ir`.
+MsgFlow is the firmware and platform repository for **SMSRelay**. The official
+customer website is [smsrelay.ir](https://smsrelay.ir); ESP32 devices use
+`mqtt.smsrelay.ir` for outbound MQTT over WSS/TLS.
 [Hardware testing checklist](docs/hardware-testing.md).
 
 Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **The first prototype uses the user's existing ESP32 development board + SIM800C with ESP-IDF.** No ESP32-C3/ESP8266 switch is planned for this prototype. Exact ESP32 board and modem carrier remain to be identified.
@@ -10,15 +11,21 @@ Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **
 
 ## Current state
 
-On 2026-12-11 the enrollment image was built and flashed, but the board reported Wi-Fi disconnect reason 201 (configured AP not found), so HTTPS hello and MQTT were not reached. The temporary bearer was revoked and SAFE_BOOT was restored. See [the validation record](docs/device-enrollment-validation.md).
+The 2026-12-11 enrollment attempt is recorded in [the validation record](docs/device-enrollment-validation.md). A later physical Wi-Fi/MQTT test and the customer SMS path superseded that connectivity result.
 
-Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and a separate bounded SIM800C AT diagnostic. User-supplied output confirms UART, SIM readiness, home registration and signal queries. Phase C preparation adds an independently gated, one-shot Persian multipart PDU transmission image with an NVS no-resend journal; it is not automatic production modem operation, and no physical send is claimed from repository verification. Phase D includes a separate one-shot MQTT/WSS diagnostic; on 2026-12-08 the physical ESP32 verified TLS to `mqtt.smsrelay.ir`, connected over MQTT 3.1.1/WSS and received PUBACK for a QoS 1 test publish. SAFE_BOOT was restored afterward. The production customer API and PostgreSQL tenant foundation are now deployed; MQTT outbox dispatch, device credential issuance, delivery receipts and reconnect orchestration remain unimplemented. The production AT engine, inbound SMS and secure provisioning remain unimplemented. The TypeScript SMS planner/tests are preserved and now include Iranian-number normalization.
+Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and a separate bounded SIM800C AT diagnostic. User-supplied output confirms UART, SIM readiness, home registration and signal queries. Phase C includes the separately gated Persian multipart PDU test; a prior handset receipt was user-confirmed. Phase D includes the WSS/TLS diagnostic, which previously received a QoS 1 broker PUBACK on the physical ESP32.
+
+**Current SMS command status (2026-12-13):** the customer API, PostgreSQL migrations through 005, MQTT worker, device-scoped ACL/principal and opt-in ESP32 panel-test image are active on the authorized server and attached prototype. One authenticated HTTPS request reached the worker and physical device; the user confirmed receipt of the complete Persian multipart SMS. The device reported `OUTCOME_UNKNOWN` rather than a verified `+CMGS`/`OK` result, so the database retains `unknown` and no automatic resend occurs. A possible long PDU echo issue has been guarded with `ATE0` and the rebuilt image was flashed, but that correction has not yet been verified by another SMS. The image is a bounded engineering profile with only 3% free in the current 1 MiB app slot; it is **not** a production release. See the [customer integration README](infrastructure/smsrelay-customer/README.md), [firmware instructions](firmware/esp32/README.md) and [current progress](docs/progress.md).
+
+The panel's harmless connection check was tested end to end: the live API
+returned `status=pong` and `device_received=true` for a command answered by
+the physical ESP32. No SMS was submitted for this check.
 
 - [Current firmware architecture and Aâ€“F roadmap](docs/firmware-architecture.md)
 - [First-time setup and secure ownership design](docs/device-onboarding.md): browser flow, state machine, local HTTPS/PKI gate, API/MQTT contracts, reset/transfer and LED/button behavior. Architecture only; not implemented.
 - [Authoritative wiring table](hardware/prototype/esp32-sim800c.md#conditional-pin-assignments), [power requirements](hardware/prototype/esp32-sim800c.md#power-and-protection), and [first AT diagnostic procedure](hardware/prototype/esp32-sim800c.md#first-at-diagnostic--implemented-execution-pending). The user reports the assembly verified; repository maintainers have not independently measured it.
 - [ESP-IDF build instructions](firmware/esp32/README.md)
-- Official device MQTT hostname: `mqtt.smsrelay.ir`. The opt-in MQTT diagnostic uses WSS through the existing HTTPS listener on port 443 and a dedicated reverse-proxy route to a loopback-only broker listener; no router port-forward or separate public MQTT port is required. The server and ESP32 validation state is in [MQTT staging validation](docs/mqtt-staging-validation.md). Per-device production credentials and ACL lifecycle remain onboarding prerequisites.
+- Official device MQTT hostname: `mqtt.smsrelay.ir`. The diagnostic and opt-in panel profiles use WSS through the existing HTTPS listener on port 443. The server and ESP32 diagnostic history is in [MQTT staging validation](docs/mqtt-staging-validation.md). Per-device production credentials and ACL lifecycle remain onboarding prerequisites.
 
 - [Prior hardware/connectivity qualification](docs/hardware-connectivity-qualification.md): risk/test research retained; revision 4 overrides MCU choice and phase order.
 - [Home gateway architecture](docs/home-gateway-architecture.md): fleet baseline; revision 4 governs ESP32 + SIM800C and revision 5 governs onboarding.
@@ -28,7 +35,7 @@ Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and
 - [Architecture decisions](docs/decisions/README.md)
 - [Progress and next steps](docs/progress.md)
 - [Customer backend and PostgreSQL deployment](infrastructure/smsrelay-customer/README.md): production API, schema migrations, tenant RLS and remaining worker/security milestones.
-- [Prototype device hello and MQTT validation](docs/device-enrollment-validation.md): time-limited, device-bound HTTPS hello followed by a staging MQTT health publish; no SMS, ownership claim, command processing, or production MQTT identity.
+- [Prototype device hello and MQTT validation](docs/device-enrollment-validation.md): historical time-limited HTTPS hello and staging MQTT health publish; it is not production identity or an ownership claim.
 
 ## Run the foundation tests
 

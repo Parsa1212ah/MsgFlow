@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -8,6 +8,10 @@ const PORT = Number(process.env.SMSRELAY_API_PORT || 8110);
 const HOST = process.env.SMSRELAY_API_HOST || '127.0.0.1';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 32 * 1024;
+const SMS_COMMAND_TTL_MS = 5 * 60 * 1000;
+const DEVICE_ONLINE_WINDOW_MS = 90 * 1000;
+const DEVICE_UID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const allowedOrigins = new Set((process.env.SMSRELAY_ALLOWED_ORIGINS || 'https://smsrelay.ir,https://app.smsrelay.ir').split(',').map((item) => item.trim()).filter(Boolean));
 
 const pool = new Pool({
@@ -45,6 +49,12 @@ function normalizeRecipient(value) {
   if (/^00989\d{9}$/.test(input)) return `+${input.slice(2)}`;
   if (/^\+[1-9]\d{7,14}$/.test(input)) return input;
   return null;
+}
+function validDeviceUid(value) { return typeof value === 'string' && DEVICE_UID_RE.test(value); }
+function validSmsBody(value) {
+  return typeof value === 'string' && value.trim().length > 0 &&
+    Buffer.byteLength(value, 'utf8') <= 512 && !value.includes('\0') &&
+    !Array.from(value).some((character) => character.codePointAt(0) > 0xffff);
 }
 function publicUser(user, membership) { return { id: user.id, email: user.email, name: user.display_name, organization: membership ? { id: membership.organization_id, role: membership.role } : null }; }
 function cookies(request) { return Object.fromEntries((request.headers.cookie || '').split(';').map((item) => item.trim().split('=')) .filter(([key, value]) => key && value).map(([key, ...value]) => [key, decodeURIComponent(value.join('='))])); }
@@ -102,16 +112,16 @@ async function handle(request, response) {
     const input = await body(request); const deviceUid = string(input.device_uid, 128);
     const authorization = request.headers.authorization || '';
     const match = /^Bearer ([a-fA-F0-9]{64})$/.exec(authorization);
-    if (!deviceUid || !match) return error(response, 401, 'DEVICE_AUTH_FAILED');
+    if (!validDeviceUid(deviceUid) || !match) return error(response, 401, 'DEVICE_AUTH_FAILED');
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.device_uid',$1,true)", [deviceUid]);
-      const credential = (await client.query(`SELECT d.id,d.organization_id,d.status FROM app.devices d JOIN app.device_credentials c ON c.device_id=d.id WHERE d.device_uid=$1 AND c.credential_type='bootstrap_token' AND c.credential_hash=$2 AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())`, [deviceUid, sha256(match[1])])).rows[0];
+      const credential = (await client.query(`SELECT d.id,d.organization_id,d.status FROM app.devices d JOIN app.device_credentials c ON c.device_id=d.id WHERE d.device_uid=$1 AND d.revoked_at IS NULL AND d.status NOT IN ('revoked','quarantined') AND c.credential_type='bootstrap_token' AND c.credential_hash=$2 AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())`, [deviceUid, sha256(match[1])])).rows[0];
       if (!credential) { await client.query('ROLLBACK'); return error(response, 401, 'DEVICE_AUTH_FAILED'); }
-      const device = (await client.query(`UPDATE app.devices SET last_seen_at=now(),updated_at=now(),status=CASE WHEN organization_id IS NULL THEN 'unclaimed' WHEN status='claim_pending' THEN 'claim_pending' ELSE 'online' END WHERE id=$1 RETURNING device_uid,status,organization_id`, [credential.id])).rows[0];
+      const device = (await client.query(`UPDATE app.devices SET last_seen_at=now(),updated_at=now(),status=CASE WHEN organization_id IS NULL THEN 'unclaimed' ELSE 'online' END,firmware_version=COALESCE(NULLIF($2,''),firmware_version) WHERE id=$1 RETURNING device_uid,status,organization_id`, [credential.id, string(input.firmware_version, 48) || null])).rows[0];
       await client.query('COMMIT');
-      const ownership = device.organization_id ? (device.status === 'claim_pending' ? 'claim_pending' : 'claimed') : 'unclaimed';
+      const ownership = device.organization_id ? 'claimed' : 'unclaimed';
       return json(response, 200, { accepted: true, device_uid: device.device_uid, status: device.status, ownership, firmware_version: string(input.firmware_version, 48) || null });
     } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
     finally { client.release(); }
@@ -141,15 +151,88 @@ async function handle(request, response) {
     } catch (err) { if (err.code === '23505') return error(response, 409, 'EMAIL_IN_USE'); throw err; }
   }
   if (path === '/api/v1/devices' && request.method === 'GET') return json(response, 200, { devices: await transaction(auth, (client) => client.query('SELECT id,device_uid,name,status,hardware_model,firmware_version,last_seen_at,claimed_at FROM app.devices WHERE organization_id=$1 ORDER BY created_at DESC', [auth.membership.organization_id]).then((r) => r.rows)), mode: 'production' });
+  if (path === '/api/v1/devices/ping' && request.method === 'POST') {
+    if (!['owner', 'admin', 'operator'].includes(auth.membership.role)) return error(response, 403, 'ROLE_FORBIDDEN');
+    const input = await body(request); const deviceId = string(input.device_id, 64);
+    if (!deviceId) return error(response, 400, 'INVALID_DEVICE');
+    const commandId = randomUUID();
+    const expiresAt = new Date(Date.now() + SMS_COMMAND_TTL_MS);
+    const result = await transaction(auth, async (client) => {
+      const device = (await client.query(`
+        SELECT id,device_uid,status,last_seen_at FROM app.devices
+        WHERE id=$1 AND organization_id=$2 AND revoked_at IS NULL FOR UPDATE
+      `, [deviceId, auth.membership.organization_id])).rows[0];
+      if (!device || device.status !== 'online' || !device.last_seen_at ||
+          Date.now() - new Date(device.last_seen_at).getTime() > DEVICE_ONLINE_WINDOW_MS) {
+        throw Object.assign(new Error('DEVICE_NOT_ONLINE'), { status: 409 });
+      }
+      const recentPing = (await client.query(`
+        SELECT id FROM app.outbox_events
+        WHERE aggregate_type='device' AND aggregate_id=$1 AND event_type='device.ping'
+          AND created_at > now() - interval '30 seconds'
+        LIMIT 1
+      `, [device.id])).rows[0];
+      if (recentPing) throw Object.assign(new Error('PING_RATE_LIMITED'), { status: 429 });
+      const expiresUnix = Math.floor(expiresAt.getTime() / 1000);
+      const payload = { version: 1, command_id: commandId, type: 'device.ping', expires_at: expiresUnix };
+      await client.query(`
+        INSERT INTO app.outbox_events(id,organization_id,aggregate_type,aggregate_id,event_type,topic,payload)
+        VALUES($1,$2,'device',$3,'device.ping',$4,$5)
+      `, [commandId, auth.membership.organization_id, device.id,
+        `smsrelay/v1/devices/${device.device_uid}/commands`, payload]);
+      return { command_id: commandId, status: 'queued', expires_at: expiresAt.toISOString() };
+    });
+    return json(response, 202, { ...result, mode: 'production', device_received: false });
+  }
+  if (path === '/api/v1/devices/ping-status' && request.method === 'GET') {
+    const url = new URL(request.url, 'http://localhost');
+    const commandId = url.searchParams.get('command_id') || '';
+    const deviceId = url.searchParams.get('device_id') || '';
+    if (!UUID_RE.test(commandId) || !UUID_RE.test(deviceId)) return error(response, 400, 'INVALID_COMMAND');
+    const status = await transaction(auth, async (client) => (await client.query(`
+      SELECT e.status,
+        EXISTS (
+          SELECT 1 FROM app.device_events de
+          WHERE de.device_id=d.id AND de.event_type='device.ping.result'
+            AND de.payload->>'command_id'=e.id::text AND de.payload->>'status'='PONG'
+        ) AS device_received
+      FROM app.outbox_events e
+      JOIN app.devices d ON d.id=e.aggregate_id AND d.organization_id=e.organization_id
+      WHERE e.id=$1 AND e.aggregate_id=$2 AND e.aggregate_type='device'
+        AND e.event_type='device.ping' AND e.organization_id=$3
+    `, [commandId, deviceId, auth.membership.organization_id])).rows[0]);
+    if (!status) return error(response, 404, 'COMMAND_NOT_FOUND');
+    return json(response, 200, {
+      command_id: commandId,
+      status: status.device_received ? 'pong' : status.status === 'dead_letter' ? 'unknown' : status.status,
+      device_received: Boolean(status.device_received),
+    });
+  }
   if (path === '/api/v1/devices/claim' && request.method === 'POST') {
-    const input = await body(request); const deviceUid = string(input.device_uid, 128); const code = string(input.claim_code, 256); const name = string(input.name, 120) || 'SMSRelay device'; if (!deviceUid || !code) return error(response, 400, 'INVALID_CLAIM');
+    const input = await body(request); const deviceUid = string(input.device_uid, 128); const code = string(input.claim_code, 256); const name = string(input.name, 120) || 'SMSRelay device'; if (!validDeviceUid(deviceUid) || !code) return error(response, 400, 'INVALID_CLAIM');
     const device = await transaction(auth, async (client) => { const claim = (await client.query('SELECT c.id,c.device_id,d.device_uid FROM app.device_claims c JOIN app.devices d ON d.id=c.device_id WHERE d.device_uid=$1 AND c.code_hash=$2 AND c.expires_at>now() AND c.consumed_at IS NULL FOR UPDATE', [deviceUid, sha256(code)])).rows[0]; if (!claim) throw Object.assign(new Error('CLAIM_INVALID_OR_EXPIRED'), { status: 400 }); await client.query('UPDATE app.device_claims SET consumed_at=now() WHERE id=$1', [claim.id]); return (await client.query("UPDATE app.devices SET organization_id=$1,name=$2,status='claim_pending',claimed_at=now(),updated_at=now() WHERE id=$3 RETURNING id,device_uid,name,status,hardware_model,firmware_version,last_seen_at,claimed_at", [auth.membership.organization_id, name, claim.device_id])).rows[0]; });
     return json(response, 201, { device, mode: 'production' });
   }
   if (path === '/api/v1/messages' && request.method === 'GET') return json(response, 200, { messages: await transaction(auth, (client) => client.query('SELECT id,device_id,recipient_e164,body,encoding,status,error_code,created_at,updated_at FROM app.messages WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 100', [auth.membership.organization_id]).then((r) => r.rows)), mode: 'production' });
   if (path === '/api/v1/messages' && request.method === 'POST') {
-    const input = await body(request); const key = string(input.idempotency_key, 160); const recipient = normalizeRecipient(input.to || input.recipient_e164); const message = string(input.text || input.body, 512); const deviceId = string(input.device_id, 64); if (!key || !recipient || !message || !deviceId) return error(response, 400, 'INVALID_MESSAGE');
-    const created = await transaction(auth, async (client) => { const device = (await client.query('SELECT id,device_uid,status FROM app.devices WHERE id=$1 AND organization_id=$2 FOR UPDATE', [deviceId, auth.membership.organization_id])).rows[0]; if (!device || ['revoked', 'quarantined'].includes(device.status)) throw Object.assign(new Error('DEVICE_NOT_AVAILABLE'), { status: 409 }); const existing = (await client.query('SELECT id,status FROM app.messages WHERE organization_id=$1 AND idempotency_key=$2', [auth.membership.organization_id, key])).rows[0]; if (existing) return { existing: true, message: existing }; const row = (await client.query("INSERT INTO app.messages(organization_id,device_id,created_by,idempotency_key,recipient_e164,body,status) VALUES($1,$2,$3,$4,$5,$6,'queued') RETURNING id,device_id,recipient_e164,body,encoding,status,created_at,updated_at", [auth.membership.organization_id, device.id, auth.user.id, key, recipient, message])).rows[0]; const payload = { version: 1, command_id: row.id, type: 'sms.send', message_id: row.id, device_id: device.id, to: recipient, text: message }; await client.query('INSERT INTO app.outbox_events(organization_id,aggregate_type,aggregate_id,event_type,topic,payload) VALUES($1,$2,$3,$4,$5,$6)', [auth.membership.organization_id, 'message', row.id, 'message.created', `smsrelay/v1/devices/${device.device_uid}/commands`, payload]); return { existing: false, message: row }; });
+    if (!['owner', 'admin', 'operator'].includes(auth.membership.role)) return error(response, 403, 'ROLE_FORBIDDEN');
+    const input = await body(request); const key = string(input.idempotency_key, 160); const recipient = normalizeRecipient(input.to || input.recipient_e164); const message = string(input.text || input.body, 512); const deviceId = string(input.device_id, 64); if (!key || key.length < 8 || !recipient || !validSmsBody(message) || !deviceId) return error(response, 400, 'INVALID_MESSAGE');
+    const created = await transaction(auth, async (client) => {
+      const device = (await client.query('SELECT id,device_uid,status FROM app.devices WHERE id=$1 AND organization_id=$2 FOR UPDATE', [deviceId, auth.membership.organization_id])).rows[0];
+      if (!device || ['revoked', 'quarantined', 'claim_pending'].includes(device.status) || !validDeviceUid(device.device_uid)) throw Object.assign(new Error('DEVICE_NOT_AVAILABLE'), { status: 409 });
+      const expiresAt = new Date(Date.now() + SMS_COMMAND_TTL_MS);
+      const row = (await client.query("INSERT INTO app.messages(organization_id,device_id,created_by,idempotency_key,recipient_e164,body,status,expires_at) VALUES($1,$2,$3,$4,$5,$6,'queued',$7) ON CONFLICT (organization_id,idempotency_key) DO NOTHING RETURNING id,device_id,recipient_e164,body,encoding,status,created_at,updated_at,expires_at", [auth.membership.organization_id, device.id, auth.user.id, key, recipient, message, expiresAt])).rows[0];
+      if (!row) {
+        const existing = (await client.query('SELECT id,status,device_id,recipient_e164,body FROM app.messages WHERE organization_id=$1 AND idempotency_key=$2', [auth.membership.organization_id, key])).rows[0];
+        if (!existing || existing.device_id !== device.id || existing.recipient_e164 !== recipient || existing.body !== message) {
+          throw Object.assign(new Error('IDEMPOTENCY_CONFLICT'), { status: 409 });
+        }
+        return { existing: true, message: existing };
+      }
+      const payload = { version: 1, command_id: row.id, type: 'sms.send', to: recipient, text: message, expires_at: Math.floor(expiresAt.getTime() / 1000) };
+      await client.query('INSERT INTO app.outbox_events(organization_id,aggregate_type,aggregate_id,event_type,topic,payload) VALUES($1,$2,$3,$4,$5,$6)', [auth.membership.organization_id, 'message', row.id, 'message.created', `smsrelay/v1/devices/${device.device_uid}/commands`, payload]);
+      return { existing: false, message: row };
+    });
     return json(response, created.existing ? 200 : 202, { ...created, mode: 'production', dispatched: false });
   }
   if (path === '/api/v1/api-keys' && request.method === 'POST') { const input = await body(request); const name = string(input.name, 120) || 'Default API key'; const raw = `smsr_live_${randomBytes(24).toString('base64url')}`; const row = await transaction(auth, (client) => client.query('INSERT INTO app.api_keys(organization_id,created_by,name,key_prefix,key_hash) VALUES($1,$2,$3,$4,$5) RETURNING id,name,key_prefix,created_at', [auth.membership.organization_id, auth.user.id, name, raw.slice(0, 16), sha256(raw)]).then((r) => r.rows[0])); return json(response, 201, { key: raw, metadata: row, warning: 'Store this key now; it will not be shown again.' }); }
@@ -161,7 +244,7 @@ const server = createServer(async (request, response) => {
   try { await handle(request, response); } catch (err) { console.error(`[smsrelay-api] request_failed code=${String(err.code || err.message || 'INTERNAL').replace(/[^A-Z0-9_:-]/gi, '')}`); if (!response.headersSent) error(response, err.status || 500, err.status ? err.message : 'INTERNAL_ERROR'); }
 });
 
-export { pool, server, handle, passwordHash, verifyPassword, normalizeRecipient };
+export { pool, server, handle, passwordHash, verifyPassword, normalizeRecipient, validDeviceUid, validSmsBody };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   pool.query('SELECT 1').then(() => server.listen(PORT, HOST, () => console.log(`[smsrelay-api] listening=${HOST}:${PORT}`))).catch((err) => { console.error('[smsrelay-api] startup_failed=DATABASE_UNAVAILABLE'); process.exitCode = 1; });

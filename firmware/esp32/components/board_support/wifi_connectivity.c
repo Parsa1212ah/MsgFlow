@@ -1,19 +1,23 @@
 #include <stdbool.h>
 #include <string.h>
 #include <sys/socket.h>
+#ifndef _MSC_VER
+#include <arpa/inet.h>
+#endif
 #include <netdb.h>
 #include "sdkconfig.h"
 #include "wifi_connectivity.h"
 #include "esp_event.h"
-#include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "esp_wifi.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/task.h"
+#include "mbedtls/x509.h"
 
 #define WIFI_CONNECTED BIT0
 #define WIFI_FAILED BIT1
@@ -26,6 +30,13 @@ static const char *TAG = "wifi";
 static EventGroupHandle_t s_events;
 static esp_netif_t *s_netif;
 static uint8_t s_retries;
+static bool s_stopping;
+
+#ifdef _MSC_VER
+extern const uint8_t isrg_root_x2_pem_start[];
+#else
+extern const uint8_t isrg_root_x2_pem_start[] asm("_binary_isrg_root_x2_pem_start");
+#endif
 
 static bool authentication_failure(uint8_t reason)
 {
@@ -43,7 +54,10 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         wifi_event_sta_disconnected_t *event = data;
         const bool auth_failed = authentication_failure(event->reason);
         xEventGroupClearBits(s_events, WIFI_CONNECTED);
-        if (auth_failed) {
+        if (s_stopping) {
+            ESP_LOGI(TAG, "event=DISCONNECTED class=INTENTIONAL_STOP reason=%d reconnect=false",
+                     event->reason);
+        } else if (auth_failed) {
             ESP_LOGE(TAG, "event=DISCONNECTED class=AUTHENTICATION reason=%d reconnect=false",
                      event->reason);
             xEventGroupSetBits(s_events, WIFI_FAILED);
@@ -67,6 +81,43 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     }
 }
 
+static esp_err_t sync_trusted_time(void)
+{
+    const esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_MSGFLOW_SNTP_SERVER);
+    ESP_LOGI(TAG, "stage=time_sync server=%s timeout_ms=%u",
+             CONFIG_MSGFLOW_SNTP_SERVER, CONFIG_MSGFLOW_SNTP_TIMEOUT_MS);
+    esp_err_t err = esp_netif_sntp_init(&config);
+    if (err == ESP_OK) {
+        err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(CONFIG_MSGFLOW_SNTP_TIMEOUT_MS));
+        esp_netif_sntp_deinit();
+    }
+    if (err == ESP_OK) ESP_LOGI(TAG, "stage=time_sync result=PASS");
+    else ESP_LOGE(TAG, "stage=time_sync result=FAILED error=%s", esp_err_to_name(err));
+    return err;
+}
+
+static void log_tls_verify_failure(esp_http_client_handle_t client)
+{
+    int tls_code = 0;
+    int flags = 0;
+    const esp_err_t captured =
+        esp_http_client_get_and_clear_last_tls_error(client, &tls_code, &flags);
+    ESP_LOGE(TAG,
+             "stage=https_probe tls_error_capture=%s tls_code=-0x%04x verify_flags=0x%08x expired=%d revoked=%d hostname_mismatch=%d not_trusted=%d future=%d key_usage=%d extended_key_usage=%d bad_md=%d bad_pk=%d bad_key=%d",
+             esp_err_to_name(captured),
+             (unsigned)(tls_code < 0 ? -tls_code : tls_code), (unsigned)flags,
+             !!(flags & MBEDTLS_X509_BADCERT_EXPIRED),
+             !!(flags & MBEDTLS_X509_BADCERT_REVOKED),
+             !!(flags & MBEDTLS_X509_BADCERT_CN_MISMATCH),
+             !!(flags & MBEDTLS_X509_BADCERT_NOT_TRUSTED),
+             !!(flags & MBEDTLS_X509_BADCERT_FUTURE),
+             !!(flags & MBEDTLS_X509_BADCERT_KEY_USAGE),
+             !!(flags & MBEDTLS_X509_BADCERT_EXT_KEY_USAGE),
+             !!(flags & MBEDTLS_X509_BADCERT_BAD_MD),
+             !!(flags & MBEDTLS_X509_BADCERT_BAD_PK),
+             !!(flags & MBEDTLS_X509_BADCERT_BAD_KEY));
+}
+
 static esp_err_t verify_internet(void)
 {
     struct addrinfo hints = {0};
@@ -80,16 +131,26 @@ static esp_err_t verify_internet(void)
         return ESP_FAIL;
     }
     ESP_LOGI(TAG, "stage=dns_resolve result=PASS host=%s", CONFIG_MSGFLOW_SERVER_HOST);
+#ifndef _MSC_VER
+    char numeric_host[INET6_ADDRSTRLEN] = {0};
+    const void *address_bytes = resolved->ai_family == AF_INET
+        ? (const void *)&((const struct sockaddr_in *)resolved->ai_addr)->sin_addr
+        : (const void *)&((const struct sockaddr_in6 *)resolved->ai_addr)->sin6_addr;
+    if (inet_ntop(resolved->ai_family, address_bytes, numeric_host, sizeof(numeric_host))) {
+        ESP_LOGI(TAG, "stage=dns_resolve address=%s", numeric_host);
+    }
+#endif
     freeaddrinfo(resolved);
 
     const esp_http_client_config_t http = {
         .url = CONFIG_MSGFLOW_WIFI_TEST_URL,
         .timeout_ms = 10000,
-        .crt_bundle_attach = esp_crt_bundle_attach,
+        .cert_pem = (const char *)isrg_root_x2_pem_start,
+        .cert_len = strlen((const char *)isrg_root_x2_pem_start) + 1,
     };
     esp_http_client_handle_t client = esp_http_client_init(&http);
     if (!client) return ESP_ERR_NO_MEM;
-    ESP_LOGI(TAG, "stage=https_probe tls_peer_verification=certificate_bundle url_parameters_redacted=true");
+    ESP_LOGI(TAG, "stage=https_probe tls_peer_verification=explicit_isrg_root_x2 hostname_check=true date_check=true url_parameters_redacted=true");
     esp_err_t err = esp_http_client_perform(client);
     if (err == ESP_OK) {
         const int status = esp_http_client_get_status_code(client);
@@ -100,6 +161,7 @@ static esp_err_t verify_internet(void)
             err = ESP_ERR_INVALID_RESPONSE;
         }
     } else {
+        log_tls_verify_failure(client);
         ESP_LOGE(TAG, "stage=https_probe result=FAILED error=%s", esp_err_to_name(err));
     }
     esp_http_client_cleanup(client);
@@ -121,6 +183,7 @@ esp_err_t msgflow_wifi_internet_test_credentials(const char *ssid, const char *p
     }
     s_events = xEventGroupCreate();
     if (!s_events) return ESP_ERR_NO_MEM;
+    s_stopping = false;
     esp_err_t err = nvs_flash_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "stage=nvs_init result=FAILED error=%s automatic_erase=false",
@@ -155,6 +218,8 @@ esp_err_t msgflow_wifi_internet_test_credentials(const char *ssid, const char *p
     if (err != ESP_OK) goto cleanup_ip_handler;
     EventBits_t bits = xEventGroupWaitBits(s_events, WIFI_CONNECTED | WIFI_FAILED, pdFALSE, pdFALSE, pdMS_TO_TICKS(30000));
     if (!(bits & WIFI_CONNECTED)) { ESP_LOGE(TAG, "stage=connect result=TIMEOUT_OR_FAILED"); err = ESP_ERR_TIMEOUT; goto cleanup_stop; }
+    err = sync_trusted_time();
+    if (err != ESP_OK) goto cleanup_stop;
     for (unsigned attempt = 1; attempt <= INTERNET_MAX_ATTEMPTS; ++attempt) {
         bits = xEventGroupWaitBits(s_events, WIFI_CONNECTED | WIFI_FAILED,
                                    pdFALSE, pdFALSE, pdMS_TO_TICKS(30000));
@@ -174,6 +239,7 @@ esp_err_t msgflow_wifi_internet_test_credentials(const char *ssid, const char *p
         }
     }
 cleanup_stop:
+    s_stopping = true;
     esp_wifi_stop();
 cleanup_ip_handler:
     esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, ip_instance);
@@ -184,6 +250,7 @@ cleanup_wifi:
 cleanup:
     if (s_netif) { esp_netif_destroy(s_netif); s_netif = NULL; }
     vEventGroupDelete(s_events); s_events = NULL;
+    s_stopping = false;
     return err;
 #endif
 }

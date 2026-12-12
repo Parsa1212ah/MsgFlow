@@ -5,7 +5,10 @@ const fa = {
   connected: 'متصل', waiting: 'در انتظار اتصال', setup: 'نیازمند راه‌اندازی', pending: 'در انتظار claim', to: 'شمارهٔ مقصد', message: 'متن پیامک',
   save: 'ذخیره', cancel: 'لغو', empty: 'هنوز داده‌ای ثبت نشده است.', edit: 'ویرایش', localOnly: 'فقط نمایشی در مرورگر',
   claimTitle: 'دستگاه خود را ثبت کنید', claimText: 'در نسخهٔ production، کد یک‌بارمصرف از روی دستگاه یا QR خوانده می‌شود. این فرم فقط وضعیت محلی را نشان می‌دهد.', claimCode: 'کد یک‌بارمصرف', claimButton: 'ثبت محلی دستگاه',
-  sendTitle: 'ارسال پیامک', sendText: 'این فرم هنوز به صف production وصل نیست. ارسال واقعی فقط از پنل امن مدیر و با دستگاه تست مجاز انجام می‌شود.', sendNow: 'ثبت در تاریخچهٔ محلی',
+  sendTitle: 'ارسال پیامک', sendText: 'درخواست از طریق backend ثبت می‌شود؛ تا آماده‌شدن firmware و worker، تحویل به دستگاه فعال نیست.', sendNow: 'ثبت درخواست',
+  queuedServer: 'در صف backend ثبت شد؛ هنوز به دستگاه تحویل نشده و دریافت پیامک روی گوشی تأیید نیست.', requestUnknown: 'نتیجهٔ درخواست نامشخص است؛ آن را با متن یا شناسهٔ جدید دوباره نفرستید. تاریخچه را بررسی کنید.',
+  pingButton: 'بررسی اتصال دستگاه', pingQueued: 'درخواست بررسی در صف backend است؛ هنوز پاسخ دستگاه دریافت نشده است.', pingUnsupported: 'نسخهٔ محلی هنوز بررسی واقعی دستگاه را پشتیبانی نمی‌کند.',
+  pingWaiting: 'هنوز پاسخ دستگاه نرسیده؛ دوباره کلیک نکنید و چند لحظه بعد وضعیت را بررسی کنید.', pingReceived: 'پاسخ PONG از دستگاه رسید؛ این فقط بررسی اتصال است و پیامکی ارسال نشده است.', pingUnknown: 'نتیجهٔ بررسی نامشخص است؛ درخواست را خودکار تکرار نمی‌کنیم.',
   localSaved: 'در تاریخچهٔ محلی ذخیره شد؛ هیچ پیامک واقعی ارسال نشد.', adminRequired: 'ارسال واقعی آزمایشی از پنل امن مدیر انجام می‌شود.', openAdmin: 'ورود به پنل ارسال واقعی',
   recipientRequired: 'شماره مقصد را وارد کنید.', messageRequired: 'متن پیام را وارد کنید.', claimValid: 'کد باید حداقل ۶ حرف یا رقم باشد.', claimSaved: 'دستگاه به‌صورت محلی ثبت شد؛ تأیید cloud هنوز انجام نشده است.',
   apiTitle: 'کلیدهای API', apiText: 'کلید فقط یک‌بار نمایش داده می‌شود؛ آن را امن نگه دارید.', generate: 'ساخت کلید API', copy: 'کپی', copied: 'کپی شد',
@@ -18,24 +21,51 @@ const en = {
   dashboard: 'Dashboard', devices: 'Devices', claim: 'Register device', send: 'Send SMS', history: 'History', api: 'API and keys', settings: 'Settings', logout: 'Sign out',
   connected: 'Connected', waiting: 'Waiting for connection', setup: 'Needs setup', pending: 'Claim pending', to: 'Recipient', message: 'Message', save: 'Save', cancel: 'Cancel', empty: 'No data yet.', edit: 'Edit', localOnly: 'Browser preview only',
   claimTitle: 'Register your device', claimText: 'In production, a one-time code comes from the device or QR. This form only demonstrates the local state.', claimCode: 'One-time code', claimButton: 'Register locally',
-  sendTitle: 'Send an SMS', sendText: 'This form is not connected to the production queue. Real sending is restricted to the secure admin panel and an approved test device.', sendNow: 'Save to local history',
+  sendTitle: 'Send an SMS', sendText: 'The backend can record requests; device delivery is not active until the firmware and worker are ready.', sendNow: 'Submit request',
+  queuedServer: 'Recorded in the backend queue. It has not been delivered to the device; handset receipt is unconfirmed.', requestUnknown: 'The request result is unknown. Do not retry with a new message or request ID; check message history first.',
+  pingButton: 'Check device connection', pingQueued: 'The check is in the backend queue; the device has not replied yet.', pingUnsupported: 'The local preview cannot check a real device yet.',
+  pingWaiting: 'The device has not replied yet. Do not click again; check again shortly.', pingReceived: 'PONG received from the device. This checks connectivity only and sends no SMS.', pingUnknown: 'The check result is unknown. The request will not be automatically repeated.',
   localSaved: 'Saved to local history; no real SMS was sent.', adminRequired: 'Real diagnostic sending is available from the secure admin panel.', openAdmin: 'Open real SMS test panel', recipientRequired: 'Enter a recipient.', messageRequired: 'Enter a message.', claimValid: 'Use at least 6 letters or digits.', claimSaved: 'Device registered locally; cloud ownership is not confirmed.',
   apiTitle: 'API keys', apiText: 'The key is shown once. Store it securely.', generate: 'Create API key', copy: 'Copy', copied: 'Copied',
   account: 'Account', accountText: 'With the local backend, values are stored in the ignored development state file; static mode uses browser localStorage.', deviceCount: 'Active devices', sentCount: 'Saved messages', noDevice: 'No device registered yet', quickStart: 'Quick start', authError: 'The operation failed; check the entered information.', stepPower: 'Power on the device', stepWifi: 'Complete Wi-Fi and claim', stepSend: 'Create a message in the dashboard', status: 'Status', lastSeen: 'Last seen', never: 'Not seen yet', type: 'Type', date: 'Date', recipient: 'Recipient', statusLocal: 'Local',
 };
 
+Object.assign(fa, {
+  claimTextProduction: 'شناسهٔ دستگاه و کد یک‌بارمصرف مالکیت را از برچسب دستگاه وارد کنید. ثبت نهایی پس از تأیید سرور انجام می‌شود.',
+  claimButtonProduction: 'اتصال دستگاه به حساب',
+  queuedServer: 'درخواست در صف سرور ثبت شد. وضعیت دستگاه و مودم را در تاریخچه بررسی کنید؛ دریافت روی گوشی جداگانه تأیید می‌شود.',
+});
+Object.assign(en, {
+  claimTextProduction: 'Enter the device ID and one-time ownership code from its label. The server verifies the claim.',
+  claimButtonProduction: 'Claim device',
+  queuedServer: 'The server queued this request. Check history for the device and modem outcome; handset receipt is verified separately.',
+});
+
 let lang = localStorage.getItem('smsrelay-lang') || 'fa';
 const t = (key) => (lang === 'fa' ? fa : en)[key] || key;
 const storeKey = 'smsrelay-local-preview-v2';
+const pendingSendKey = 'smsrelay-pending-send-v1';
 let backendMode = 'local';
+let productionApiConfirmed = false;
+let productionState = null;
+
+function emptyState() { return { user: null, device: null, history: [], apiKey: '' }; }
 
 function readState() {
+  if (backendMode === 'production') return productionState || emptyState();
   try {
     const state = JSON.parse(localStorage.getItem(storeKey) || '{}');
     return { user: state.user || null, device: state.device || null, history: Array.isArray(state.history) ? state.history : [], apiKey: state.apiKey || '' };
-  } catch { return { user: null, device: null, history: [], apiKey: '' }; }
+  } catch { return emptyState(); }
 }
-function saveState(state) { localStorage.setItem(storeKey, JSON.stringify(state)); }
+function saveState(state) {
+  if (backendMode === 'production') { productionState = state; return; }
+  localStorage.setItem(storeKey, JSON.stringify(state));
+}
+function enterProductionMode() {
+  if (backendMode !== 'production') localStorage.removeItem(storeKey);
+  backendMode = 'production';
+}
 async function localApi(path, options = {}) {
   try {
     const response = await fetch(path, { credentials: 'same-origin', ...options, headers: { 'content-type': 'application/json', ...(options.headers || {}) } });
@@ -44,10 +74,13 @@ async function localApi(path, options = {}) {
     return { available: response.status !== 404, ok: response.ok, status: response.status, data };
   } catch { return { available: false, ok: false, status: 0, data: {} }; }
 }
-function apiUnavailable(result) { return !result || result.status === 0 || result.status === 404 || result.status === 502; }
 async function customerApi(productionPath, localPath, options = {}) {
   const production = await localApi(productionPath, options);
-  if (!apiUnavailable(production)) { backendMode = 'production'; return { ...production, mode: 'production' }; }
+  if (production.status !== 404 || productionApiConfirmed) {
+    if (production.status !== 404) productionApiConfirmed = true;
+    enterProductionMode();
+    return { ...production, available: true, mode: 'production', uncertain: production.status === 0 || production.status >= 500 };
+  }
   const local = await localApi(localPath, options);
   if (local.available) backendMode = 'local';
   return { ...local, mode: 'local' };
@@ -56,7 +89,13 @@ function modeLabel() { return backendMode === 'production' ? t('production') : t
 function modeText() { return backendMode === 'production' ? t('productionText') : t('localText'); }
 async function syncRemoteState() {
   const me = await customerApi('/api/v1/auth/me', '/api/local/me');
-  if (!me.available || !me.ok) return false;
+  if (!me.available || !me.ok) {
+    if (me.mode === 'production' && me.status === 401) {
+      productionState = emptyState();
+      location.hash = 'login';
+    }
+    return false;
+  }
   const state = readState(); state.user = me.data.user || state.user;
   const [devices, messages] = await Promise.all([customerApi('/api/v1/devices', '/api/local/devices'), customerApi('/api/v1/messages', '/api/local/messages')]);
   if (devices.ok) state.device = devices.data.devices?.[0] || null;
@@ -112,8 +151,8 @@ function renderOverview(state) {
 }
 
 function renderDevices(state) {
-  if (!state.device) return `<div class="panel"><h2>${t('claimTitle')}</h2><p class="muted-text">${t('claimText')}</p><form id="claim-form" class="send-form"><label>Device ID<input name="deviceUid" minlength="8" maxlength="128" autocomplete="off" required></label><label>${t('claimCode')}<input name="claimCode" minlength="6" maxlength="64" autocomplete="one-time-code" required></label><button class="btn" type="submit">${t('claimButton')}</button><p class="muted-text" id="claim-result" role="status" aria-live="polite"></p></form></div>`;
-  return `<div class="panel"><div class="panel-title"><h2>${t('devices')}</h2><span class="status amber">${escapeHtml(state.device.status || t('pending'))}</span></div><div class="device-row"><span class="device-icon">⌁</span><div><b>${escapeHtml(state.device.name)}</b><small>ESP32 · SIM800C · ${escapeHtml(state.device.device_uid || state.device.code || state.device.id || '')}</small></div><span class="status amber">${escapeHtml(state.device.status || t('waiting'))}</span></div><p class="muted-text">${backendMode === 'production' ? t('productionText') : t('claimSaved')}</p></div>`;
+  if (!state.device) return `<div class="panel"><h2>${t('claimTitle')}</h2><p class="muted-text">${t(backendMode === 'production' ? 'claimTextProduction' : 'claimText')}</p><form id="claim-form" class="send-form"><label>Device ID<input name="deviceUid" minlength="8" maxlength="128" autocomplete="off" required></label><label>${t('claimCode')}<input name="claimCode" minlength="6" maxlength="64" autocomplete="one-time-code" required></label><button class="btn" type="submit">${t(backendMode === 'production' ? 'claimButtonProduction' : 'claimButton')}</button><p class="muted-text" id="claim-result" role="status" aria-live="polite"></p></form></div>`;
+  return `<div class="panel"><div class="panel-title"><h2>${t('devices')}</h2><span class="status amber">${escapeHtml(state.device.status || t('pending'))}</span></div><div class="device-row"><span class="device-icon">⌁</span><div><b>${escapeHtml(state.device.name)}</b><small>ESP32 · SIM800C · ${escapeHtml(state.device.device_uid || state.device.code || state.device.id || '')}</small></div><span class="status amber">${escapeHtml(state.device.status || t('waiting'))}</span></div><p class="muted-text">${backendMode === 'production' ? t('productionText') : t('claimSaved')}</p><button class="btn btn-small" type="button" data-device-ping>${t('pingButton')}</button><p class="muted-text" id="device-ping-result" role="status" aria-live="polite"></p></div>`;
 }
 
 function renderSend(state) {
@@ -122,11 +161,21 @@ function renderSend(state) {
 
 function renderHistory(state) {
   if (!state.history.length) return `<div class="panel"><h2>${t('history')}</h2><div class="empty">${t('empty')}</div></div>`;
-  const rows = state.history.slice().reverse().map((entry) => `<tr><td>${escapeHtml(new Date(entry.at).toLocaleString(lang === 'fa' ? 'fa-IR' : 'en-US'))}</td><td dir="ltr">${escapeHtml(entry.to)}</td><td>${escapeHtml(entry.text)}</td><td><span class="status amber">${t('statusLocal')}</span></td></tr>`).join('');
-  return `<div class="panel"><div class="panel-title"><h2>${t('history')}</h2><span class="muted-text">${t('localOnly')}</span></div><div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('recipient')}</th><th>${t('message')}</th><th>${t('status')}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  const statusLabels = lang === 'fa'
+    ? { queued: 'در صف backend', dispatched: 'پذیرش broker', submitted: 'ارسال به مودم', accepted: 'پذیرش مودم', delivered: 'تحویل تأییدشده', failed: 'ناموفق', unknown: 'نامشخص', local_queued: 'محلی' }
+    : { queued: 'Backend queue', dispatched: 'Broker accepted', submitted: 'Submitted to modem', accepted: 'Modem accepted', delivered: 'Delivery confirmed', failed: 'Failed', unknown: 'Unknown', local_queued: 'Local' };
+  const rows = state.history.slice().reverse().map((entry) => `<tr><td>${escapeHtml(new Date(entry.at).toLocaleString(lang === 'fa' ? 'fa-IR' : 'en-US'))}</td><td dir="ltr">${escapeHtml(entry.to)}</td><td>${escapeHtml(entry.text)}</td><td><span class="status amber">${escapeHtml(statusLabels[entry.status] || statusLabels.unknown)}</span></td></tr>`).join('');
+  return `<div class="panel"><div class="panel-title"><h2>${t('history')}</h2></div><div class="table-wrap"><table><thead><tr><th>${t('date')}</th><th>${t('recipient')}</th><th>${t('message')}</th><th>${t('status')}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
 function createPreviewKey() { const bytes = crypto.getRandomValues(new Uint8Array(12)); return `local_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`; }
+function readPendingSend() { try { return JSON.parse(sessionStorage.getItem(pendingSendKey) || 'null'); } catch { return null; } }
+function writePendingSend(value) { try { sessionStorage.setItem(pendingSendKey, JSON.stringify(value)); } catch { /* the request still uses its in-memory idempotency key */ } }
+function clearPendingSend() { try { sessionStorage.removeItem(pendingSendKey); } catch { /* ignore unavailable browser storage */ } }
+async function sendFingerprint(payload) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(payload)));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 function renderApi(state) {
   const key = state.apiKey || '—';
   return `<div class="panel"><h2>${t('apiTitle')}</h2><p class="muted-text">${t('apiText')}</p><div class="api-key"><code id="local-api-key">${escapeHtml(key)}</code><button class="btn btn-small btn-ghost" data-generate-key>${t('generate')}</button>${key !== '—' ? `<button class="btn btn-small btn-ghost" data-copy-key>${t('copy')}</button>` : ''}</div><p class="muted-text" id="api-result" role="status" aria-live="polite"></p></div>`;
@@ -156,6 +205,33 @@ function renderDashboard(root, route) {
 
 function bindDashboardActions(route) {
   const state = readState();
+  const pingButton = document.querySelector('[data-device-ping]');
+  if (pingButton) pingButton.onclick = async () => {
+    const result = document.querySelector('#device-ping-result');
+    pingButton.disabled = true;
+    try {
+      const remote = await customerApi('/api/v1/devices/ping', '/api/local/devices/ping', {
+        method: 'POST', body: JSON.stringify({ device_id: state.device?.id }),
+      });
+      if (remote.mode !== 'production') { result.textContent = t('pingUnsupported'); return; }
+      if (!remote.ok) { result.textContent = remote.uncertain ? t('pingUnknown') : t('authError'); return; }
+      result.textContent = t('pingQueued');
+      const commandId = encodeURIComponent(remote.data.command_id);
+      const deviceId = encodeURIComponent(state.device.id);
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const status = await customerApi(`/api/v1/devices/ping-status?command_id=${commandId}&device_id=${deviceId}`, '/api/local/devices/ping-status');
+        if (!status.ok) { result.textContent = status.uncertain ? t('pingUnknown') : t('pingWaiting'); return; }
+        if (status.data.device_received) {
+          result.textContent = t('pingReceived');
+          await syncRemoteState();
+          return;
+        }
+        if (status.data.status === 'unknown') { result.textContent = t('pingUnknown'); return; }
+      }
+      result.textContent = t('pingWaiting');
+    } finally { pingButton.disabled = false; }
+  };
   const claimForm = document.querySelector('#claim-form');
   if (claimForm) claimForm.onsubmit = async (event) => {
     event.preventDefault();
@@ -178,11 +254,44 @@ function bindDashboardActions(route) {
     const result = document.querySelector('#local-send-result');
     if (!to) { result.textContent = t('recipientRequired'); return; }
     if (!text) { result.textContent = t('messageRequired'); return; }
-    const idempotencyKey = `web-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const remote = await customerApi('/api/v1/messages', '/api/local/messages', { method: 'POST', body: JSON.stringify({ to, text, device_id: state.device?.id, idempotency_key: idempotencyKey }) });
-    if (remote.available && !remote.ok) { result.textContent = t('authError'); return; }
-    state.history.push({ at: new Date().toISOString(), to, text, status: remote.data.message?.status || 'queued' });
-    saveState(state); result.textContent = t('localSaved'); sendForm.reset();
+    const button = sendForm.querySelector('button[type="submit"]');
+    const deviceId = state.device?.id || '';
+    const requestBody = { to, text, device_id: deviceId };
+    const fingerprint = await sendFingerprint(requestBody);
+    const pending = readPendingSend();
+    if (pending && pending.fingerprint !== fingerprint) {
+      result.textContent = t('requestUnknown');
+      return;
+    }
+    const idempotencyKey = pending?.idempotencyKey || `web-${crypto.randomUUID()}`;
+    writePendingSend({ idempotencyKey, fingerprint });
+    sendForm.dataset.idempotencyKey = idempotencyKey;
+    if (button) button.disabled = true;
+    let remote;
+    try {
+      remote = await customerApi('/api/v1/messages', '/api/local/messages', {
+        method: 'POST',
+        body: JSON.stringify({ ...requestBody, idempotency_key: idempotencyKey }),
+      });
+    } finally { if (button) button.disabled = false; }
+    if (remote.mode === 'production' && !remote.ok) {
+      if (remote.uncertain) result.textContent = t('requestUnknown');
+      else { clearPendingSend(); delete sendForm.dataset.idempotencyKey; result.textContent = t('authError'); }
+      return;
+    }
+    if (remote.mode === 'production' && remote.ok) {
+      clearPendingSend();
+      state.history.unshift({ at: remote.data.message?.created_at || new Date().toISOString(), to, text, status: remote.data.message?.status || 'queued' });
+      saveState(state);
+      sendForm.reset();
+      delete sendForm.dataset.idempotencyKey;
+      result.textContent = t('queuedServer');
+      await syncRemoteState();
+      return;
+    }
+    clearPendingSend();
+    state.history.push({ at: new Date().toISOString(), to, text, status: remote.data.message?.status || 'local_queued' });
+    saveState(state); result.textContent = t('localSaved'); sendForm.reset(); delete sendForm.dataset.idempotencyKey;
   };
   const settingsForm = document.querySelector('#settings-form');
   if (settingsForm) settingsForm.onsubmit = async (event) => {
@@ -192,7 +301,11 @@ function bindDashboardActions(route) {
     document.querySelector('#settings-result').textContent = t('localSaved');
   };
   const generate = document.querySelector('[data-generate-key]');
-  if (generate) generate.onclick = async () => { const remote = await customerApi('/api/v1/api-keys', '/api/local/api-keys', { method: 'POST', body: JSON.stringify({ name: 'Web dashboard key' }) }); state.apiKey = remote.ok ? remote.data.key : createPreviewKey(); saveState(state); app(); };
+  if (generate) generate.onclick = async () => {
+    const remote = await customerApi('/api/v1/api-keys', '/api/local/api-keys', { method: 'POST', body: JSON.stringify({ name: 'Web dashboard key' }) });
+    if (remote.mode === 'production' && !remote.ok) { document.querySelector('#api-result').textContent = t('authError'); return; }
+    state.apiKey = remote.ok ? remote.data.key : createPreviewKey(); saveState(state); app();
+  };
   const copy = document.querySelector('[data-copy-key]');
   if (copy) copy.onclick = async () => { await navigator.clipboard?.writeText(state.apiKey); document.querySelector('#api-result').textContent = t('copied'); };
   if (route === 'login' || route === 'register') return;
@@ -211,8 +324,13 @@ function app() {
 
 async function detectBackend() {
   const health = await localApi('/api/v1/health');
-  const nextMode = health.ok ? 'production' : 'local';
-  if (nextMode !== backendMode) { backendMode = nextMode; app(); }
+  if (health.status !== 404) productionApiConfirmed = true;
+  const nextMode = productionApiConfirmed ? 'production' : 'local';
+  if (nextMode !== backendMode) {
+    if (nextMode === 'production') enterProductionMode();
+    else backendMode = nextMode;
+    app();
+  }
 }
 
 window.addEventListener('hashchange', app);

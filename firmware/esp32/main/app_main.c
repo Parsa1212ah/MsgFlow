@@ -14,6 +14,9 @@
 #ifdef CONFIG_MSGFLOW_MQTT_SMS_TEST
 #include "mqtt_sms_test.h"
 #endif
+#ifdef CONFIG_MSGFLOW_MQTT_DEVICE_PING_TEST
+#include "mqtt_device_ping.h"
+#endif
 
 static const char *TAG = "startup";
 
@@ -32,6 +35,8 @@ void app_main(void)
              (int)esp_reset_reason());
 #ifdef CONFIG_MSGFLOW_WIFI_PROVISIONING
     ESP_LOGI(TAG, "stage=safety_policy first_boot_wifi_provisioning; no MQTT or modem operation");
+#elif defined(CONFIG_MSGFLOW_MQTT_DEVICE_PING_TEST)
+    ESP_LOGI(TAG, "stage=safety_policy opt_in_device_ping; no SIM800C or SMS operation");
 #elif defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
     ESP_LOGI(TAG, "stage=safety_policy panel_sms_test_waits_for_command; no SMS at boot");
 #elif defined(CONFIG_MSGFLOW_MQTT_TEST)
@@ -74,6 +79,9 @@ void app_main(void)
 #if defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
     ESP_LOGI("sim800c", "state=WAITING_FOR_PANEL_COMMAND sms_not_sent_at_boot=true");
     ESP_LOGI("at", "AT_preflight_and_SMS_only_after_valid_command; payloads_redacted");
+#elif defined(CONFIG_MSGFLOW_MQTT_DEVICE_PING_TEST)
+    ESP_LOGI("sim800c", "state=NOT_INITIALIZED device_ping_does_not_use_modem=true");
+    ESP_LOGI("at", "state=INACTIVE no_AT_commands_or_SMS=true");
 #elif defined(CONFIG_MSGFLOW_SMS_TEST)
     ESP_LOGI("sim800c", "state=SMS_TEST_PENDING bounded preflight and PDU submission configured");
     ESP_LOGI("at", "commands=AT,ATI,AT+CPIN?,AT+CREG?,AT+CSQ,AT+CMGF=0,AT+CMGS; payloads redacted");
@@ -104,9 +112,13 @@ void app_main(void)
     ESP_LOGI("mqtt_tls", "state=NOT_INITIALIZED client_not_implemented; DNS/TLS/auth not attempted");
 #endif
 #ifdef CONFIG_MSGFLOW_MQTT_SMS_TEST
-    ESP_LOGW(TAG, "stage=opt_in_mqtt_sms_test fixed_destination=REDACTED one_shot=true receipt_verification_required=true");
+    ESP_LOGW(TAG, "stage=opt_in_mqtt_sms_test dynamic_destination=REDACTED bounded_window=true receipt_verification_required=true");
     const esp_err_t result = msgflow_mqtt_sms_test_start();
     if (result != ESP_OK) ESP_LOGE("mqtt_sms_test", "PANEL_SMS_TEST_STOPPED: %s", esp_err_to_name(result));
+#elif defined(CONFIG_MSGFLOW_MQTT_DEVICE_PING_TEST)
+    ESP_LOGW(TAG, "stage=opt_in_device_ping one_command_window=true sms_and_modem_disabled=true");
+    const esp_err_t result = msgflow_mqtt_device_ping_test_start();
+    if (result != ESP_OK) ESP_LOGE("mqtt_device_ping", "DEVICE_PING_INCOMPLETE: %s", esp_err_to_name(result));
 #elif defined(CONFIG_MSGFLOW_SMS_TEST)
     ESP_LOGW(TAG, "stage=opt_in_sms_test physical receipt must be verified separately");
     esp_err_t result = board_sim800c_at_diagnostic();

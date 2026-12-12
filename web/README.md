@@ -2,6 +2,23 @@
 
 This directory contains the local reviewable website and customer-application frontend.
 
+## Customer SMS panel status - 2026-12-13
+
+When the production customer API is available, the customer app submits a
+tenant-authorized message to the API. HTTP 202 means the database queued the
+request; it is not modem acceptance or phone delivery. The live worker uses
+the transactional outbox and a device-scoped MQTT principal. An authenticated
+HTTPS request was published to the physical ESP32; the owner confirmed that
+the complete Persian multipart SMS reached the phone. The device reported
+`OUTCOME_UNKNOWN`, so the persisted status remains `unknown` despite the
+separate handset confirmation. Do not retry that command. The device still
+runs a bounded engineering profile rather than an always-on release image.
+The current `app.js` was backed up and deployed on the live site; its SHA-256
+matched a fresh HTTPS download. This confirms the public asset, not a browser
+rendering test.
+The device connection check returned a backend-confirmed PONG from the physical
+ESP32 through the authenticated public API, with no modem operation or SMS.
+
 Run without installing dependencies:
 
 ```powershell
@@ -30,19 +47,18 @@ This is a development foundation, not a production authentication, tenant,
 SMS, or device-ownership service. It must not be exposed to a LAN or deployed
 without the production security and data-model work described in the roadmap.
 
-The public site now includes Home, About, How it works, Features, Use cases,
+The public site includes Home, About, How it works, Features, Use cases,
 Hardware, Security, API introduction, Pricing, FAQ and Contact sections. It is
 Persian-first with an English switch, RTL/LTR direction changes, responsive
 layouts and accessible landmark/heading structure. The customer application
-shell includes local-preview flows for registration/login, dashboard, device
-claiming, editable SMS composition, local history, API-key presentation and
-account settings. Local actions are stored in browser `localStorage` only; they
-do not authenticate a customer, claim a production device or send an SMS.
+shell includes registration/login, dashboard, device claiming, editable SMS
+composition, history, API-key presentation and account settings. The local
+preview persists in browser `localStorage`; production account data, message
+history and the one-time API key remain in memory and are loaded from the API
+as needed. A page refresh discards a newly displayed production API key.
 
-The yellow local-preview banner is intentional. Production authentication,
-tenant data, device claiming, durable queues and customer SMS sending remain
-backend-dependent. The secure administrator diagnostic at `/admin` is a
-separate flow and must not be presented as the customer application.
+The yellow local-preview banner appears only when the production API is not
+available. The secure administrator diagnostic at `/admin` is a separate flow.
 
 ## Production customer backend
 
@@ -52,13 +68,21 @@ registration/login sessions, forced-RLS tenant queries, device-claim checks,
 idempotent message queue insertion with an outbox event, and one-time API key
 creation. The live service listens only on `127.0.0.1:8110`; the existing
 `smsrelay.ir` web service proxies `/api/v1/*` internally to it. The dashboard
-tries this API first and falls back to the local JSON backend only when the
-production endpoint is unavailable.
+tries this API first; it falls back to the local preview only when the API path
+returns 404 before a production API has been confirmed. Once the production API
+has responded, outages fail closed rather than writing to local preview state.
 
-The API queues messages and does not yet publish outbox events to MQTT. Device
-credential issuance, claim-code provisioning, outbox worker, delivery receipts,
-rate limits, email verification, password reset and backup/restore drills are
-explicit next milestones. Do not describe a queued message as handset delivery.
+The API writes messages and outbox events atomically. The active
+`customer-mqtt-worker.mjs` service handles device-scoped topics, five-minute
+expiry, presence gating, result deduplication, and terminal unknown outcomes
+without automatic republishing. Migrations 004 and 005, worker login, exact
+prototype-device ACL/principal and the matching firmware are deployed. The
+physical prototype was associated with the owner's organization by a
+one-off audited operator claim; retail one-time claim-code issuance remains
+unimplemented. The panel can submit a real SMS request, but the firmware
+listens for only a five-minute test window after boot. A backend queue response
+proves only database acceptance. Rate limits, email verification, password
+reset, credential rotation and a backup/restore drill remain open.
 
 ## One-shot hardware SMS test panel
 

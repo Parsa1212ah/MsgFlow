@@ -1,0 +1,24 @@
+[Unit]
+Description=SMSRelay customer MQTT outbox worker
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aschkan
+Group=aschkan
+WorkingDirectory=/opt/smsrelay-customer-api
+EnvironmentFile=/etc/smsrelay-customer-worker.env
+ExecStart=/usr/local/bin/node /opt/smsrelay-customer-api/customer-mqtt-worker.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadOnlyPaths=/opt/smsrelay-customer-api
+
+[Install]
+WantedBy=multi-user.target

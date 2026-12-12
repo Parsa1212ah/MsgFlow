@@ -88,6 +88,14 @@ config MSGFLOW_SETUP_AP_PASSWORD
     string "Setup AP password (local sdkconfig only, 8-63 characters)"
     default ""
     depends on MSGFLOW_WIFI_PROVISIONING
+config MSGFLOW_WIFI_SETUP_FORCE_AP
+    bool "Force setup AP until Wi-Fi has been saved"
+    default n
+    depends on MSGFLOW_WIFI_PROVISIONING
+    help
+        Engineering recovery switch. Starts the WPA2 setup AP even if STA
+        credentials exist. Saving credentials marks setup complete so the
+        next boot tests STA instead of reopening the AP. Does not erase NVS.
 endmenu
 
 menu "MsgFlow MQTT/TLS diagnostic"
@@ -149,14 +157,25 @@ config MSGFLOW_MQTT_SNTP_TIMEOUT_MS
     default 15000
     depends on MSGFLOW_MQTT_TEST
 config MSGFLOW_MQTT_SMS_TEST
-    bool "Wait for one staged MQTT command to send the fixed test SMS"
+    bool "Wait for staged MQTT SMS commands during the bounded test window"
     depends on MSGFLOW_MQTT_TEST && MSGFLOW_BOARD_CONFIRMED && MSGFLOW_MODEM_WIRING_VERIFIED && !MSGFLOW_MODEM_DISCONNECTED && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_SMS_TEST
     default n
     help
-        Test-only command path. The device does not send at boot; it waits for
-        one authenticated MQTT command, runs AT preflight, then sends the fixed
-        Persian PDU message to MSGFLOW_SMS_TEST_DESTINATION. A persistent
-        journal prevents replay/resend. Modem acceptance is not handset receipt.
+        Test-only command path. The device does not send at boot. It accepts
+        version-1 sms.send commands from its MAC-scoped MQTT topic, validates
+        expiry and Iranian E.164 destination, and sends UCS-2 PDU messages.
+        A persistent bounded journal prevents replay/resend. Modem acceptance
+        is not handset receipt. This profile needs a per-device MQTT principal
+        with publish/subscribe ACLs limited to that device's topics.
+config MSGFLOW_MQTT_DEVICE_PING_TEST
+    bool "Wait for one side-effect-free device.ping MQTT command"
+    depends on MSGFLOW_MQTT_TEST && !MSGFLOW_MQTT_SMS_TEST && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC && !MSGFLOW_UART_LOOPBACK
+    default n
+    help
+        Opt-in, bounded MQTT command-path check. Uses the MAC-derived device
+        topic, rejects expired commands, and publishes device.ping.result.
+        Requires this device's own broker principal and matching topic ACLs.
+        No modem UART, PWRKEY, SIM, SMS or automatic background service runs.
 config MSGFLOW_DEVICE_ENROLLMENT
     bool "Authenticate this device to the customer API over HTTPS"
     depends on MSGFLOW_MQTT_TEST && !MSGFLOW_MQTT_SMS_TEST

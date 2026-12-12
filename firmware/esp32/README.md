@@ -79,45 +79,76 @@ acknowledged one publish; it does not validate SMS delivery or production
 device onboarding. See `docs/mqtt-staging-validation.md` for current server and
 hardware test status.
 
-## Local panel-to-device one-shot SMS test
+## Local customer-panel SMS command profile
 
-`MSGFLOW_MQTT_SMS_TEST` is a separate staging-only profile layered on the
-verified WSS diagnostic. At boot it connects to Wi-Fi and the configured broker,
-subscribes to one diagnostic command topic, and waits; it sends no SMS merely
-because it booted. The local web panel requires an explicit confirmation and
-can publish an administrator-selected Persian/Unicode message (validated to
-the firmware's bounded BMP/UCS-2 limit) to the locally configured,
-previously authorized test destination. The phone number and broker credentials
-are not committed. The panel test uses a persistent NVS journal; one accepted
-command consumes that test generation even if power is lost. The next reviewed
-panel-test build uses `msgflow_panel3`, leaving the previously consumed
-`msgflow_panel` journal and saved Wi-Fi NVS untouched. This creates one new
-one-shot attempt only; it is not a journal reset or a retry mechanism.
-After the Ctrl+Z submission boundary, the firmware never retries. It publishes
-`MODEM_ACCEPTED`, `OUTCOME_UNKNOWN`, `NOT_SUBMITTED`, or `DUPLICATE_REFUSED`;
-`MODEM_ACCEPTED` is not handset delivery confirmation.
+`MSGFLOW_MQTT_SMS_TEST` is a separate, bounded staging profile; SAFE_BOOT and
+the default image remain unchanged. It connects over WSS/TLS, uses the
+MAC-derived `esp32-<station MAC>` identity, subscribes only to
+`smsrelay/v1/devices/<uid>/commands`, and publishes events on that device's
+`events/device` and `events/message` topics. On connection it emits
+`device.online` on connect and every 30 seconds during its bounded session,
+allowing the customer worker to refresh last-seen status.
 
-This profile intentionally leaves the existing SAFE_BOOT/default and ordinary
-MQTT diagnostic profiles unchanged. The helper copies ignored staging settings
-without displaying them, enables only the explicit physical-test gates, and
-prompts for the previously authorized test destination only at build time.
-Run it from an activated ESP-IDF 5.5.2 PowerShell in this directory:
+The firmware accepts only the version-1 `sms.send` schema (`command_id`, `to`,
+`text`, and `expires_at`), with a valid UUID, an unexpired command no more than
+five minutes ahead, an Iranian mobile number normalized by the independent
+phone-normalization component, and bounded BMP/UCS-2 text. It uses SIM800C PDU
+mode and preserves multipart encoding. No SMS is sent at boot; it is sent only
+after a valid broker command. The device reports `MODEM_ACCEPTED`,
+`MODEM_REJECTED`, `OUTCOME_UNKNOWN`, or `NOT_SUBMITTED` in an `sms.result` event.
+`MODEM_ACCEPTED` means SIM800C returned `+CMGS` and final `OK`; it does not
+prove handset receipt.
+
+Before contacting the modem, a persistent NVS journal records the command ID,
+expiry, event ID and result state; it does not store the recipient or message.
+The journal remembers up to 32 still-valid commands. Any duplicate command ID
+reuses the stored result and never resubmits; backend idempotency rejects
+changed-content reuse. The irreversible
+submission boundary is committed before Ctrl+Z; any later uncertainty is
+reported as `OUTCOME_UNKNOWN`. A command-ID conflict is suppressed. Commands
+are checked again at that boundary so an expired command cannot start modem
+submission. The profile keeps the MQTT session open for its bounded configured
+window and can process sequential commands; the customer worker dispatches at
+most one in-flight SMS per device.
+
+Use the ignored `sdkconfig.mqtt` and `sdkconfig.paneltest` files only. Configure
+a unique device MQTT principal and ACL for this exact device's command and event
+topics; the flash helper refuses to flash if the device principal matches the
+shared diagnostic principal. The database migration, customer worker, broker
+ACLs and device credentials must be deployed and verified separately before a
+physical run. They are active for the one claimed prototype, not provisioned
+for a retail fleet.
+
+From an activated ESP-IDF 5.5.2 PowerShell in this directory:
 
 ```powershell
 ./paneltest.ps1 prepare
-$env:MSGFLOW_TEST_DESTINATION = Read-Host "Authorized test destination (local only)"
+notepad ./sdkconfig.paneltest
 ./paneltest.ps1 build
 ./paneltest.ps1 flash-monitor
 ```
 
-Only flash this explicitly gated profile with the verified ESP32/SIM800C wiring
-and a powered modem. The test image subscribes after TLS/MQTT setup and must be
-online before an admin panel's one-shot button is used. Check the serial log
-for the subscription acknowledgement before confirming a real SMS. The admin
-panel masks the fixed recipient and requires separate device-readiness and
-SMS confirmations. After collecting sanitized logs, restore the SAFE_BOOT
-image; do not erase NVS to repeat the test without reviewing the uncertain-send
-risk.
+`prepare` copies local MQTT settings and enables explicit board/wiring gates.
+Set a unique per-device MQTT username/password in the ignored panel profile.
+The build requires no fixed destination or message; the customer panel
+supplies those in each authenticated command. Flashing this profile enables
+real SMS only after an MQTT `sms.send` arrives. Keep the approved wiring and
+powered modem. Never erase the new `smsrelay_sms` NVS namespace to repeat a
+command; expiry cleanup is automatic after trusted time is available. Restore
+SAFE_BOOT after physical testing.
+
+Physical verification on 2026-12-13: the opt-in panel-test image was flashed to
+COM5 with image hash checks. The attached ESP32 announced `device.online` to
+the live worker. One customer HTTPS request reached the device; it reported
+`OUTCOME_UNKNOWN` after modem submission. The owner confirmed that the complete
+Persian multipart SMS arrived on the phone. Echoed long PDU data is a possible
+reason for the missing modem acknowledgement; the SMS path now requires `ATE0`
+before `AT+CMGF=0`. The active image also accepts a strict `device.ping`
+command and publishes PONG on the device event topic without accessing UART1.
+It built at 0xf92b0 bytes, was flashed with hash verification and returned a
+backend-confirmed PONG through the public HTTPS API. No second SMS has verified the
+`ATE0` hypothesis. The current 1 MiB app slot has only 3% free, so this is not
+an OTA-ready or production image. No SMS is automatically resent.
 
 ## First-boot AP configuration page
 
@@ -152,6 +183,22 @@ The opt-in `sdkconfig.enrollment.defaults` image performs a finite HTTPS device 
 The bootstrap bearer is generated per prototype, stored only as a SHA-256 digest in `app.device_credentials`, is restricted to that device UID and expires quickly. Its hello operation is deliberately retryable until expiration so a dropped HTTPS response cannot strand the board. The token is passed via the local `MSGFLOW_DEVICE_BOOTSTRAP_TOKEN` build environment and written into an ignored generated header inside the build directory; do not share the build directory or firmware image. The endpoint accepts no modem commands and exposes no tenant data. The MQTT step still uses the existing staging diagnostic broker credential in ignored local `sdkconfig.mqtt`; it is not a per-device production identity.
 
 The test procedure, result interpretation and production gaps are tracked in [device enrollment validation](../../docs/device-enrollment-validation.md). A successful hello proves TLS and possession of this temporary bootstrap only; a successful MQTT diagnostic proves the staging broker accepted one health publish. Neither enables customer SMS dispatch.
+
+## Opt-in harmless MQTT device ping
+
+An isolated `MSGFLOW_MQTT_DEVICE_PING_TEST` profile is available to validate the first inbound customer command without touching SIM800C. It derives the same `esp32-<station MAC>` identity as the HTTPS hello, subscribes only to `smsrelay/v1/devices/<uid>/commands`, accepts one version-1 `device.ping` command with a valid UUID and future expiry, and publishes `device.ping.result` with QoS 1 to the device event topic. It requires trusted time and WSS certificate validation. It does not initialize UART1, PWRKEY or the modem and cannot send SMS. The command is side-effect-free, so this one-shot diagnostic does not use the irreversible SMS journal.
+
+Use the separate ignored `sdkconfig.device-ping` profile. The preparation script copies the existing MQTT configuration but does not print credentials. Replace its MQTT username/password with a unique per-device principal and ensure the broker ACL permits only that device's command subscription and event publication. The flash actions refuse to run while the profile still shares the MQTT diagnostic username or password:
+
+```powershell
+.\deviceping.ps1 prepare
+notepad .\sdkconfig.device-ping
+.\deviceping.ps1 build
+```
+
+Before a physical run, the server must have the unapplied customer worker migration, worker login and verified ACLs; the worker must be configured and running; the device must already be registered/claimed and online. To refresh backend presence in this one-shot image, enable the optional HTTPS enrollment setting and build with a valid short-lived `MSGFLOW_DEVICE_BOOTSTRAP_TOKEN` for this exact MAC-derived identity. That hello does not claim ownership or mint MQTT credentials. Do not use shared diagnostic credentials for a customer-device test.
+
+Only after those server-side prerequisites are verified, flash with `.\deviceping.ps1 flash-monitor`. A device log `DEVICE_PING_PASS` requires the result publish PUBACK; it does not mean the backend received it. Confirm the matching `device.ping.result` event in the worker/backend logs. This profile is opt-in and was compiled locally, not flashed or physically tested. SAFE_BOOT and the existing diagnostic profile remain unchanged.
 
 Future driver logging contract: allowlisted command labels (not full AT strings), transaction sequence, duration, byte counts, parsed OK/ERROR/CME/CMS numeric result and timeout stage only. Never dump raw modem responses/URCs, command parameters, SIM identifiers, phone numbers, SMS/PDU content, PINs, SSIDs/passwords, claim codes, tokens, private keys or MQTT payloads. Wi-Fi/MQTT/TLS adapters must log sanitized state/reason codes and validation outcomes at their actual event boundaries; failed or unattempted TLS must never be reported as authenticated. Do not enable verbose vendor transport logs without reviewing their secret exposure.
 

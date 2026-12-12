@@ -1,8 +1,34 @@
-# ESP32 firmware readiness — 2026-12-12
+# ESP32 firmware readiness — updated 2026-12-13
+
+## Latest physical prototype result
+
+The opt-in customer panel-test image is on the physical ESP32 at COM5. After
+the authorized server applied migrations 004/005 and enabled a device-scoped
+MQTT principal, the device announced online status and received one customer
+SMS command from the public HTTPS API. The MQTT worker published the command
+once; the modem result event was `OUTCOME_UNKNOWN`. The owner separately
+confirmed that the complete Persian multipart SMS reached the phone. The
+database deliberately retains `unknown` because no definitive modem
+`+CMGS`/final `OK` record was captured. The request was not resent.
+
+A long echoed PDU may have overflowed the bounded AT response line parser.
+The SMS path now requires a successful `ATE0` before PDU mode. The revised
+panel image built and flashed with hash verification; a fresh online event
+confirmed Wi-Fi/TLS/MQTT reconnection. The active image also handles a strict
+`device.ping` command without touching the modem. Its final 0xf92b0-byte
+build was flashed with hash verification; the server returned
+`status=pong, device_received=true` for the physical ESP32. There has been no second SMS to
+verify the `ATE0` hypothesis. SAFE_BOOT/default gates remain unchanged.
+
+This remains a five-minute opt-in test session, not a continuous gateway.
+The current 1 MiB app partition has 3% free and no OTA slots; a verified
+4 MiB data-preserving partition migration, durable lifecycle/reconnect,
+secure retail provisioning/claiming and recovery testing are release blockers.
+The point-in-time records below are retained as historical evidence.
 
 ## Current status
 
-MsgFlow has a buildable ESP-IDF 5.5.2 firmware base for the approved ESP32 + SIM800C prototype. It is **not yet production-complete**. SAFE_BOOT remains the default configuration; the physical board currently has the opt-in MQTT diagnostic image loaded at the user's request. The modem and SMS paths remain opt-in engineering profiles, and the cloud path is still a one-shot staging diagnostic.
+MsgFlow has a buildable ESP-IDF 5.5.2 firmware base for the approved ESP32 + SIM800C prototype. It is **not yet production-complete**. SAFE_BOOT remains the default configuration; the physical board currently has the opt-in customer panel-test image loaded at the user's request. The modem and SMS paths remain opt-in engineering profiles.
 
 ## Implemented in this update
 
@@ -25,9 +51,9 @@ Existing number normalization, UCS-2 PDU segmentation, SAFE_BOOT diagnostics, an
 - Physical COM5 read-only AT diagnostic on the refactored shared engine: `AT` returned OK, `AT+CPIN?` reported READY, `AT+CREG?` reported home registration (`stat=1`), `AT+CSQ` reported `rssi=15, ber=0`, and the diagnostic ended with `AT_DIAGNOSTIC_PASS`. The `ATI` identification was redacted. This verifies the bounded UART transaction path and current SIM/network readiness, not SMS delivery.
 - Restored and observed the `build-safe` image on COM5 after the AT diagnostic. Captured SAFE_BOOT logs confirmed no UART/modem/network initialization and no hardware pin writes. The board output reported 4 MiB detected flash while the image remains configured for 2 MiB; no flash-size or partition setting was changed.
 - Added a privacy-preserving directed scan to the MQTT diagnostic: it compares only the saved SSID, reports match count/RSSI, and never logs the SSID or unrelated nearby networks. `build-mqtt` passed at 960,048 bytes, leaving 8% in the current 1 MiB app slot.
-- Physical MQTT diagnostic attempt on COM5 loaded Wi-Fi credentials from NVS, found zero matching APs, then reported disconnect reason 201 (`NO_AP_FOUND`) and timed out after about 30 seconds. The failure occurred before trusted-time sync, DNS, TLS, or MQTT. Wi-Fi credentials were not erased or changed. The MQTT diagnostic image remains on the board; SAFE_BOOT was not flashed back per the user's latest instruction.
+- An earlier physical MQTT diagnostic attempt found zero APs and stopped before DNS/TLS/MQTT. After the user provisioned an available Wi-Fi network, a subsequent COM5 run loaded saved credentials from NVS, found one matching AP (`-61 dBm`), connected and received DHCP. Trusted-time sync passed; the certificate bundle validated the broker certificate; WSS MQTT 3.1.1 connected; the QoS 1 diagnostic publish received `PUBLISH_ACK`; firmware reported `MQTT_DIAGNOSTIC_PASS`. The 960,048-byte diagnostic image was flashed with hash verification; modem and SMS remained disabled. The bounded one-shot test intentionally stopped Wi-Fi after broker acknowledgement. The MQTT diagnostic image remains on the board; SAFE_BOOT was not flashed back.
 
-The current-engine AT path has been physically exercised. The latest Wi-Fi/MQTT HIL attempt was blocked before internet access because the saved network was not visible; it does not prove DNS/TLS/MQTT failure. No SMS was transmitted with the refactored engine. The earlier user-confirmed SMS receipt applies to the previous firmware run, not to this engine build; current-engine SMS acceptance and handset delivery remain unverified.
+The current-engine AT path has been physically exercised, and the latest one-shot Wi-Fi/MQTT HIL test passed through QoS 1 broker acknowledgement. This does not verify device enrollment/ACLs, dashboard processing, inbound command delivery, or persistent reconnect behavior. No SMS was transmitted with the refactored engine. The earlier user-confirmed SMS receipt applies to the previous firmware run, not to this engine build; current-engine SMS acceptance and handset delivery remain unverified.
 
 ## Production blockers
 
@@ -35,11 +61,11 @@ The current-engine AT path has been physically exercised. The latest Wi-Fi/MQTT 
 2. **Provisioning security:** current Wi-Fi setup is a lab SoftAP/HTTP flow and stores Wi-Fi credentials in ordinary NVS. A production onboarding build needs the approved device-claiming process, protected storage, physical-presence rules, and lifecycle handling.
 3. **Flash and OTA layout:** prior board output detected 4 MiB physical flash, while the firmware image header is configured for 2 MiB. The current partition table still has one 1 MiB factory app and no OTA slots. The panel test image nearly fills that app partition. Do not enable OTA or change the flash-size setting until the exact board/flash is reverified and a data-preserving 4 MiB partition plan is reviewed.
 4. **SIM800 receive and lifecycle path:** the shared engine currently collects recognized URCs only while a transaction is being read. There is no continuous RX worker, production modem state machine, durable inbound-SMS processing, or cloud acknowledgement/reconciliation for SIM-stored messages.
-5. **Hardware validation:** the shared AT engine passed a bounded read-only diagnostic on COM5. Wi-Fi scan found no visible matching AP in the latest attempt; the board currently retains the opt-in MQTT diagnostic image. The prior physical SMS receipt does not verify this new common-engine SMS path. The exact board/carrier markings, safe 4 MiB partition/OTA capacity, and current-engine SMS handset delivery still require recorded evidence.
+5. **Hardware validation:** the shared AT engine passed a bounded read-only diagnostic and the current MQTT diagnostic passed on COM5. The prior physical SMS receipt does not verify this new common-engine SMS path. The exact board/carrier markings, safe 4 MiB partition/OTA capacity, and current-engine SMS handset delivery still require recorded evidence.
 
 ## Next milestones
 
-1. Make the saved 2.4 GHz Wi-Fi AP available or use the existing provisioning flow to configure an available network; rerun the MQTT diagnostic only after the target AP is visible. No credential erase or flash-size change is needed for this retry.
+1. Exercise MQTT reconnect and recovery under controlled Wi-Fi, DNS, and broker interruptions; the basic one-shot Wi-Fi/TLS/MQTT publish path now passed. No credential erase or flash-size change is needed.
 2. Run one authorized PDU SMS test using the current engine build; record modem result and separately confirm handset delivery and multipart reassembly. Preserve the existing one-shot NVS journal; do not erase it to repeat an uncertain test.
 3. Agree and implement a versioned backend/device contract for device credentials, tenant-scoped command and result topics, command expiry, deduplication, and status reconciliation. Until the broker and API provide unique device identities and ACLs, keep SMS dispatch out of the production runtime.
 4. Implement a continuous modem RX/URC task, typed SIM800C state machine, and durable inbound/outbound SMS journal against that contract; add host fault-injection tests around reset and reconnect boundaries.
@@ -47,3 +73,15 @@ The current-engine AT path has been physically exercised. The latest Wi-Fi/MQTT 
 6. Replace lab Wi-Fi provisioning with the approved secure browser onboarding design and test Wi-Fi loss, DNS loss, broker loss, power interruption, reset, and credential rotation.
 
 The protocol/server, physical flash configuration, and production credential lifecycle are external dependencies. Until these gates are closed, the deliverable is an engineering prototype firmware foundation, not a finished production device image.
+
+## Customer command integration status — 2026-12-12
+
+The customer API and MQTT worker define local `sms.send` and `device.ping` command paths with sanitized results. A separate opt-in ESP32 `device.ping` profile validates an inbound, unexpired ping and publishes its PONG result over the MAC-scoped MQTT topic; the customer panel can poll the matching command status. The implementation state below supersedes the earlier customer SMS integration notes in this report.
+
+### Current implementation update — 2026-12-12
+
+The ESP32 `MSGFLOW_MQTT_SMS_TEST` profile now implements the customer's version-1 `sms.send`/`sms.result` contract. It receives dynamic Iranian E.164 recipients and bounded text, checks five-minute expiry, sends UCS-2 PDU segments through the existing AT engine, and reports sanitized modem result events. It emits `device.online` on broker connect and every 30 seconds in the bounded session so the worker can refresh claimed-device presence. The worker serializes SMS dispatch per device.
+
+The firmware stores a 32-entry journal of active command/event IDs, expiry and result state. It does not persist recipient or message text. It durably reserves each command and commits the irreversible boundary before Ctrl+Z; any replay of a command ID reuses the saved outcome, and post-boundary uncertainty never resends. API idempotency rejects changed-content reuse of an idempotency key. This is a bounded test implementation, not a production modem lifecycle or full-time firmware service.
+
+Verification: ESP-IDF 5.5.2 panel-test build passed at 0xf8d10 bytes, with only 3% free in the current 1 MiB app partition. The default SAFE_BOOT build also passed at 0x29410 bytes, with 84% free. `npm test` passed 49/49 and `tests/test_firmware.py` passed its diagnostic/UART/AT host scenarios. The image was not flashed; no broker command, modem operation, SMS, or handset receipt was tested in this update. The existing user-confirmed SMS receipt pertains to an earlier firmware revision only. Migration 004, worker login/service, per-device MQTT credentials/ACLs and server worker remain undeployed. SAFE_BOOT/default behavior is unchanged.

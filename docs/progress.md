@@ -1,5 +1,117 @@
 # Progress report
 
+## 2026-12-13: live customer SMS path and physical receipt
+
+Backed up the dedicated `smsrelay` PostgreSQL database on the authorized
+Aschkan server, applied migrations 004 and 005, and started the separate
+customer MQTT worker. The worker has its own database/MQTT principals; the
+physical prototype has a distinct device MQTT principal and exact topic ACLs.
+The ESP32 MAC on COM5 matched the registered device UID. A one-off audited
+operator claim associated that prototype with the owner's organization; it is
+not the retail claim-code flow.
+
+The first HTTPS send request failed with database check violation `23514`.
+Inspection showed that the baseline E.164 regex used two literal backslashes;
+the failed transaction created zero message rows. Migration 005 corrected the
+constraint. A short-lived audited owner test session then submitted the same
+idempotency key once through `https://smsrelay.ir/api/v1/messages` (HTTP 202).
+The outbox published once, the device returned `OUTCOME_UNKNOWN`, and the
+database stored `unknown` with `MODEM_OUTCOME_UNKNOWN`. The owner separately
+confirmed that the complete Persian multipart SMS reached the destination
+phone. No automatic resend occurred. The test session was revoked and its
+temporary cookie deleted.
+
+The opt-in ESP-IDF panel-test firmware was rebuilt to require `ATE0` before
+PDU submission because an echoed long PDU may overflow the bounded AT response
+line buffer. This is a plausible cause, not a confirmed root cause. That image
+built and flashed with hash verification; a subsequent `device.online` event
+confirmed Wi-Fi/TLS/MQTT reconnection. The panel image then gained a strict,
+SMS-free `device.ping` handler and was rebuilt at 0xf92b0 bytes and flashed
+with hash verification. The live HTTPS ping route returned `status=pong` and
+`device_received=true` for the physical device. A UUID/text parameter type
+conflict in ping-status SQL was fixed and verified under the API database role
+before deployment. No second SMS has yet verified the modem-status correction.
+`npm test` passed 49/49 and
+`node --check web/app.js` passed. The customer frontend now keeps production
+account/message/API-key state in memory rather than browser `localStorage`.
+The frontend revision was copied to the existing public site with a dated
+backup; its SHA-256 matched a fresh HTTPS download from `smsrelay.ir/app.js`.
+
+The server root volume had roughly 1.5 GB free (97% used) at the deployment
+check. The current firmware remains a five-minute diagnostic window, the 1 MiB
+app slot is 97% full, and retail provisioning/claiming, credential lifecycle,
+OTA, recovery, rate limiting, backup restore, and carrier/device failure tests
+remain production gates. The historical entries below describe their own
+earlier point-in-time state.
+
+## 2026-12-12: live MQTT diagnostic passed
+
+After the user completed the SoftAP Wi-Fi setup, the MQTT-only diagnostic loaded the saved credentials from NVS. The first provisioning STA check received DHCP but timed out waiting for SNTP and reopened the setup AP. A subsequent run found the configured AP (`matching_ap_count=1`, strongest RSSI `-61 dBm`), connected and received DHCP. SNTP then passed; the certificate bundle validated the broker certificate; WSS MQTT 3.1.1 connected; a bounded QoS 1 health publish received `PUBLISH_ACK`, and firmware logged `MQTT_DIAGNOSTIC_PASS`.
+
+The MQTT diagnostic image (ESP-IDF 5.5.2, 960,048 bytes, 8% free in the current 1 MiB app slot) was flashed and verified on COM5. SMS and modem operation were disabled; only the diagnostic payload was published. The one-shot task then intentionally disconnected Wi-Fi and returned. This verifies the saved Wi-Fi credentials, trusted-time sync, broker TLS/WebSocket/MQTT connection, and QoS 1 broker acknowledgement. It does not verify production device enrollment/ACLs, a dashboard event, command delivery, SMS, or persistent reconnection. The MQTT diagnostic image remains on the board; SAFE_BOOT was not flashed back per the user's instruction.
+
+## 2026-12-12: shared SIM800C AT engine and readiness review
+
+Added the shared bounded UART1 AT transaction engine and connected the finite AT diagnostic and one-shot PDU SMS test to it. The engine recognizes modem terminals, CMGS prompt/reference/OK, preserves the no-retry rule after Ctrl+Z, and commits the NVS submission boundary before attempting Ctrl+Z. The panel test can report a definitive modem rejection separately from an unknown outcome. SAFE_BOOT remains the default. The opt-in read-only AT diagnostic was flashed to COM5 and physically passed; SAFE_BOOT was then flashed back and its no-peripheral/no-network startup was captured.
+
+Verification: ESP-IDF 5.5.2 builds passed for SAFE_BOOT, AT diagnostic, one-shot SMS, and panel-test profiles. The panel-test image uses 97% of the current 1 MiB app slot. `npm test` passed 32/32 and `tests/test_firmware.py` passed its host-mock AT/UART scenarios. Physical read-only AT results: AT OK, CPIN READY, CREG home (`stat=1`), CSQ `rssi=15, ber=0`; SAFE_BOOT was restored and observed after that run. An earlier MQTT attempt found no matching saved AP and stopped before DNS/TLS/MQTT; this was superseded by the successful live retest documented above. The current-engine PDU SMS test still needs a separately authorized HIL run and handset delivery confirmation.
+
+Production remains blocked on unique device credentials and broker ACLs, a matching tenant-scoped cloud command/result contract, secure Wi-Fi provisioning, continuous modem URC/inbox processing, and an OTA-capable flash layout. The board previously reported 4 MiB physical flash while the image remains configured for 2 MiB; flash settings and partition layout were not changed. Details and milestones: [firmware production readiness](firmware-production-readiness.md).
+
+## 2026-12-03: physical HTTPS stack failure identified
+
+The provisioning Wi-Fi image was flashed to the verified ESP32 on COM5. Wi-Fi+association, DHCP, SNTP and DNS all passed for `MsgFlow.relaynode.ir`, but the+main FreeRTOS task overflowed when the HTTPS/TLS request began. The failure was+reproducible before any HTTP response, so no HTTPS PASS is claimed. The Wi-Fi+and provisioning profiles now raise the ESP-IDF main task stack to 8192 bytes;
+the image must be rebuilt and retested before judging the server or certificate.
+
+## 2026-12-03: Wi-Fi recovery button validated
+
+Added the GPIO33 normally-open button flow to the provisioning image. A short
+press restarts the device; a held press for 10 seconds erases only the
+`msgflow_wifi` NVS namespace and restarts into the existing SoftAP setup.
+Physical validation was completed: the setup SSID appeared, credentials were
+entered from a phone, and the ESP32 restarted and reconnected to the new Wi-Fi
+(`Manzel`, IP `192.168.1.11`). DNS then resolved `MsgFlow.relaynode.ir` to
+`86.104.83.239`. HTTPS result was not claimed because a definitive PASS line
+was not captured in the final serial sample.
+
+## 2026-12-03: physical TLS failure traced to modem interception
+
+The Wi-Fi diagnostic was built and flashed to the ESP32 on COM5 without erasing
+NVS. Association, DHCP, SNTP and DNS passed. The ESP32 resolved the official
+hostname to Nexus (`188.212.243.217`), but the TLS peer certificate received on
+port 443 was not a RelayNode certificate: it had subject `CN=mediarouter.home`
+and issuer `CN=root.home, emailAddress=mobile@huawei.com`. Mbed TLS correctly
+rejected it with hostname-mismatch and untrusted-issuer flags. The modem's
+read-only status endpoint reported Huawei/MobinNet, connected status `901`,
+active SIM, signal 5/5, and operator DNS servers `10.104.88.8` and
+`10.104.88.9`. This is transparent HTTPS interception or captive-portal
+redirection on the ESP32's network path, not a RelayNode server-chain failure.
+
+TLS verification remains enabled; no Huawei certificate was trusted and no
+insecure bypass was introduced. Physical HTTPS success remains pending until
+the modem/operator path delivers the real RelayNode certificate (or the board
+is tested on a different unrestricted Internet connection). The diagnostic now
+logs the numeric DNS result to make future endpoint-path comparisons explicit.
+
+## 2026-12-02: explicit ISRG Root X2 firmware trust preparation
+
+The physical ESP32 passed Wi-Fi association, DHCP and DNS for
+`MsgFlow.relaynode.ir`, but ESP-IDF 5.5.2's legacy certificate-bundle verifier
+rejected the independently verified X2-terminated server chain on all three
+bounded attempts. Firmware now embeds the official self-signed ISRG Root X2 CA
+and configures this HTTPS request with `cert_pem`/`cert_len`, without the legacy
+bundle callback, leaf pinning, hostname bypass or other insecure TLS option.
+Mbed TLS date validation is enabled and a bounded SNTP step fails closed before
+HTTPS if trusted wall time cannot be established. Intentional `esp_wifi_stop()`
+no longer causes a reconnect attempt. Physical HTTPS retesting is pending; no
+flash or new hardware pass is claimed here.
+
+Verification passed with 11 TypeScript tests, 19 existing firmware/UART host
+scenarios and 22 Wi-Fi/time/TLS/DNS/HTTP host scenarios. The ESP-IDF 5.5.2
+Wi-Fi image built and linked from the existing `sdkconfig.wifi` at `0xddd50`
+bytes (13% of the current 1 MiB app partition free), with certificate-date
+validation enabled. The image was not flashed.
+
 ## 2026-12-02: verified server target and Wi-Fi diagnostic hardening
 
 Recorded `MsgFlow.relaynode.ir` as the configurable official server hostname.
@@ -204,3 +316,19 @@ Phase 0 review delivered; phase 2 software foundation started. Phase 1 procureme
 5. Qualify hardware in parallel once country, operator, available equipment and budget are known.
 
 No purchases, deployment, credentials, physical modem tests or live SMS sends occurred. MVP acceptance remains outstanding.
+
+## 2026-12-12: customer SMS outbox and MQTT worker foundation
+
+Implemented a local production-code path from the customer API to the transactional outbox and MQTT worker. The API validates device IDs and bounded BMP text, normalizes Iranian recipients, enforces tenant membership and send roles, applies five-minute command expiry, and uses an idempotency key tied to the same device, recipient and body. A retry with that key and changed content returns a conflict. A harmless `device.ping` route and worker contract now queue, expire, publish and record a device PONG separately from SMS. The worker uses device-specific command topics, recent-presence gating, QoS 1, bounded leases, a durable `publishing` state, result-event validation/deduplication, and terminal unknown outcomes after an uncertain publish or worker crash. Expired presence is marked offline; a device hello after successful ownership claim updates its presence.
+
+Updated the web panel to distinguish local preview from production API responses, label backend queue status accurately, preserve the idempotency key across an uncertain request in the browser session, prevent changed-content retries under the same key, and avoid silently falling back to local preview after the production API has been observed. Message history now shows backend, broker, modem and unknown statuses separately.
+
+This is not a production-ready customer SMS path: migration 004 and the worker are local only; no server or database migration was run; the systemd worker is not installed/enabled; broker device ACLs and per-device MQTT credentials are not provisioned; and the firmware does not yet implement customer `sms.send` or durable SMS command IDs/results. Added an opt-in ESP32 `device.ping` receiver; its local ESP-IDF build passed at 168,848 bytes (84% free in the current 1 MiB app slot). `npm test` passed 46/46 and `node --check` passed. The image was not flashed, no MQTT command or SMS was sent, and no PostgreSQL migration or live broker test was run. The admin one-shot SMS test remains separate and unchanged.
+
+## 2026-12-12: customer panel to ESP32 SMS command path
+
+Aligned the ESP32 panel-test firmware with the local customer worker's version-1 `sms.send` and `sms.result` topics and payloads. The device derives its MAC-scoped MQTT identity, announces/refreshes `device.online` during the bounded test session, validates UUID/schema/expiry and bounded BMP text, normalizes Iranian numbers independently, and sends UCS-2 PDU data only after a valid device-topic command. Results include a stable event ID, modem status, and `receipt_verified=false`; logs omit the recipient and text.
+
+Added a 32-entry, five-minute NVS command journal. It stores command/event IDs, expiry and result state, not recipient/message text. Any command ID replay returns the prior result without resubmitting; backend idempotency rejects changed-content reuse. The journal commits the irreversible boundary before Ctrl+Z, rechecks expiry there, reports uncertain post-boundary results without retry, and refuses commands if its active window is full. The worker now dispatches at most one SMS at a time per device, preventing concurrent modem commands. The panel flash helper blocks use of the shared diagnostic MQTT principal.
+
+Verification: ESP-IDF 5.5.2 `build-paneltest` passed; image is 0xf8d10 bytes with 3% free in the current 1 MiB app slot. `npm test` passed 49/49, including online-event parsing, per-device dispatch serialization and tenant-scoped presence recording; Node syntax checks and the PowerShell helper parse passed. `tests/test_firmware.py` passed the diagnostic/UART/AT host scenarios. A separate default `build-safe` passed at 0x29410 bytes (84% free), confirming SAFE_BOOT still builds with hardware gates disabled. This is a local engineering profile only. No flash, live broker publish, server/database change, modem command, SMS, or handset test was performed. Migration 004, worker/service credentials, device ACL/principal, and server-side worker remain unapplied/uninstalled. Production readiness still requires deployment review, ACL/device credential verification, a staged `device.online` + `device.ping` path, real panel command test, physical modem/handset verification, failure/reconnect tests, and partition capacity review. `build-paneltest` is too close to the current app partition for OTA and must not be treated as a release image.

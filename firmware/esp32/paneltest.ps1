@@ -46,16 +46,34 @@ if ($Action -eq "prepare") {
     exit 0
 }
 
+if ($Action -eq "flash" -or $Action -eq "flash-monitor") {
+    function Get-LocalSdkValue([string]$Path, [string]$Name) {
+        if (-not (Test-Path -LiteralPath $Path)) { return "" }
+        $prefix = "CONFIG_$Name=`""
+        $line = Get-Content -LiteralPath $Path | Where-Object { $_.StartsWith($prefix) } | Select-Object -First 1
+        if ($null -eq $line -or -not $line.EndsWith('"')) { return "" }
+        return $line.Substring($prefix.Length, $line.Length - $prefix.Length - 1)
+    }
+    $diagnosticUser = Get-LocalSdkValue $mqttConfig "MSGFLOW_MQTT_USERNAME"
+    $diagnosticPassword = Get-LocalSdkValue $mqttConfig "MSGFLOW_MQTT_PASSWORD"
+    $deviceUser = Get-LocalSdkValue $panelConfig "MSGFLOW_MQTT_USERNAME"
+    $devicePassword = Get-LocalSdkValue $panelConfig "MSGFLOW_MQTT_PASSWORD"
+    if ([string]::IsNullOrWhiteSpace($diagnosticUser) -or
+        [string]::IsNullOrWhiteSpace($diagnosticPassword) -or
+        [string]::IsNullOrWhiteSpace($deviceUser) -or
+        [string]::IsNullOrWhiteSpace($devicePassword)) {
+        throw "Flash blocked: configure nonempty staging and per-device MQTT credentials in ignored sdkconfig files."
+    }
+    if ($deviceUser -eq $diagnosticUser -or $devicePassword -eq $diagnosticPassword) {
+        throw "Flash blocked: the panel-test image must use a unique per-device MQTT principal, not the shared diagnostic credential."
+    }
+}
+
 Push-Location $projectDir
 try {
     $defaults = "sdkconfig.defaults;sdkconfig.mqtt.defaults;sdkconfig.paneltest.defaults"
     if ($Action -eq "build") {
-        $destination = $env:MSGFLOW_TEST_DESTINATION
-        if ([string]::IsNullOrWhiteSpace($destination)) {
-            $destination = Read-Host "Previously authorized test destination (local only)"
-        }
-        if ([string]::IsNullOrWhiteSpace($destination)) { throw "A test destination is required." }
-        & idf.py --no-ccache -B build-paneltest "-DSDKCONFIG=sdkconfig.paneltest" "-DSDKCONFIG_DEFAULTS=$defaults" "-DIDF_TARGET=esp32" "-DMSGFLOW_SMS_TEST_DESTINATION=$destination" build
+        & idf.py --no-ccache -B build-paneltest "-DSDKCONFIG=sdkconfig.paneltest" "-DSDKCONFIG_DEFAULTS=$defaults" "-DIDF_TARGET=esp32" build
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     } elseif ($Action -eq "flash") {
         & idf.py --no-ccache -B build-paneltest -p $Port flash
