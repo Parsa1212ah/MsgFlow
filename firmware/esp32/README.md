@@ -10,7 +10,7 @@ Baseline: installed ESP-IDF **5.5.2**, classic `esp32` compile target. Exact use
 
 Use the existing specification's [Conditional pin assignments](../../hardware/prototype/esp32-sim800c.md#conditional-pin-assignments), [Power and protection](../../hardware/prototype/esp32-sim800c.md#power-and-protection) and [Inspection evidence required](../../hardware/prototype/esp32-sim800c.md#inspection-evidence-required) sections as the single wiring authority. Firmware GPIO25/26 are a conditional test profile, not proof of header compatibility; GPIO27 PWRKEY control is not implemented. Do not infer extra pins from SDK defaults.
 
-Default image only reports nonsecret chip/flash/heap/reset diagnostics. It does not configure modem GPIO/UART, initialize networking, erase NVS or issue AT/SMS commands. `board_support` owns the optional finite UART jumper test. Phases Bâ€“F are not implemented.
+Default image only reports nonsecret chip/flash/heap/reset diagnostics. It does not configure modem GPIO/UART, initialize networking, erase NVS or issue AT/SMS commands. `board_support` owns the optional finite UART jumper test. The AT transaction engine and one-shot PDU SMS test now build as separate opt-in profiles; production MQTT, modem lifecycle, provisioning security and OTA remain incomplete. See the [firmware readiness report](../../docs/firmware-production-readiness.md).
 
 From an activated ESP-IDF 5.5.2 shell, in this directory:
 
@@ -169,7 +169,7 @@ The dedicated preset enables `MSGFLOW_BOARD_CONFIRMED`, `MSGFLOW_MODEM_WIRING_VE
 
 The diagnostic configures UART1 on GPIO25 TX and GPIO26 RX at 9600 baud, 8N1, without flow control. It sends `AT`, `ATI`, `AT+CPIN?`, `AT+CREG?`, and `AT+CSQ` in that order. Ordinary commands have a two-second response window and at most three attempts. Registration accepts home (`1`) or roaming (`5`), stops immediately on denied (`3`), and polls other valid states up to six times with five-second intervals. A SIM state other than READY stops the test without entering a PIN. It stops on timeout, UART failure, malformed response, `ERROR`, `+CME ERROR`, or `+CMS ERROR`, then deletes the UART driver and resets GPIO25/26. It never toggles PWRKEY, resets the modem, sends SMS, changes modem settings, or starts background operation.
 
-Logs include ESP-IDF timestamps, command labels, attempts, byte counts, timeouts, final `OK`/`ERROR`, allowlisted CPIN state, parsed CREG state, and parsed CSQ RSSI/BER values. ATI text and unexpected lines are redacted. `AT_DIAGNOSTIC_PASS` means the SIM was ready, registration was home or roaming, and all five commands completed; it does not prove SMS service.
+The diagnostic uses the shared UART1 transaction engine. Logs include ESP-IDF timestamps, allowlisted command labels, bounded attempts, terminal `OK`/modem errors, allowlisted CPIN state, parsed CREG state, and parsed CSQ RSSI/BER values. ATI text and unexpected lines are redacted. `AT_DIAGNOSTIC_PASS` means the SIM was ready, registration was home or roaming, and all five commands completed; it does not prove SMS service.
 
 With the verified hardware powered and the modem started, flash and monitor COM5:
 
@@ -188,7 +188,7 @@ idf.py -B build-safe -p COM5 flash monitor
 
 This is a manual Phase C engineering image, not production behavior. It retains the preflight AT/SIM/registration/signal checks, then uses SIM800C PDU mode (`AT+CMGF=0`) and UCS-2. The exact test text is 73 UCS-2 units and is encoded as two concatenated SMS-SUBMIT TPDUs (67 + 6 units). `AT+CMGS` receives the TPDU octet count excluding the SMSC-length octet. The firmware waits for the `>` prompt, writes the redacted PDU, sends Ctrl+Z once, then requires both `+CMGS: <reference>` and final `OK`. CMS/CME errors, malformed replies, UART errors and bounded prompt/result timeouts stop the sequence.
 
-The image never logs the destination, message or PDU. It never retries a segment after Ctrl+Z. Before the test begins it writes a one-shot journal in NVS; any later boot refuses to transmit again, including after an uncertain result or reset. Do not erase NVS merely to repeat a test: review the journal/result and unknown-outcome risk first.
+The image never logs the destination, message or PDU. It never retries a segment after Ctrl+Z. Before the test begins it writes a one-shot journal in NVS; immediately before Ctrl+Z it durably records the irreversible submission boundary. Any later boot refuses to transmit again, including after an uncertain result or reset. `MODEM_ACCEPTED` requires `+CMGS` and final `OK`; a definitive modem rejection and an uncertain result are reported separately. Do not erase NVS merely to repeat a test: review the journal/result and unknown-outcome risk first.
 
 From an activated ESP-IDF 5.5.2 PowerShell, use these single-line commands. The destination is supplied only to the local build and must not be committed:
 

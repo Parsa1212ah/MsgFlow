@@ -281,3 +281,14 @@ test('unknown outcome survives restart and resolves only from a matching valid d
   assert.equal(service.state.job.receiptVerified, false);
   assert.equal(publishes.length, 1);
 });
+
+test('records an explicit modem rejection without converting it to delivery success', async (t) => {
+  const { service } = await setup(t);
+  const commandId = 'c0ffee00-0000-4000-8000-000000000001';
+  service.state.job = { id: commandId, status: 'outcome_unknown', receiptVerified: false };
+  await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({
+    version: 2, command_id: commandId, status: 'MODEM_REJECTED', receipt_verified: false,
+  }));
+  assert.equal(service.state.job.status, 'modem_rejected');
+  assert.equal(service.state.job.receiptVerified, false);
+});

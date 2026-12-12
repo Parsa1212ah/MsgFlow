@@ -1,5 +1,6 @@
 set(board_support_sources
-    "board_support.c" "sim800c_uart.c" "sim800c_at_diagnostic.c" "sim800c_sms_test.c")
+    "board_support.c" "sim800c_uart.c" "sim800c_at_engine.c"
+    "sim800c_at_diagnostic.c" "sim800c_sms_test.c")
 set(board_support_embed_files)
 if(CONFIG_MSGFLOW_WIFI_TEST)
     list(APPEND board_support_sources "wifi_connectivity.c" "wifi_provisioning.c")

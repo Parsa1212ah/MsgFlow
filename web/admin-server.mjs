@@ -20,6 +20,7 @@ const CUSTOMER_API_MAX_BODY_BYTES = 32 * 1024;
 const ACTIVE_STATUSES = new Set(['queued', 'broker_accepted']);
 const DEVICE_STATUSES = new Map([
   ['MODEM_ACCEPTED', 'modem_accepted'],
+  ['MODEM_REJECTED', 'modem_rejected'],
   ['OUTCOME_UNKNOWN', 'outcome_unknown'],
   ['NOT_SUBMITTED', 'not_submitted'],
   ['DUPLICATE_REFUSED', 'duplicate_refused'],

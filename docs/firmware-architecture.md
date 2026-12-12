@@ -1,6 +1,10 @@
-# Firmware architecture and phase gates — revision 4
+# Firmware architecture and phase gates — revision 5
 
 **Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** [Approval record](decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
+
+## Implementation status — 2026-12-12
+
+This status supersedes earlier statements below that Phase B and Phase C had not started. A common bounded UART1 AT transaction engine now handles the opt-in modem diagnostic and one-shot Persian PDU transmission path. Host mocks exercise parser boundaries and modem outcomes. The SMS path journals before Ctrl+Z and will not automatically retry an uncertain submission. SAFE_BOOT remains the default and does not initialize modem/network hardware. The current implementation is still a prototype: production identity/ACLs, tenant-scoped command processing, inbound SMS reconciliation, secure Wi-Fi provisioning, OTA, and production reconnect supervision are incomplete. See the [firmware production readiness report](firmware-production-readiness.md) for verified builds and blockers.
 
 Revision 5 (2026-12-01) adds the [browser onboarding/security architecture](device-onboarding.md). Hardware choice and A–F gates remain unchanged. A prototype first-boot SoftAP form now exists for lab diagnostics, but the secure production provisioning requirements in revision 5 remain design-stage gates.
 
@@ -47,16 +51,16 @@ Phase F: watchdog/recovery limits, reconnect/power-cut fault injection, capacity
 
 | Phase | Deliverable | Gate |
 | --- | --- | --- |
-| A (current) | Buildable diagnostics, verified board/wiring/power, UART loopback | Both build configurations pass and A1–A6 physical evidence recorded |
-| B | Modular SIM800C AT engine, initialization, registration | Parser unit tests, timeout/URC tests, real SIM readiness + registration |
-| C (preparation) | One-shot outgoing Persian multipart diagnostic; later production send/receive | Codec/normalization tests and both images build; real receipt/reassembly still requires authorized HIL evidence |
+| A (physical gate pending) | SAFE_BOOT and finite diagnostics, verified board/wiring/power, UART loopback | Build passes and A1–A6 physical evidence recorded |
+| B (prototype engine implemented) | Shared bounded AT transactions and finite SIM/registration diagnostic; production state machine/idle URC receive remains open | Host parser tests and real SIM readiness + registration on the current engine build |
+| C (prototype transmission implemented) | One-shot outgoing Persian multipart PDU; production send/receive and durable cloud reconciliation remain open | Codec/normalization and fault tests; current-engine handset receipt/reassembly still requires HIL |
 | D | Wi-Fi and MQTT/TLS | Credential/hostname negative tests, reconnect tests, measured heap |
 | E | Device registration and cloud execution | Ownership/ACL isolation, durable command/result dedup end to end |
 | F | Recovery, OTA and integration hardening | Power-cut/soak/rollback evidence; production gates still apply |
 
 Onboarding subdivisions (planned, not started): D0 browser HTTPS/captive/expired-certificate feasibility; D1 local Wi-Fi/LED/button/storage; D2 outbound identity/trust; E1 claims/ACL/activation; E2 novice customer journey/tenant isolation; F reset/transfer/rotation. D0 is a release-blocking feasibility gate, not permission to bypass Phase A physical validation.
 
-Do not advance from A to B on a compiler success alone. The immediate AT-driver tasks are queued for B under the user's incremental strategy, not silently omitted.
+Do not treat compiler success as physical Phase A acceptance or production Phase B/C acceptance. The current shared transaction engine is test-profile code; production dispatch remains disabled pending backend identity, credential, ACL and command-contract work.
 
 Phase A wiring gate: resolve all items in the authoritative [inspection checklist](../hardware/prototype/esp32-sim800c.md#inspection-evidence-required), approve exact header mapping and translator/protection BOM, then execute A1–A6. Keep the [connection table](../hardware/prototype/esp32-sim800c.md#conditional-pin-assignments) in that original file; do not create competing pin maps in firmware or roadmap documents.
 

@@ -101,6 +101,7 @@ mqtt.on('message', (topic, bytes) => {
   job.receiptVerified = false;
   job.updatedAt = new Date().toISOString();
   if (event.status === 'MODEM_ACCEPTED') job.status = 'modem_accepted';
+  else if (event.status === 'MODEM_REJECTED') job.status = 'modem_rejected';
   else if (event.status === 'OUTCOME_UNKNOWN') job.status = 'outcome_unknown';
   else if (event.status === 'NOT_SUBMITTED') job.status = 'not_submitted';
   else if (event.status === 'DUPLICATE_REFUSED') job.status = 'duplicate_refused';
