@@ -24,6 +24,7 @@ static const char *TAG = "mqtt_tls";
 #define WIFI_CONNECTED_BIT BIT0
 #define MQTT_PUBLISHED_BIT BIT1
 #define MQTT_FAILED_BIT BIT2
+#define WIFI_STARTED_BIT BIT3
 
 static EventGroupHandle_t s_events;
 static esp_mqtt_client_handle_t s_client;
@@ -58,8 +59,8 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
 {
     (void)arg;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        ESP_LOGI(TAG, "wifi_event=STA_START action=connect");
-        (void)esp_wifi_connect();
+        ESP_LOGI(TAG, "wifi_event=STA_START action=targeted_scan");
+        xEventGroupSetBits(s_events, WIFI_STARTED_BIT);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         const wifi_event_sta_disconnected_t *event = data;
         ESP_LOGW(TAG, "wifi_event=DISCONNECTED reason=%u retry_policy=until_test_deadline",
@@ -70,6 +71,58 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         xEventGroupSetBits(s_events, WIFI_CONNECTED_BIT);
         ESP_LOGI(TAG, "wifi_event=GOT_IP");
     }
+}
+
+/* A directed scan diagnoses stale/missing saved credentials without logging
+ * the SSID or exposing unrelated nearby networks. Association is still tried
+ * when no beacon is found because hidden networks can answer directed probes. */
+static void scan_saved_access_point(char *ssid)
+{
+    wifi_scan_config_t scan = {0};
+    scan.ssid = (uint8_t *)ssid;
+    scan.show_hidden = true;
+    ESP_LOGI(TAG, "wifi_scan=START target_logged=false");
+    esp_err_t err = esp_wifi_scan_start(&scan, true);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "wifi_scan=FAILED error=%s association=still_attempted",
+                 esp_err_to_name(err));
+        return;
+    }
+
+    uint16_t count = 0;
+    err = esp_wifi_scan_get_ap_num(&count);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "wifi_scan=RESULT_COUNT_FAILED error=%s association=still_attempted",
+                 esp_err_to_name(err));
+        (void)esp_wifi_clear_ap_list();
+        return;
+    }
+
+    static wifi_ap_record_t records[16];
+    uint16_t captured = count < (uint16_t)(sizeof(records) / sizeof(records[0]))
+        ? count : (uint16_t)(sizeof(records) / sizeof(records[0]));
+    if (captured > 0) {
+        err = esp_wifi_scan_get_ap_records(&captured, records);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "wifi_scan=RECORDS_FAILED error=%s association=still_attempted",
+                     esp_err_to_name(err));
+            memset(records, 0, sizeof(records));
+            (void)esp_wifi_clear_ap_list();
+            return;
+        }
+    }
+
+    int8_t strongest_rssi = -127;
+    for (uint16_t i = 0; i < captured; ++i) {
+        if (records[i].rssi > strongest_rssi) strongest_rssi = records[i].rssi;
+    }
+    ESP_LOGI(TAG, "wifi_scan=COMPLETE matching_ap_count=%u strongest_rssi=%d target_logged=false",
+             (unsigned)count, (int)strongest_rssi);
+    if (count == 0) {
+        ESP_LOGW(TAG, "wifi_scan=TARGET_NOT_SEEN hidden_network_possible=true association=still_attempted");
+    }
+    memset(records, 0, sizeof(records));
+    (void)esp_wifi_clear_ap_list();
 }
 
 static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
@@ -167,6 +220,15 @@ static esp_err_t init_wifi(void)
     err = esp_wifi_set_mode(WIFI_MODE_STA);
     if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_STA, &config);
     if (err == ESP_OK) err = esp_wifi_start();
+    if (err == ESP_OK) {
+        const EventBits_t started = xEventGroupWaitBits(s_events, WIFI_STARTED_BIT,
+            pdFALSE, pdTRUE, pdMS_TO_TICKS(5000));
+        if ((started & WIFI_STARTED_BIT) == 0) err = ESP_ERR_TIMEOUT;
+    }
+    if (err == ESP_OK) {
+        scan_saved_access_point(ssid);
+        err = esp_wifi_connect();
+    }
     memset(password, 0, sizeof(password));
     memset(ssid, 0, sizeof(ssid));
     if (err != ESP_OK) return err;
