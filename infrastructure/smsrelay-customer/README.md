@@ -102,6 +102,12 @@ expiry after dispatch. The modem-uncertain status is not overwritten by this
 rule. The corrected worker file was installed with a matching SHA-256 hash and
 the service restarted successfully. A controlled delayed-result validation is
 still needed.
+See [device result reconciliation](../../docs/device-result-reconciliation.md)
+for the planned application-level acknowledgement and safe result replay.
+The worker's `SMSRELAY_RESULT_ACKS_ENABLED` setting defaults to off. Do not set
+it to `true` until the firmware has validated ack handling and durable result
+replay, and a controlled broker/ACL test has passed. The staged code is
+installed on the server but the setting is absent, so no result acks are sent.
 
 Still required before a retail release: one-time claim-code issuance and
 ownership transfer, credential rotation/revocation,

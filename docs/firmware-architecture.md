@@ -1,5 +1,26 @@
 # Firmware architecture and phase gates — revision 5
 
+## Current prototype state — 2026-12-13
+
+The approved ESP32 + SIM800C prototype now connects to the live customer
+broker over verified WSS/TLS with a distinct device principal and exact topic
+ACLs. A physical customer HTTPS command reached the ESP32 and its two-part
+Persian PDU submission returned `+CMGS` and final `OK` for both parts. The
+backend recorded modem acceptance, not handset delivery. The receiving old
+keypad phone displayed incomplete text; complete reassembly remains
+unverified. The production PDU encoder passed independent host decoding for
+that 82-character vector and boundary lengths. SAFE_BOOT remains the default;
+the active command profile is a five-minute opt-in prototype.
+
+The next reliability boundary is application-level result acknowledgement and
+replay, specified in [device result reconciliation](device-result-reconciliation.md).
+The cloud must commit a result before acknowledging it; device reconnects may
+replay the result event with the same ID but must never resubmit an SMS whose
+modem outcome is uncertain. Continuous operation, secure retail claiming,
+encrypted provisioning, inbound SMS and OTA remain release gates. Historical
+implementation notes below describe their stage at the time and are superseded
+where this current-status section differs.
+
 **Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** [Approval record](decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
 
 ## Implementation status — 2026-12-12

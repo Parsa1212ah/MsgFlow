@@ -10,6 +10,10 @@ be responsible, and asked development to continue. Complete handset reassembly
 is **unverified**. The production PDU encoder passed a new independent host
 decode test of this vector and boundary lengths; no SMS was resent. The
 temporary test session has been revoked. See [progress](progress.md).
+The next durable-result milestone is specified in
+[device result reconciliation](device-result-reconciliation.md); its
+application-level ack publisher is staged behind a default-off server switch;
+device acknowledgement handling and replay are not implemented yet.
 
 The opt-in customer panel-test image is on the physical ESP32 at COM5. After
 the authorized server applied migrations 004/005 and enabled a device-scoped

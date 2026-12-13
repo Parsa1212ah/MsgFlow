@@ -375,10 +375,11 @@ export class CustomerMqttRepository {
 }
 
 export class CustomerMqttWorker {
-  constructor({ repository, mqtt, logger = console }) {
+  constructor({ repository, mqtt, logger = console, enableResultAcks = false }) {
     this.repository = repository;
     this.mqtt = mqtt;
     this.logger = logger;
+    this.enableResultAcks = enableResultAcks;
   }
 
   async dispatchBatch() {
@@ -411,6 +412,22 @@ export class CustomerMqttWorker {
     const result = await this.repository.recordDeviceEvent(event);
     if (result.accepted) this.logger.info(`customer_mqtt device_event=recorded status=${event.status} duplicate=${Boolean(result.duplicate)}`);
     else this.logger.warn(`customer_mqtt device_event=rejected reason=${result.reason}`);
+    if (result.accepted && event.kind === 'sms' && this.enableResultAcks) {
+      const ackTopic = `smsrelay/v1/devices/${event.deviceUid}/commands`;
+      const ack = JSON.stringify({
+        version: 1,
+        type: 'sms.result.ack',
+        command_id: event.commandId,
+        event_id: event.eventId,
+      });
+      try {
+        await this.mqtt.publishQos1(ackTopic, ack);
+        this.logger.info('customer_mqtt result_ack=broker_accepted database_committed=true');
+      } catch (error) {
+        // The device must keep the same result event and ask again later.
+        this.logger.error(`customer_mqtt result_ack=unconfirmed error=${safeErrorCode(error)}`);
+      }
+    }
     return result;
   }
 }
@@ -452,7 +469,9 @@ async function run() {
   while (running) {
     const mqtt = new MqttWssClient(mqttConfig);
     currentClient = mqtt;
-    const worker = new CustomerMqttWorker({ repository, mqtt });
+    const worker = new CustomerMqttWorker({
+      repository, mqtt, enableResultAcks: process.env.SMSRELAY_RESULT_ACKS_ENABLED === 'true',
+    });
     mqtt.on('message', (topic, bytes) => {
       worker.handleMessage(topic, bytes).catch((error) => {
         console.error(`customer_mqtt device_event=processing_failed error=${safeErrorCode(error)}`);

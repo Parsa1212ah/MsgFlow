@@ -33,6 +33,15 @@ byte-for-byte SHA-256 match and an on-server backup. The worker and API services
 were active after restart. A controlled delayed-result test is still needed
 before that rare branch's live behavior can be claimed.
 
+A separate application-level `sms.result.ack` publisher is now staged behind
+the default-off `SMSRELAY_RESULT_ACKS_ENABLED` switch. Host tests verify that
+the worker commits before ack, reacks identical duplicates, suppresses acks
+for rejected events and preserves committed results on ack-publish failure.
+The staged code was installed on the server with a matching SHA-256 hash and
+the worker restarted active; its flag remains off. Firmware journal
+acknowledgement and result replay must be implemented and tested before
+enabling this protocol.
+
 ## 2026-12-13: live customer SMS path and physical receipt
 
 Backed up the dedicated `smsrelay` PostgreSQL database on the authorized

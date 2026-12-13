@@ -205,3 +205,58 @@ test('worker validates and records device result events without logging payloads
   assert.ok(calls[1].includes('device_event=recorded'));
   assert.ok(!calls[1].includes(payload));
 });
+
+test('result acknowledgement follows DB commit, reacks duplicates and never acks rejected events', async () => {
+  const calls = [];
+  const outcomes = [
+    { accepted: true, duplicate: false },
+    { accepted: true, duplicate: true },
+    { accepted: false, reason: 'EVENT_ID_CONFLICT' },
+  ];
+  const repository = {
+    async recordDeviceEvent() {
+      calls.push('db_committed');
+      return outcomes.shift();
+    },
+  };
+  const mqtt = {
+    async publishQos1(topic, body) {
+      calls.push(['ack', topic, JSON.parse(body)]);
+    },
+  };
+  const logger = { info() {}, warn() {}, error() {} };
+  const worker = new CustomerMqttWorker({ repository, mqtt, logger, enableResultAcks: true });
+  const topic = `smsrelay/v1/devices/${deviceUid}/events/message`;
+  const payload = Buffer.from(JSON.stringify({
+    version: 1, type: 'sms.result', event_id: eventId,
+    command_id: messageId, status: 'MODEM_ACCEPTED', receipt_verified: false,
+  }));
+  assert.equal((await worker.handleMessage(topic, payload)).accepted, true);
+  assert.deepEqual(calls, ['db_committed', ['ack', `smsrelay/v1/devices/${deviceUid}/commands`, {
+    version: 1, type: 'sms.result.ack', command_id: messageId, event_id: eventId,
+  }]]);
+  assert.deepEqual(await worker.handleMessage(topic, payload), { accepted: true, duplicate: true });
+  assert.equal(calls.filter((call) => Array.isArray(call)).length, 2);
+  assert.deepEqual(await worker.handleMessage(topic, payload), { accepted: false, reason: 'EVENT_ID_CONFLICT' });
+  assert.equal(calls.filter((call) => Array.isArray(call)).length, 2);
+});
+
+test('ack publish failure retains the committed result for later identical replay', async () => {
+  const errors = [];
+  const worker = new CustomerMqttWorker({
+    repository: { async recordDeviceEvent() { return { accepted: true, duplicate: false }; } },
+    mqtt: { async publishQos1() { throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); } },
+    logger: { info() {}, warn() {}, error(message) { errors.push(message); } },
+    enableResultAcks: true,
+  });
+  const payload = Buffer.from(JSON.stringify({
+    version: 1, type: 'sms.result', event_id: eventId,
+    command_id: messageId, status: 'MODEM_ACCEPTED', receipt_verified: false,
+  }));
+  assert.deepEqual(await worker.handleMessage(
+    `smsrelay/v1/devices/${deviceUid}/events/message`, payload,
+  ), { accepted: true, duplicate: false });
+  assert.equal(errors.length, 1);
+  assert.ok(errors[0].includes('result_ack=unconfirmed'));
+  assert.ok(!errors[0].includes(messageId));
+});
