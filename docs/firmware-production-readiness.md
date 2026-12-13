@@ -10,19 +10,20 @@ be responsible, and asked development to continue. Complete handset reassembly
 is **unverified**. The production PDU encoder passed a new independent host
 decode test of this vector and boundary lengths; no SMS was resent. The
 temporary test session has been revoked. See [progress](progress.md).
-The next durable-result milestone is specified in
-[device result reconciliation](device-result-reconciliation.md); its
-application-level ack publisher is staged behind a default-off server switch;
-device acknowledgement handling and replay are not implemented yet.
+The firmware now replays journaled results without modem access, validates the
+server's application ack, and stores the ack in NVS. A server restart/replay
+and a controlled ESP32 reboot both passed; after reboot, NVS reported no
+pending results. No SMS was sent during this recovery test. Full evidence is in
+[device result reconciliation](device-result-reconciliation.md).
 
-The opt-in customer panel-test image is on the physical ESP32 at COM5. After
-the authorized server applied migrations 004/005 and enabled a device-scoped
-MQTT principal, the device announced online status and received one customer
-SMS command from the public HTTPS API. The MQTT worker published the command
-once; the modem result event was `OUTCOME_UNKNOWN`. The owner separately
-confirmed that the complete Persian multipart SMS reached the phone. The
-database deliberately retains `unknown` because no definitive modem
-`+CMGS`/final `OK` record was captured. The request was not resent.
+An earlier opt-in customer panel-test run received one SMS command through the
+public HTTPS API. The MQTT worker published it once and the modem result was
+`OUTCOME_UNKNOWN`; at that time, the owner reported complete receipt. In the
+later test recorded above, the old keypad phone displayed incomplete text.
+Because those handset observations conflict and modem outcome evidence differed
+between runs, full multipart handset reassembly remains unverified. The earlier
+database state correctly remains `unknown` because no definitive modem
+`+CMGS`/final `OK` record was captured for that command. No request was resent.
 
 A long echoed PDU may have overflowed the bounded AT response line parser.
 The SMS path now requires a successful `ATE0` before PDU mode. The revised
@@ -35,8 +36,9 @@ captured definitive modem acceptance after `ATE0`, although handset display
 remains inconclusive. SAFE_BOOT/default gates remain unchanged.
 
 This remains a five-minute opt-in test session, not a continuous gateway.
-The current 1 MiB app partition has 3% free and no OTA slots; a verified
-4 MiB data-preserving partition migration, durable lifecycle/reconnect,
+The current panel-test build leaves about 2% free in its 1 MiB app partition
+and has no OTA slots. A verified 4 MiB data-preserving partition migration,
+durable lifecycle/reconnect,
 secure retail provisioning/claiming and recovery testing are release blockers.
 The point-in-time records below are retained as historical evidence.
 

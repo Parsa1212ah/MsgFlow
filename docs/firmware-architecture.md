@@ -12,14 +12,16 @@ unverified. The production PDU encoder passed independent host decoding for
 that 82-character vector and boundary lengths. SAFE_BOOT remains the default;
 the active command profile is a five-minute opt-in prototype.
 
-The next reliability boundary is application-level result acknowledgement and
-replay, specified in [device result reconciliation](device-result-reconciliation.md).
-The cloud must commit a result before acknowledging it; device reconnects may
-replay the result event with the same ID but must never resubmit an SMS whose
-modem outcome is uncertain. Continuous operation, secure retail claiming,
-encrypted provisioning, inbound SMS and OTA remain release gates. Historical
-implementation notes below describe their stage at the time and are superseded
-where this current-status section differs.
+Application-level result acknowledgement and replay are implemented and
+physically exercised; see [device result reconciliation](device-result-reconciliation.md).
+The cloud commits a result before acknowledging it. Firmware stores that ack
+in NVS, replays the same event after an outage, and never resubmits an SMS whose
+modem outcome is uncertain. A controlled ESP32 reboot retained the acked state.
+The active image remains a five-minute prototype with 2% free in its 1 MiB app
+slot. Continuous operation, secure retail claiming, encrypted provisioning,
+inbound SMS and OTA remain release gates. Historical implementation notes below
+describe their stage at the time and are superseded where this current-status
+section differs.
 
 **Approved hardware (2026-12-01): existing ESP32 + SIM800C, ESP-IDF, home Wi-Fi uplink and outbound MQTT over TLS. No different MCU, Linux SBC or modem may be adopted without explicit user approval.** [Approval record](decisions/README.md#adr-019-hardware-approval-and-provenance--accepted).
 

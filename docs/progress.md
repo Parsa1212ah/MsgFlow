@@ -1,5 +1,33 @@
 # Progress report
 
+## 2026-12-13: durable result acknowledgement HIL
+
+Implemented firmware journal v2 with a data-preserving migration from v1,
+result replay over the device event topic, strict `sms.result.ack` validation,
+and a durable NVS acknowledged phase. Unacknowledged results survive command
+expiry; only expired acknowledged entries are pruned. A full/corrupt journal
+fails closed. The device does not call SIM800C during recovery, holds new SMS
+commands until database acknowledgement, and now sends `device.online` only
+after journal recovery.
+
+The panel-test image built at 0xf9fd0 bytes (0x6030 free in the current 1 MiB
+app slot), was flashed to COM5 and verified by esptool hashes. The physical
+device replayed a pre-existing result. The worker logged a duplicate
+`MODEM_ACCEPTED` event and `result_ack=broker_accepted database_committed=true`.
+Firmware logged `result_ack=RECEIVED`, `result_ack=JOURNALED` and recovery
+complete. A later replay showed `pending count=0`. After restarting the worker
+with the prototype ack switch enabled, the ESP32 was reset; it rejoined Wi-Fi,
+passed SNTP and TLS validation, subscribed to its device topic, read
+`pending count=0` from NVS and only then published `device.online`. No new SMS
+command was sent and no modem submission occurred during this HIL test. The
+server switch remains enabled for this prototype.
+
+Verification: panel-test build passed at 0xf9fd0 bytes; SAFE_BOOT build passed
+at 0x29420 bytes (84% free). `npm test` passed 51/51; `tests/test_firmware.py`
+and the independent PDU decoder test passed. The older AT/PDU HIL evidence for
+the second SMS is above; this recovery HIL did not test a new SMS. The panel
+image remains a five-minute prototype with no OTA capacity.
+
 ## 2026-12-13: second live SMS and multipart investigation
 
 With the opt-in panel-test image on the physical ESP32 at COM5, one new

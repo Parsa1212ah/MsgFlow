@@ -31,7 +31,7 @@ static const char TEST_MESSAGE[] =
 #define PANEL_JOURNAL_NAMESPACE "smsrelay_sms"
 #define PANEL_JOURNAL_KEY "command_idx"
 #define PANEL_JOURNAL_MAGIC 0x534D5331u
-#define PANEL_JOURNAL_VERSION 1u
+#define PANEL_JOURNAL_VERSION 2u
 #define PANEL_JOURNAL_CAPACITY 32
 #define PANEL_ERROR_CODE_MAX 24
 #define PANEL_MAX_TTL_SECONDS 300
@@ -41,6 +41,7 @@ typedef enum {
     PANEL_PHASE_RESERVED = 1,
     PANEL_PHASE_SUBMISSION_STARTED = 2,
     PANEL_PHASE_FINAL = 3,
+    PANEL_PHASE_ACKED = 4,
 } panel_phase_t;
 
 typedef enum {
@@ -132,9 +133,16 @@ static esp_err_t panel_journal_load(nvs_handle_t nvs)
     }
     if (err != ESP_OK) return err;
     if (size != sizeof(s_panel_journal) || s_panel_journal.magic != PANEL_JOURNAL_MAGIC ||
-        s_panel_journal.version != PANEL_JOURNAL_VERSION) {
+        (s_panel_journal.version != 1u && s_panel_journal.version != PANEL_JOURNAL_VERSION)) {
         ESP_LOGE(TAG, "panel_journal=INVALID_FORMAT automatic_reset=false");
         return ESP_ERR_INVALID_STATE;
+    }
+    if (s_panel_journal.version == 1u) {
+        /* Layout is unchanged; preserve all entries while adding result ACK state. */
+        s_panel_journal.version = PANEL_JOURNAL_VERSION;
+        err = panel_journal_save(nvs);
+        if (err != ESP_OK) return err;
+        ESP_LOGI(TAG, "panel_journal=migrated from_version=1 to_version=2 data_preserved=true");
     }
     return ESP_OK;
 }
@@ -452,7 +460,8 @@ esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char *recip
     bool pruned = false;
     for (size_t i = 0; i < PANEL_JOURNAL_CAPACITY; ++i) {
         panel_journal_entry_t *entry = &s_panel_journal.entries[i];
-        if (entry->command_id[0] != '\0' && entry->expires_at <= (uint32_t)now) {
+        if (entry->command_id[0] != '\0' && entry->phase == PANEL_PHASE_ACKED &&
+            entry->expires_at <= (uint32_t)now) {
             memset(entry, 0, sizeof(*entry));
             pruned = true;
         }
@@ -485,7 +494,7 @@ esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char *recip
 
     entry = panel_reserve_entry();
     if (entry == NULL) {
-        ESP_LOGE(TAG, "panel_journal=FULL active_window_records=%u sms_not_submitted=true",
+        ESP_LOGE(TAG, "panel_journal=FULL unacknowledged_records_preserved=true sms_not_submitted=true",
                  (unsigned)PANEL_JOURNAL_CAPACITY);
         *error_code = "JOURNAL_FULL";
         nvs_close(journal);
@@ -621,6 +630,114 @@ wipe_segments:
     goto wipe_inputs;
 wipe_inputs:
     memset(normalized_destination, 0, sizeof(normalized_destination));
+    return err;
+#endif
+}
+
+esp_err_t board_sim800c_panel_results_load(board_panel_result_t *results,
+                                           size_t capacity, size_t *count)
+{
+    if (results == NULL || count == NULL || capacity < BOARD_PANEL_RESULT_CAPACITY) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *count = 0;
+#if !defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
+    !defined(CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED) || !defined(CONFIG_IDF_TARGET_ESP32)
+    return ESP_ERR_INVALID_STATE;
+#else
+    esp_err_t err = nvs_flash_init();
+    if (err != ESP_OK) return err;
+    nvs_handle_t nvs;
+    err = nvs_open(PANEL_JOURNAL_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) return err;
+    err = panel_journal_load(nvs);
+    if (err != ESP_OK) {
+        nvs_close(nvs);
+        return err;
+    }
+
+    for (size_t i = 0; i < PANEL_JOURNAL_CAPACITY; ++i) {
+        panel_journal_entry_t *entry = &s_panel_journal.entries[i];
+        if (entry->command_id[0] == '\0' || entry->phase == PANEL_PHASE_ACKED ||
+            entry->phase == PANEL_PHASE_EMPTY) continue;
+
+        if (entry->phase == PANEL_PHASE_RESERVED ||
+            entry->phase == PANEL_PHASE_SUBMISSION_STARTED) {
+            const uint8_t previous_phase = entry->phase;
+            const uint8_t previous_status = entry->status;
+            char previous_error[PANEL_ERROR_CODE_MAX + 1];
+            memcpy(previous_error, entry->error_code, sizeof(previous_error));
+            entry->phase = PANEL_PHASE_FINAL;
+            if (previous_phase == PANEL_PHASE_SUBMISSION_STARTED) {
+                entry->status = PANEL_STATUS_OUTCOME_UNKNOWN;
+                strlcpy(entry->error_code, "MODEM_OUTCOME_UNKNOWN", sizeof(entry->error_code));
+            } else {
+                entry->status = PANEL_STATUS_NOT_SUBMITTED;
+                strlcpy(entry->error_code, "RESET_BEFORE_SUBMISSION", sizeof(entry->error_code));
+            }
+            err = panel_journal_save(nvs);
+            if (err != ESP_OK) {
+                entry->phase = previous_phase;
+                entry->status = previous_status;
+                memcpy(entry->error_code, previous_error, sizeof(entry->error_code));
+                nvs_close(nvs);
+                return err;
+            }
+        }
+
+        if (entry->phase != PANEL_PHASE_FINAL) {
+            nvs_close(nvs);
+            return ESP_ERR_INVALID_STATE;
+        }
+        board_panel_result_t *result = &results[*count];
+        memset(result, 0, sizeof(*result));
+        strlcpy(result->command_id, entry->command_id, sizeof(result->command_id));
+        strlcpy(result->event_id, entry->event_id, sizeof(result->event_id));
+        strlcpy(result->status, panel_status_name((panel_status_t)entry->status), sizeof(result->status));
+        strlcpy(result->error_code, entry->error_code, sizeof(result->error_code));
+        ++*count;
+    }
+    nvs_close(nvs);
+    return ESP_OK;
+#endif
+}
+
+esp_err_t board_sim800c_panel_result_ack(const char *command_id, const char *event_id)
+{
+#if !defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
+    !defined(CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED) || !defined(CONFIG_IDF_TARGET_ESP32)
+    (void)command_id;
+    (void)event_id;
+    return ESP_ERR_INVALID_STATE;
+#else
+    if (!panel_valid_uuid(command_id) || !panel_valid_uuid(event_id)) return ESP_ERR_INVALID_ARG;
+    esp_err_t err = nvs_flash_init();
+    if (err != ESP_OK) return err;
+    nvs_handle_t nvs;
+    err = nvs_open(PANEL_JOURNAL_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) return err;
+    err = panel_journal_load(nvs);
+    if (err != ESP_OK) {
+        nvs_close(nvs);
+        return err;
+    }
+    panel_journal_entry_t *entry = panel_find_entry(command_id);
+    if (entry == NULL || strcmp(entry->event_id, event_id) != 0) {
+        nvs_close(nvs);
+        return ESP_ERR_NOT_FOUND;
+    }
+    if (entry->phase == PANEL_PHASE_ACKED) {
+        nvs_close(nvs);
+        return ESP_OK;
+    }
+    if (entry->phase != PANEL_PHASE_FINAL) {
+        nvs_close(nvs);
+        return ESP_ERR_INVALID_STATE;
+    }
+    entry->phase = PANEL_PHASE_ACKED;
+    err = panel_journal_save(nvs);
+    if (err != ESP_OK) entry->phase = PANEL_PHASE_FINAL;
+    nvs_close(nvs);
     return err;
 #endif
 }

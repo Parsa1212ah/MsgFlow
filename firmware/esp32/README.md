@@ -150,12 +150,18 @@ backend-confirmed PONG through the public HTTPS API. A second one-time HTTPS
 SMS request then produced `+CMGS` and final `OK` for both 82-character Persian
 message parts; the backend stored `accepted`. The owner reported an incomplete
 display on an old keypad phone and said the phone may be responsible. Complete
-handset reassembly remains unverified. A host test compiled the production PDU
-encoder and independently decoded both parts, including the concatenation UDH
-and exact text; run `python tests/test_sms_pdu.py` from a Visual Studio Developer
-shell. This does not substitute for carrier/handset verification. The current
-1 MiB app slot has only 3% free, so this is not an OTA-ready or production
-image. No SMS is automatically resent.
+handset reassembly remains unverified. A host test independently decoded the
+production encoder's PDU parts and exact text; see `python tests/test_sms_pdu.py`.
+
+The result acknowledgement path then passed physical HIL without another SMS:
+the ESP32 replayed one old journaled result, the worker deduplicated and
+acknowledged it after database commit, and the device durably marked it in
+NVS. A later replay showed `pending count=0`. After a controlled reboot, Wi-Fi,
+trusted time and WSS MQTT recovered; the journal still reported `pending
+count=0`, and `device.online` was published only after recovery. No modem
+submission occurred in this test. The latest flashed image is 0xf9fd0 bytes,
+with 0x6030 bytes (about 2%) free in the current 1 MiB app slot. It has no OTA
+layout and is not a production image. No SMS is automatically resent.
 
 ## First-boot AP configuration page
 

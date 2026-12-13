@@ -103,11 +103,13 @@ rule. The corrected worker file was installed with a matching SHA-256 hash and
 the service restarted successfully. A controlled delayed-result validation is
 still needed.
 See [device result reconciliation](../../docs/device-result-reconciliation.md)
-for the planned application-level acknowledgement and safe result replay.
-The worker's `SMSRELAY_RESULT_ACKS_ENABLED` setting defaults to off. Do not set
-it to `true` until the firmware has validated ack handling and durable result
-replay, and a controlled broker/ACL test has passed. The staged code is
-installed on the server but the setting is absent, so no result acks are sent.
+for the application-level acknowledgement and safe result replay. The worker's
+`SMSRELAY_RESULT_ACKS_ENABLED` setting defaults to off in code; it is enabled in
+the prototype server environment after the ESP32 ack/replay firmware was
+flashed. HIL confirmed a duplicate result was acknowledged after database
+commit and NVS retained the acknowledgement through an ESP32 reboot. This
+setting and flow are prototype-only pending release security review and
+longer outage/power-cut tests.
 
 Still required before a retail release: one-time claim-code issuance and
 ownership transfer, credential rotation/revocation,

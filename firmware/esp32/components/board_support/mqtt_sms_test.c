@@ -31,6 +31,9 @@ static const char *TAG = "mqtt_sms_test";
 #define MQTT_FAILURE_BIT BIT2
 #define RESULT_PUBLISHED_BIT BIT3
 #define DEVICE_STATUS_PUBLISHED_BIT BIT4
+#define RESULT_ACK_RECEIVED_BIT BIT5
+#define MQTT_SUBSCRIPTION_CHANGED_BIT BIT6
+#define RESULT_ACK_QUEUE_CAPACITY BOARD_PANEL_RESULT_CAPACITY
 #define COMMAND_BUFFER_SIZE 1024
 #define SMS_MESSAGE_MAX_BYTES 512
 #define MAX_COMMAND_TTL_SECONDS 300
@@ -48,11 +51,21 @@ static int s_result_msg_id = -1;
 static volatile int s_device_status_msg_id = -1;
 static volatile int s_ping_result_msg_id = -1;
 static volatile bool s_accepting_commands;
+static volatile bool s_result_recovery_ready;
+static volatile bool s_recovery_requested;
+static QueueHandle_t s_result_ack_queue;
 static portMUX_TYPE s_command_mux = portMUX_INITIALIZER_UNLOCKED;
 static char s_device_uid[24];
 static char s_command_topic[160];
 static char s_message_result_topic[160];
 static char s_device_event_topic[160];
+/* Result records can exceed the remaining app_main task stack; keep them static. */
+static board_panel_result_t s_pending_results[BOARD_PANEL_RESULT_CAPACITY];
+
+typedef struct {
+    char command_id[37];
+    char event_id[37];
+} panel_result_ack_t;
 
 typedef struct {
     char command_id[37];
@@ -188,6 +201,49 @@ static bool has_exact_ping_keys(const cJSON *root)
     return count == sizeof(keys) / sizeof(keys[0]);
 }
 
+static bool has_exact_result_ack_keys(const cJSON *root)
+{
+    static const char *const keys[] = {"version", "type", "command_id", "event_id"};
+    bool seen[sizeof(keys) / sizeof(keys[0])] = {false};
+    size_t count = 0;
+    for (const cJSON *item = root->child; item != NULL; item = item->next) {
+        size_t key_index = 0;
+        while (key_index < sizeof(keys) / sizeof(keys[0]) &&
+               strcmp(item->string ? item->string : "", keys[key_index]) != 0) ++key_index;
+        if (key_index == sizeof(keys) / sizeof(keys[0]) || seen[key_index]) return false;
+        seen[key_index] = true;
+        ++count;
+    }
+    return count == sizeof(keys) / sizeof(keys[0]);
+}
+
+static bool contains_json_nul_escape(const char *payload, size_t length);
+
+static bool parse_result_ack(const char *payload, size_t length, panel_result_ack_t *ack)
+{
+    if (payload == NULL || ack == NULL || length == 0 || length >= COMMAND_BUFFER_SIZE ||
+        memchr(payload, '\0', length) != NULL || contains_json_nul_escape(payload, length)) return false;
+    cJSON *root = cJSON_ParseWithLength(payload, length);
+    if (!cJSON_IsObject(root) || !has_exact_result_ack_keys(root)) {
+        cJSON_Delete(root);
+        return false;
+    }
+    const cJSON *version = cJSON_GetObjectItemCaseSensitive(root, "version");
+    const cJSON *type = cJSON_GetObjectItemCaseSensitive(root, "type");
+    const cJSON *command_id = cJSON_GetObjectItemCaseSensitive(root, "command_id");
+    const cJSON *event_id = cJSON_GetObjectItemCaseSensitive(root, "event_id");
+    const bool valid = cJSON_IsNumber(version) && version->valuedouble == 1.0 &&
+        cJSON_IsString(type) && strcmp(type->valuestring, "sms.result.ack") == 0 &&
+        cJSON_IsString(command_id) && valid_uuid(command_id->valuestring) &&
+        cJSON_IsString(event_id) && valid_uuid(event_id->valuestring);
+    if (valid) {
+        strlcpy(ack->command_id, command_id->valuestring, sizeof(ack->command_id));
+        strlcpy(ack->event_id, event_id->valuestring, sizeof(ack->event_id));
+    }
+    cJSON_Delete(root);
+    return valid;
+}
+
 static bool contains_json_nul_escape(const char *payload, size_t length)
 {
     for (size_t i = 0; i + 5 < length; ++i) {
@@ -308,7 +364,7 @@ static void publish_online_event(void)
     ESP_LOGI(TAG, "device_online_publish=REQUESTED qos=1 event_id_valid=true");
 }
 
-static void publish_result(const char *command_id, const char *event_id,
+static bool publish_result(const char *command_id, const char *event_id,
                            const char *status, const char *error_code)
 {
     cJSON *event = cJSON_CreateObject();
@@ -321,29 +377,149 @@ static void publish_result(const char *command_id, const char *event_id,
         (error_code != NULL && !cJSON_AddStringToObject(event, "error_code", error_code))) {
         cJSON_Delete(event);
         ESP_LOGE(TAG, "result_event=SERIALIZE_FAILED status_redacted=true");
-        return;
+        return false;
     }
     char *payload = cJSON_PrintUnformatted(event);
     cJSON_Delete(event);
     if (!payload) {
         ESP_LOGE(TAG, "result_event=SERIALIZE_FAILED");
-        return;
+        return false;
     }
     xEventGroupClearBits(s_events, RESULT_PUBLISHED_BIT);
     s_result_msg_id = esp_mqtt_client_publish(s_client, s_message_result_topic, payload, 0, 1, 0);
     cJSON_free(payload);
     if (s_result_msg_id < 0) {
         ESP_LOGE(TAG, "result_publish=FAILED modem_outcome=%s", status);
-        return;
+        return false;
     }
     ESP_LOGI(TAG, "result_publish=REQUESTED qos=1 status=%s receipt_verified=false", status);
     const EventBits_t bits = xEventGroupWaitBits(s_events,
         RESULT_PUBLISHED_BIT | MQTT_FAILURE_BIT, pdFALSE, pdFALSE, pdMS_TO_TICKS(10000));
     if (bits & RESULT_PUBLISHED_BIT) {
         ESP_LOGI(TAG, "result_publish=PUBACK receipt_verified=false");
+        return true;
     } else {
         ESP_LOGE(TAG, "result_publish=ACK_UNKNOWN modem_status=%s no_retry=true", status);
+        return false;
     }
+}
+
+static esp_err_t persist_result_ack(const panel_result_ack_t *ack,
+                                    const board_panel_result_t *expected,
+                                    bool *expected_acknowledged)
+{
+    const esp_err_t err = board_sim800c_panel_result_ack(ack->command_id, ack->event_id);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "result_ack=JOURNALED command_id_valid=true");
+        if (expected != NULL && expected_acknowledged != NULL &&
+            strcmp(ack->command_id, expected->command_id) == 0 &&
+            strcmp(ack->event_id, expected->event_id) == 0) {
+            *expected_acknowledged = true;
+        }
+    } else {
+        ESP_LOGW(TAG, "result_ack=REJECTED error=%s", esp_err_to_name(err));
+    }
+    return err;
+}
+
+static void drain_result_ack_queue(void)
+{
+    if (s_result_ack_queue == NULL) return;
+    panel_result_ack_t ack;
+    while (xQueueReceive(s_result_ack_queue, &ack, 0) == pdTRUE) {
+        (void)persist_result_ack(&ack, NULL, NULL);
+        memset(&ack, 0, sizeof(ack));
+    }
+}
+
+static bool wait_for_result_ack(const board_panel_result_t *expected, uint32_t timeout_ms)
+{
+    const TickType_t start = xTaskGetTickCount();
+    const TickType_t deadline = pdMS_TO_TICKS(timeout_ms);
+    bool acknowledged = false;
+    while ((TickType_t)(xTaskGetTickCount() - start) < deadline) {
+        panel_result_ack_t ack;
+        if (xQueueReceive(s_result_ack_queue, &ack, pdMS_TO_TICKS(100)) == pdTRUE) {
+            (void)persist_result_ack(&ack, expected, &acknowledged);
+            memset(&ack, 0, sizeof(ack));
+            if (acknowledged) return true;
+        }
+    }
+    return acknowledged;
+}
+
+static bool begin_journal_maintenance(void)
+{
+    bool acquired = false;
+    portENTER_CRITICAL(&s_command_mux);
+    if (!s_command_busy) {
+        s_command_busy = true;
+        acquired = true;
+    }
+    portEXIT_CRITICAL(&s_command_mux);
+    return acquired;
+}
+
+static void end_journal_maintenance(void)
+{
+    portENTER_CRITICAL(&s_command_mux);
+    s_command_busy = false;
+    portEXIT_CRITICAL(&s_command_mux);
+}
+
+static esp_err_t replay_unacknowledged_results(void)
+{
+    if (!begin_journal_maintenance()) return ESP_ERR_INVALID_STATE;
+    esp_err_t err = ESP_OK;
+    size_t count = 0;
+    if (!s_broker_connected || s_result_ack_queue == NULL ||
+        (xEventGroupGetBits(s_events) & MQTT_SUBSCRIBED_BIT) == 0) {
+        err = ESP_ERR_INVALID_STATE;
+        goto done;
+    }
+    err = board_sim800c_panel_results_load(s_pending_results,
+        BOARD_PANEL_RESULT_CAPACITY, &count);
+    if (err != ESP_OK) goto done;
+    ESP_LOGI(TAG, "result_recovery=pending count=%u SMS_resubmission=false", (unsigned)count);
+    for (size_t i = 0; i < count; ++i) {
+        const board_panel_result_t *result = &s_pending_results[i];
+        drain_result_ack_queue();
+        if (!publish_result(result->command_id, result->event_id, result->status,
+                            result->error_code[0] == '\0' ? NULL : result->error_code)) {
+            err = ESP_ERR_TIMEOUT;
+            ESP_LOGW(TAG, "result_recovery=WAITING_FOR_BROKER_ACK sms_resubmission=false");
+            break;
+        }
+        if (!wait_for_result_ack(result, 15000)) {
+            err = ESP_ERR_TIMEOUT;
+            ESP_LOGW(TAG, "result_recovery=WAITING_FOR_DATABASE_ACK sms_resubmission=false");
+            break;
+        }
+    }
+done:
+    memset(s_pending_results, 0, sizeof(s_pending_results));
+    portENTER_CRITICAL(&s_command_mux);
+    s_result_recovery_ready = err == ESP_OK;
+    s_recovery_requested = false;
+    s_accepting_commands = false;
+    portEXIT_CRITICAL(&s_command_mux);
+    if (err == ESP_OK) ESP_LOGI(TAG, "result_recovery=COMPLETE database_ack_required=true");
+    else ESP_LOGE(TAG, "result_recovery=INCOMPLETE sms_commands_gated=true error=%s", esp_err_to_name(err));
+    end_journal_maintenance();
+    if (err == ESP_OK) {
+        portENTER_CRITICAL(&s_command_mux);
+        s_accepting_commands = s_session_open && s_broker_connected;
+        portEXIT_CRITICAL(&s_command_mux);
+        if (s_broker_connected) publish_online_event();
+    }
+    return err;
+}
+
+static void persist_queued_result_acks_when_idle(void)
+{
+    if (!begin_journal_maintenance()) return;
+    drain_result_ack_queue();
+    end_journal_maintenance();
 }
 
 static void publish_ping_result(const char *command_id)
@@ -440,11 +616,12 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     switch ((esp_mqtt_event_id_t)id) {
     case MQTT_EVENT_CONNECTED: {
         s_broker_connected = true;
+        xEventGroupClearBits(s_events, MQTT_SUBSCRIBED_BIT);
         portENTER_CRITICAL(&s_command_mux);
         s_accepting_commands = false;
+        s_result_recovery_ready = false;
         portEXIT_CRITICAL(&s_command_mux);
         ESP_LOGI(TAG, "broker=CONNECTED tls=verified");
-        publish_online_event();
         const int msg_id = esp_mqtt_client_subscribe(event->client, s_command_topic, 1);
         if (msg_id < 0) {
             ESP_LOGE(TAG, "command_subscribe=REQUEST_FAILED");
@@ -454,10 +631,11 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     }
     case MQTT_EVENT_SUBSCRIBED:
         ESP_LOGI(TAG, "command_subscribe=ACK qos=1");
+        xEventGroupSetBits(s_events, MQTT_SUBSCRIBED_BIT | MQTT_SUBSCRIPTION_CHANGED_BIT);
         portENTER_CRITICAL(&s_command_mux);
-        s_accepting_commands = s_session_open;
+        s_accepting_commands = s_session_open && s_result_recovery_ready;
+        s_recovery_requested = true;
         portEXIT_CRITICAL(&s_command_mux);
-        xEventGroupSetBits(s_events, MQTT_SUBSCRIBED_BIT);
         break;
     case MQTT_EVENT_DATA: {
         if (event->topic == NULL || event->data == NULL ||
@@ -467,6 +645,18 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             event->data_len <= 0 ||
             event->data_len >= COMMAND_BUFFER_SIZE) {
             ESP_LOGW(TAG, "command=REJECTED reason=TOPIC_FRAGMENTATION_OR_SIZE");
+            break;
+        }
+        panel_result_ack_t result_ack = {0};
+        if (parse_result_ack(event->data, (size_t)event->data_len, &result_ack)) {
+            if (s_result_ack_queue == NULL ||
+                xQueueSend(s_result_ack_queue, &result_ack, 0) != pdTRUE) {
+                ESP_LOGE(TAG, "result_ack=QUEUE_FULL journal_not_modified=true");
+            } else {
+                ESP_LOGI(TAG, "result_ack=RECEIVED persistence_pending=true");
+                xEventGroupSetBits(s_events, RESULT_ACK_RECEIVED_BIT);
+            }
+            memset(&result_ack, 0, sizeof(result_ack));
             break;
         }
         char ping_command_id[37] = {0};
@@ -539,8 +729,11 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         break;
     case MQTT_EVENT_DISCONNECTED:
         s_broker_connected = false;
+        xEventGroupClearBits(s_events, MQTT_SUBSCRIBED_BIT);
         portENTER_CRITICAL(&s_command_mux);
         s_accepting_commands = false;
+        s_result_recovery_ready = false;
+        s_recovery_requested = false;
         portEXIT_CRITICAL(&s_command_mux);
         s_device_status_msg_id = -1;
         ESP_LOGW(TAG, "broker=DISCONNECTED");
@@ -585,6 +778,8 @@ esp_err_t msgflow_mqtt_sms_test_start(void)
     s_command_busy = false;
     s_session_open = false;
     s_accepting_commands = false;
+    s_result_recovery_ready = false;
+    s_recovery_requested = false;
     portEXIT_CRITICAL(&s_command_mux);
     s_commands_completed = 0;
     s_result_msg_id = -1;
@@ -593,6 +788,11 @@ esp_err_t msgflow_mqtt_sms_test_start(void)
 
     s_events = xEventGroupCreate();
     if (!s_events) return ESP_ERR_NO_MEM;
+    s_result_ack_queue = xQueueCreate(RESULT_ACK_QUEUE_CAPACITY, sizeof(panel_result_ack_t));
+    if (!s_result_ack_queue) {
+        err = ESP_ERR_NO_MEM;
+        goto cleanup_events;
+    }
     err = nvs_flash_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "nvs_init=FAILED error=%s; automatic erase disabled", esp_err_to_name(err));
@@ -639,6 +839,8 @@ esp_err_t msgflow_mqtt_sms_test_start(void)
         err = ESP_FAIL;
         goto cleanup_client;
     }
+    xEventGroupClearBits(s_events, MQTT_SUBSCRIPTION_CHANGED_BIT);
+    (void)replay_unacknowledged_results();
     bits = xEventGroupWaitBits(s_events, DEVICE_STATUS_PUBLISHED_BIT | MQTT_FAILURE_BIT,
         pdFALSE, pdFALSE, pdMS_TO_TICKS(10000));
     if (bits & DEVICE_STATUS_PUBLISHED_BIT) {
@@ -649,24 +851,43 @@ esp_err_t msgflow_mqtt_sms_test_start(void)
 
     const TickType_t window_ticks = pdMS_TO_TICKS(CONFIG_MSGFLOW_MQTT_TEST_TIMEOUT_MS);
     const TickType_t started = xTaskGetTickCount();
+    TickType_t last_result_recovery = started;
     for (;;) {
         const TickType_t elapsed = xTaskGetTickCount() - started;
         if (elapsed >= window_ticks) break;
         const TickType_t remaining = window_ticks - elapsed;
         const TickType_t heartbeat_ticks = pdMS_TO_TICKS(30000);
         const TickType_t wait_ticks = remaining < heartbeat_ticks ? remaining : heartbeat_ticks;
-        bits = xEventGroupWaitBits(s_events, MQTT_FAILURE_BIT, pdFALSE, pdTRUE, wait_ticks);
+        bits = xEventGroupWaitBits(s_events,
+            MQTT_FAILURE_BIT | MQTT_SUBSCRIPTION_CHANGED_BIT | RESULT_ACK_RECEIVED_BIT,
+            pdFALSE, pdTRUE, wait_ticks);
         if (bits & MQTT_FAILURE_BIT) {
             ESP_LOGE(TAG, "command_window=STOPPED broker_error=true");
             err = ESP_FAIL;
             break;
         }
         if (xTaskGetTickCount() - started >= window_ticks) break;
-        if (s_broker_connected) publish_online_event();
+        persist_queued_result_acks_when_idle();
+        bool recovery_requested = false;
+        portENTER_CRITICAL(&s_command_mux);
+        recovery_requested = s_recovery_requested;
+        portEXIT_CRITICAL(&s_command_mux);
+        const TickType_t since_recovery = xTaskGetTickCount() - last_result_recovery;
+        if (s_broker_connected &&
+            (bits & MQTT_SUBSCRIPTION_CHANGED_BIT || recovery_requested ||
+             since_recovery >= pdMS_TO_TICKS(30000))) {
+            const esp_err_t recovery_err = replay_unacknowledged_results();
+            last_result_recovery = xTaskGetTickCount();
+            if (recovery_err != ESP_OK) {
+                ESP_LOGW(TAG, "result_recovery=RETRY_SCHEDULED sms_commands_gated=true");
+            }
+        }
+        if (s_broker_connected && s_result_recovery_ready) publish_online_event();
     }
     portENTER_CRITICAL(&s_command_mux);
     s_session_open = false;
     s_accepting_commands = false;
+    s_result_recovery_ready = false;
     bool command_active = s_command_busy;
     portEXIT_CRITICAL(&s_command_mux);
     if (command_active) {
@@ -713,6 +934,10 @@ cleanup_events:
     portEXIT_CRITICAL(&s_command_mux);
     vEventGroupDelete(s_events);
     s_events = NULL;
+    if (s_result_ack_queue) {
+        vQueueDelete(s_result_ack_queue);
+        s_result_ack_queue = NULL;
+    }
     memset(s_device_uid, 0, sizeof(s_device_uid));
     memset(s_command_topic, 0, sizeof(s_command_topic));
     memset(s_message_result_topic, 0, sizeof(s_message_result_topic));
