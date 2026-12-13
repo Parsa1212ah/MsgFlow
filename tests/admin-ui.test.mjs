@@ -16,8 +16,8 @@ async function setup(language = 'fa') {
   let renders = 0;
   const calls = [];
   const state = {
-    status: { csrfToken: 'test-csrf', brokerConnected: false, oneShotUsed: false,
-      destination: '+989••••000', message: 'تست', job: null },
+    status: { csrfToken: 'test-csrf', brokerConnected: false, canSubmit: true, hasUnknownAttempts: false,
+      deviceReachability: 'unknown', attempts: [], destination: '+989••••000', message: 'تست', job: null },
     statusError: false,
     statusCode: 200,
     submit: async () => ({ status: 202, data: { id: 'test', status: 'broker_accepted' } }),
@@ -42,6 +42,7 @@ async function setup(language = 'fa') {
   };
   const context = {
     document, localStorage: { getItem: () => language, setItem() {} },
+    crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(calls.length + 1).padStart(12, '0')}` },
     window: { confirm: () => true }, AbortSignal: { timeout() { return undefined; } },
     setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
@@ -51,7 +52,18 @@ async function setup(language = 'fa') {
       if (path === '/api/admin/status') {
         if (state.statusError) throw new Error('offline');
         result = { status: state.statusCode, data: structuredClone(state.status) };
-      } else if (path === '/api/admin/test') result = await state.submit();
+      } else if (path === '/api/admin/test') {
+        result = await state.submit(options);
+        if (result.status === 202 && options?.body) {
+          const submitted = JSON.parse(options.body);
+          const attempt = { id: result.data.id, requestId: submitted.requestId,
+            status: result.data.status, message: submitted.message, createdAt: new Date().toISOString() };
+          state.status.attempts.push(attempt);
+          state.status.job = { id: attempt.id, requestId: attempt.requestId, status: attempt.status };
+          state.status.canSubmit = !['queued', 'broker_accepted'].includes(attempt.status);
+          state.status.hasUnknownAttempts = state.status.attempts.some((item) => item.status === 'outcome_unknown');
+        }
+      }
       else result = { status: 200, data: {} };
       return { status: result.status, ok: result.status >= 200 && result.status < 300,
         json: async () => result.data };
@@ -73,7 +85,8 @@ async function setup(language = 'fa') {
       elements.get('#admin-device-ready').checked = true;
       elements.get('#admin-confirm-check').checked = true;
       elements.get('#admin-message').value = state.status.message;
-      elements.get('#admin-confirm-phrase').value = 'SEND TEST';
+      if (state.status.hasUnknownAttempts) elements.get('#admin-unknown-check').checked = true;
+      elements.get('#admin-confirm-phrase').value = state.status.hasUnknownAttempts ? 'SEND NEW SMS' : 'SEND SMS';
       elements.get('#admin-confirm-phrase').events.input();
     },
     async toggleLanguage() { click({ target: { closest: () => toggle } }); await settle(); },
@@ -90,13 +103,14 @@ test('admin polls idle broker changes without discarding confirmations; Persian 
   await ui.poll();
   assert.equal(button.disabled, false);
   assert.equal(ui.renders, 1);
-  assert.equal(ui.elements.get('#admin-confirm-phrase').value, 'SEND TEST');
+  assert.equal(ui.elements.get('#admin-confirm-phrase').value, 'SEND SMS');
   ui.state.status.brokerConnected = false;
   await ui.poll();
   assert.equal(button.disabled, true);
   await ui.toggleLanguage();
   assert.equal(ui.document.documentElement.lang, 'en');
   assert.equal(ui.document.documentElement.dir, 'ltr');
+  assert.equal(ui.elements.get('#admin-message').value, 'تست');
 });
 
 test('status transport failure disables sending until a fresh successful check', async () => {
@@ -118,7 +132,7 @@ test('status transport failure disables sending until a fresh successful check',
   assert.equal(ui.timers.size, 0);
 });
 
-test('polling cannot unlock an in-flight or uncertain SMS submission and never retries POST', async () => {
+test('polling keeps uncertain submissions locked and never repeats their POST', async () => {
   const ui = await setup('en');
   ui.state.status.brokerConnected = true;
   await ui.poll();
@@ -135,5 +149,28 @@ test('polling cannot unlock an in-flight or uncertain SMS submission and never r
   await ui.poll();
   assert.equal(button.disabled, true);
   await button.events.click();
+  assert.equal(ui.calls.filter(({ path }) => path === '/api/admin/test').length, 1);
+});
+
+test('unknown outcome requires explicit acknowledgement before a distinct command', async () => {
+  const ui = await setup('en');
+  ui.state.status.brokerConnected = true;
+  ui.state.status.hasUnknownAttempts = true;
+  ui.state.status.attempts = [{ id: 'old', requestId: 'old-request', status: 'outcome_unknown',
+    message: 'older test', createdAt: new Date().toISOString() }];
+  await ui.poll();
+  ui.confirm();
+  const button = ui.elements.get('#admin-send-test');
+  assert.equal(button.disabled, false);
+  assert.equal(ui.elements.get('#admin-unknown-check').checked, true);
+  let submitted;
+  ui.state.submit = async (options) => {
+    submitted = JSON.parse(options.body);
+    return { status: 202, data: { id: 'new-attempt', status: 'broker_accepted' } };
+  };
+  await button.events.click();
+  assert.equal(submitted.acknowledgeUnknown, true);
+  assert.equal(submitted.phrase, 'SEND NEW SMS');
+  assert.notEqual(submitted.requestId, 'old-request');
   assert.equal(ui.calls.filter(({ path }) => path === '/api/admin/test').length, 1);
 });

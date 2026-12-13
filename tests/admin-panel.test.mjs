@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,10 @@ import { createAdminServer, makePasswordHash, validateSmsMessage } from '../web/
 import { MqttWssClient } from '../web/mqtt-wss-client.mjs';
 
 const ORIGIN = 'https://smsrelay.ir';
-const RESULT_TOPIC = 'smsrelay/v1/devices/diagnostic/events/test-sms';
+const DEVICE_UID = 'esp32-ec94cb6d7380';
+const COMMAND_TOPIC = `smsrelay/v1/devices/${DEVICE_UID}/commands`;
+const RESULT_TOPIC = `smsrelay/v1/devices/${DEVICE_UID}/events/message`;
+const DEVICE_TOPIC = `smsrelay/v1/devices/${DEVICE_UID}/events/device`;
 const ADMIN_PASSWORD = 'admin-password-used-only-by-this-test';
 const WEB_ROOT = fileURLToPath(new URL('../web/', import.meta.url));
 
@@ -28,13 +32,14 @@ async function setup(t, brokerReady = true) {
     ready: brokerReady,
     client: {
       async publishQos1(topic, payload) {
-        publishes.push({ topic, payload: JSON.parse(payload) });
-        await service.handleDeviceMessage(RESULT_TOPIC, Buffer.from(JSON.stringify({
-          version: 2,
-          command_id: JSON.parse(payload).command_id,
-          status: 'MODEM_ACCEPTED',
-          receipt_verified: false,
-        })));
+        const decoded = JSON.parse(payload);
+        publishes.push({ topic, payload: decoded });
+        if (topic === COMMAND_TOPIC && decoded.type === 'sms.send') {
+          await service.handleDeviceMessage(RESULT_TOPIC, Buffer.from(JSON.stringify({
+            version: 1, type: 'sms.result', event_id: randomUUID(),
+            command_id: decoded.command_id, status: 'MODEM_ACCEPTED', receipt_verified: false,
+          })));
+        }
       },
     },
   };
@@ -47,6 +52,7 @@ async function setup(t, brokerReady = true) {
     mqttUri: 'wss://mqtt.smsrelay.ir/mqtt',
     mqttUser: 'test-user',
     mqttPassword: 'never-return-this-secret',
+    deviceUid: DEVICE_UID,
     destination: '+989332926862',
     message: 'سلام! تست پیامک',
     webRoot: WEB_ROOT,
@@ -84,7 +90,7 @@ async function getStatus(url, cookie) {
   return { response, data: await response.json() };
 }
 
-test('admin test endpoint authenticates, validates an edited SMS and allows one test only', async (t) => {
+test('admin test endpoint authenticates and creates distinct firmware-compatible attempts', async (t) => {
   const { service, url, publishes } = await setup(t);
   const unauthorized = await fetch(`${url}/api/admin/status`);
   assert.equal(unauthorized.status, 401);
@@ -96,19 +102,22 @@ test('admin test endpoint authenticates, validates an edited SMS and allows one 
   assert.equal(status.destination, '+989••••862');
   assert.equal(status.brokerConnected, true);
   assert.equal(status.deviceReachability, 'unknown');
+  assert.equal(status.canSubmit, true);
   assert.equal(JSON.stringify(status).includes('never-return-this-secret'), false);
+  const firstRequestId = randomUUID();
+  const secondRequestId = randomUUID();
 
   const noCsrf = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
   });
   assert.equal(noCsrf.status, 403);
 
   const deviceNotReady = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: false, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, deviceReady: false, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
   });
   assert.equal(deviceNotReady.status, 400);
   assert.equal(publishes.length, 0);
@@ -116,7 +125,7 @@ test('admin test endpoint authenticates, validates an edited SMS and allows one 
   const csrf = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ confirm: true, phrase: 'wrong phrase', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, confirm: true, phrase: 'wrong phrase', message: 'متن جدید' }),
   });
   assert.equal(csrf.status, 400);
   assert.equal(publishes.length, 0);
@@ -124,18 +133,30 @@ test('admin test endpoint authenticates, validates an edited SMS and allows one 
   const submitted = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
   });
   assert.equal(submitted.status, 202);
-  assert.equal(publishes.length, 1);
-  assert.equal(publishes[0].topic, 'smsrelay/v1/devices/diagnostic/command');
-  assert.equal(publishes[0].payload.type, 'sms.test.send');
-  assert.equal(publishes[0].payload.version, 2);
-  assert.equal(publishes[0].payload.message, 'متن جدید');
+  assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 1);
+  const firstCommand = publishes.find((item) => item.payload.type === 'sms.send');
+  assert.equal(firstCommand.topic, COMMAND_TOPIC);
+  assert.equal(firstCommand.payload.type, 'sms.send');
+  assert.equal(firstCommand.payload.version, 1);
+  assert.equal(firstCommand.payload.to, '+989332926862');
+  assert.equal(firstCommand.payload.text, 'متن جدید');
+  assert.ok(firstCommand.payload.expires_at > Math.floor(Date.now() / 1000));
+
+  const secondAttempt = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ requestId: secondRequestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن تازه' }),
+  });
+  assert.equal(secondAttempt.status, 202);
+  assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 2);
 
   const { data: finalStatus } = await getStatus(url, cookie);
-  assert.equal(finalStatus.oneShotUsed, true);
-  assert.equal(finalStatus.message, 'متن جدید');
+  assert.equal(finalStatus.canSubmit, true);
+  assert.equal(finalStatus.attempts.length, 2);
+  assert.equal(finalStatus.message, 'متن تازه');
   assert.equal(finalStatus.job.status, 'modem_accepted');
   assert.equal(finalStatus.job.receiptVerified, false);
 
@@ -143,17 +164,25 @@ test('admin test endpoint authenticates, validates an edited SMS and allows one 
     config: service.config,
     getMqttState: () => ({ ready: false, client: null }),
   });
-  assert.equal(restarted.state.used, true);
-  assert.equal(restarted.state.job.status, 'modem_accepted');
+  assert.equal(restarted.state.attempts.length, 2);
+  assert.equal(restarted.state.attempts[1].status, 'modem_accepted');
 
   const duplicate = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
   });
-  assert.equal(duplicate.status, 409);
-  assert.equal(publishes.length, 1);
-  assert.equal(service.state.used, true);
+  assert.equal(duplicate.status, 202);
+  assert.equal((await duplicate.json()).idempotent, true);
+  assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 2);
+  const conflict = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ requestId: firstRequestId, message: 'متن متفاوت' }),
+  });
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).error, 'REQUEST_ID_CONFLICT');
+  assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 2);
 });
 
 test('admin test endpoint refuses submission while broker is unavailable', async (t) => {
@@ -163,7 +192,7 @@ test('admin test endpoint refuses submission while broker is unavailable', async
   const response = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: randomUUID(), deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
   });
   assert.equal(response.status, 503);
   assert.equal(publishes.length, 0);
@@ -250,45 +279,152 @@ test('malformed or inconsistent durable state fails closed', async (t) => {
   }
 });
 
+test('legacy one-shot state migrates without discarding its outcome', async (t) => {
+  const { service } = await setup(t);
+  const legacy = {
+    version: 1,
+    used: true,
+    job: {
+      id: randomUUID(), status: 'outcome_unknown', destination: '+989••••862',
+      message: 'متن قدیمی', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      receiptVerified: false,
+    },
+  };
+  writeFileSync(service.config.stateFile, JSON.stringify(legacy));
+  const migrated = createAdminServer({ config: service.config });
+  assert.equal(migrated.state.version, 2);
+  assert.equal(migrated.state.attempts.length, 1);
+  assert.equal(migrated.state.attempts[0].status, 'outcome_unknown');
+  assert.equal(JSON.parse(readFileSync(service.config.stateFile, 'utf8')).version, 2);
+});
+
 test('unknown outcome survives restart and resolves only from a matching valid device result', async (t) => {
   const { service, url, broker, publishes } = await setup(t);
   broker.client.publishQos1 = async (topic, payload) => {
-    publishes.push({ topic, payload: JSON.parse(payload) });
-    throw new Error('PUBACK_TIMEOUT');
+    const decoded = JSON.parse(payload);
+    publishes.push({ topic, payload: decoded });
+    if (decoded.type === 'sms.send') throw new Error('PUBACK_TIMEOUT');
   };
   const cookie = await login(url);
   const { data: status } = await getStatus(url, cookie);
+  const requestId = randomUUID();
   const response = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceReady: true, confirm: true, phrase: 'SEND TEST', message: 'متن نامشخص' }),
+    body: JSON.stringify({ requestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن نامشخص' }),
   });
   assert.equal(response.status, 202);
   assert.equal((await response.json()).status, 'outcome_unknown');
   const restarted = createAdminServer({ config: service.config });
-  assert.equal(restarted.state.used, true);
-  assert.equal(restarted.state.job.status, 'outcome_unknown');
-  const event = { version: 2, command_id: service.state.job.id, receipt_verified: false };
+  assert.equal(restarted.state.attempts.length, 1);
+  assert.equal(restarted.state.attempts[0].status, 'outcome_unknown');
+  const event = {
+    version: 1, type: 'sms.result', command_id: service.state.attempts[0].id,
+    event_id: randomUUID(), receipt_verified: false,
+  };
   for (const changes of [{ status: 'UNRECOGNIZED' }, { status: 'MODEM_ACCEPTED', receipt_verified: true },
-    { status: 'MODEM_ACCEPTED', command_id: 'wrong-command' }]) {
+    { status: 'MODEM_ACCEPTED', command_id: randomUUID() }]) {
     await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({ ...event, ...changes }));
-    assert.equal(service.state.job.status, 'outcome_unknown');
+    assert.equal(service.state.attempts[0].status, 'outcome_unknown');
   }
   await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({ ...event, status: 'MODEM_ACCEPTED' }));
-  assert.equal(service.state.job.status, 'modem_accepted');
-  await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({ ...event, status: 'DUPLICATE_REFUSED' }));
-  assert.equal(service.state.job.status, 'modem_accepted');
-  assert.equal(service.state.job.receiptVerified, false);
+  assert.equal(service.state.attempts[0].status, 'modem_accepted');
+  assert.equal(service.state.attempts[0].receiptVerified, false);
+  assert.ok(service.state.attempts[0].resultEventId);
+  await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({ ...event, event_id: randomUUID(), status: 'DUPLICATE_REFUSED' }));
+  assert.equal(service.state.attempts[0].status, 'modem_accepted');
+  const beforeDuplicate = publishes.length;
+  await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({ ...event, status: 'MODEM_ACCEPTED' }));
+  assert.equal(publishes.length, beforeDuplicate + 1);
+  assert.equal(publishes.at(-1).payload.type, 'sms.result.ack');
+});
+
+test('a new send after an unknown result requires a separate strong confirmation and request id', async (t) => {
+  const { service, url, broker, publishes } = await setup(t);
+  broker.client.publishQos1 = async (topic, payload) => {
+    const decoded = JSON.parse(payload);
+    publishes.push({ topic, payload: decoded });
+    if (decoded.type === 'sms.send') throw new Error('PUBACK_TIMEOUT');
+  };
+  const cookie = await login(url);
+  const { data: status } = await getStatus(url, cookie);
+  const firstRequestId = randomUUID();
+  const submit = (body) => fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const first = await submit({ requestId: firstRequestId, deviceReady: true, confirm: true,
+    phrase: 'SEND SMS', message: 'اولی' });
+  assert.equal(first.status, 202);
+  assert.equal((await first.json()).status, 'outcome_unknown');
   assert.equal(publishes.length, 1);
+
+  const refused = await submit({ requestId: randomUUID(), deviceReady: true, confirm: true,
+    phrase: 'SEND SMS', message: 'تکرار ناخواسته' });
+  assert.equal(refused.status, 400);
+  assert.equal(publishes.length, 1);
+
+  const secondRequestId = randomUUID();
+  const second = await submit({ requestId: secondRequestId, deviceReady: true, confirm: true,
+    acknowledgeUnknown: true, phrase: 'SEND NEW SMS', message: 'ارسال تازه' });
+  assert.equal(second.status, 202);
+  assert.equal((await second.json()).status, 'outcome_unknown');
+  assert.equal(publishes.length, 2);
+  assert.notEqual(publishes[0].payload.command_id, publishes[1].payload.command_id);
+});
+
+test('device-online events update presence only for the configured device topic', async (t) => {
+  const { service, url } = await setup(t);
+  const cookie = await login(url);
+  const { data: status } = await getStatus(url, cookie);
+  const event = { version: 1, type: 'device.online', event_id: randomUUID() };
+  await service.handleDeviceMessage(DEVICE_TOPIC, JSON.stringify(event));
+  const { data: online } = await getStatus(url, cookie);
+  assert.equal(online.deviceReachability, 'online');
+  assert.ok(online.deviceLastSeenAt);
+  await service.handleDeviceMessage(`smsrelay/v1/devices/esp32-other-device/events/device`, JSON.stringify(event));
+  assert.equal(service.state.deviceLastSeenAt, online.deviceLastSeenAt);
+  assert.equal(status.deviceReachability, 'unknown');
+});
+
+test('a late duplicate from a prior attempt cannot cancel the active attempt timeout', async (t) => {
+  const { service } = await setup(t);
+  const now = new Date().toISOString();
+  const priorId = randomUUID();
+  const priorRequestId = randomUUID();
+  const priorEventId = randomUUID();
+  const activeId = randomUUID();
+  service.state.attempts = [
+    { id: priorId, requestId: priorRequestId, status: 'modem_accepted', destination: '+989••••862',
+      message: 'قبلی', createdAt: now, updatedAt: now, receiptVerified: false,
+      resultEventId: priorEventId, resultStatus: 'MODEM_ACCEPTED' },
+    { id: activeId, requestId: randomUUID(), status: 'broker_accepted', destination: '+989••••862',
+      message: 'جاری', createdAt: now, updatedAt: now, receiptVerified: false, resultEventId: null },
+  ];
+  const activeTimeout = setTimeout(() => {}, 60_000);
+  activeTimeout.unref();
+  service.timeout = activeTimeout;
+  service.timeoutAttemptId = activeId;
+  await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({
+    version: 1, type: 'sms.result', command_id: priorId, event_id: priorEventId,
+    status: 'MODEM_ACCEPTED', receipt_verified: false,
+  }));
+  assert.equal(service.timeout, activeTimeout);
+  assert.equal(service.timeoutAttemptId, activeId);
 });
 
 test('records an explicit modem rejection without converting it to delivery success', async (t) => {
   const { service } = await setup(t);
-  const commandId = 'c0ffee00-0000-4000-8000-000000000001';
-  service.state.job = { id: commandId, status: 'outcome_unknown', receiptVerified: false };
+  const commandId = randomUUID();
+  const now = new Date().toISOString();
+  service.state.attempts.push({ id: commandId, requestId: randomUUID(), status: 'outcome_unknown',
+    destination: '+989••••862', message: 'تست', createdAt: now, updatedAt: now,
+    receiptVerified: false, resultEventId: null });
   await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify({
-    version: 2, command_id: commandId, status: 'MODEM_REJECTED', receipt_verified: false,
+    version: 1, type: 'sms.result', command_id: commandId, event_id: randomUUID(),
+    status: 'MODEM_REJECTED', receipt_verified: false,
   }));
-  assert.equal(service.state.job.status, 'modem_rejected');
-  assert.equal(service.state.job.receiptVerified, false);
+  assert.equal(service.state.attempts[0].status, 'modem_rejected');
+  assert.equal(service.state.attempts[0].receiptVerified, false);
 });

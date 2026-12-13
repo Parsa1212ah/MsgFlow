@@ -11,22 +11,27 @@ change DNS, the reverse proxy, TLS termination, or the ESP32's WSS connection.
   production customer registration, tenant management, or an arbitrary SMS API.
 - The admin page uses a password-derived login, secure HttpOnly/SameSite
   session cookie, same-origin checks, CSRF token, and login rate limits.
-- The MQTT identity is separate from the ESP32 identity. Its ACL should allow
-  only write access to `smsrelay/v1/devices/diagnostic/command` and read access
-  to `smsrelay/v1/devices/diagnostic/events/test-sms`.
+- The MQTT identity is separate from the ESP32 identity. Configure
+  `SMSRELAY_TEST_DEVICE_UID` to the ESP32 identity derived from its station MAC
+  (`esp32-` followed by twelve lowercase hexadecimal digits). Its ACL is limited
+  to writing that device's `/commands` topic and reading only its `/events/message`
+  and `/events/device` topics. The server sends the firmware's version-1
+  `sms.send` envelope and subscribes to the current firmware event contract.
 - The server connects to the broker over `ws://127.0.0.1:9001/mqtt`, a listener
   bound to loopback on this same host. The ESP32 continues to use
   `wss://mqtt.smsrelay.ir/mqtt` with TLS.
-- The admin tool has a persistent one-shot journal. The recipient remains fixed
-  in server configuration; an authenticated administrator may edit the SMS
-  message in the form. The message is validated to 512 UTF-8 bytes and the
-  ESP32 PDU encoder's BMP/UCS-2 limits before publication.
-  An uncertain result is not retried. Modem acceptance does not prove handset
-  receipt.
-- The device must be running the opt-in panel-test firmware with an unused
-  NVS journal. SAFE_BOOT does not receive SMS commands. Device online status
-  is not currently exposed to the panel, so verify test firmware and MQTT
-  subscription from the device diagnostics before using the send control.
+- The admin tool keeps a durable history of unique send attempts. The recipient
+  remains fixed in server configuration; an authenticated administrator may
+  edit the SMS message in the form. The message is validated to 512 UTF-8 bytes
+  and the ESP32 PDU encoder's BMP/UCS-2 limits before publication. A repeated
+  HTTP request ID returns its saved attempt without another MQTT publish. An
+  uncertain result is never automatically retried; a new attempt requires a
+  distinct request ID and explicit warning acknowledgement. Modem acceptance
+  does not prove handset receipt.
+- The device must be running the opt-in panel-test firmware. SAFE_BOOT does not
+  receive SMS commands. The panel shows recent device presence from its
+  authenticated device event topic; verify that the device is online before
+  sending.
 
 ## Runtime configuration
 
@@ -38,18 +43,21 @@ admin password and a dedicated MQTT password; store only the PBKDF2 hash/salt
 for the admin login. Never commit a populated env file, password, or broker
 hash.
 
-The one-shot state file is `/var/lib/smsrelay-admin/test-state.json`, created
-with mode `0600` and persisted across service restarts. Do not clear it to
-repeat an uncertain test. The firmware maintains its own NVS replay guard.
+The attempt history is stored at `/var/lib/smsrelay-admin/test-state.json`,
+created with mode `0600` and persisted across service restarts. Existing version
+1 one-shot state migrates to the version 2 attempt history without discarding its
+status. Do not delete the file: it contains the audit trail and request
+idempotency records. The firmware maintains its own NVS replay guard and has a
+bounded journal of 32 command IDs.
 
 Deploy `admin-server.mjs` and `mqtt-wss-client.mjs` in the service working
 directory; serve only the allowlisted public assets from the existing site
 directory. The Python static-server process currently bound to port 8102 must
 be stopped before starting this systemd service. Keep a rollback copy of the
 static directory and service unit. After installation, verify `/` and `/admin`
-over HTTPS, verify unauthenticated `/api/admin/status` returns 401, and verify
-the admin MQTT session connects before allowing an operator to submit the
-one-shot test.
+over HTTPS, verify unauthenticated `/api/admin/status` returns 401, verify the
+admin MQTT session subscribes to both device event topics, and confirm the
+configured device reports online before allowing an operator to submit a test.
 
 ## Historical activation checklist (superseded by the verified result below)
 
@@ -99,3 +107,25 @@ prompt, but no `+CMGS` or final `OK` arrived before the bounded timeout. The
 device published `OUTCOME_UNKNOWN`, did not retry, and handset receipt was not
 verified. SAFE_BOOT was restored afterward; the server and device journals for
 that attempt remain consumed.
+
+## Panel protocol repair — 2026-12-13
+
+Source review found that the admin service contract described above was stale:
+it published the retired diagnostic topic/schema, while the current panel-test
+firmware accepts `sms.send` version 1 on the configured device's `/commands`
+topic and returns `sms.result` / `device.online` on its per-device event
+topics. Repository source now uses the firmware contract, a durable
+multi-attempt history with request-ID idempotency, exact device-topic ACL
+rules, and result acknowledgements. The known prototype UID is
+`esp32-ec94cb6d7380`, derived from the verified ESP32 station MAC documented in
+`../mqtt-staging-validation.md`.
+
+These are local source changes only. The live service, environment file, and
+Mosquitto ACL have not been updated by this source change. Before the new panel
+can send, deploy the revised service/assets, set
+`SMSRELAY_TEST_DEVICE_UID=esp32-ec94cb6d7380`, replace only the admin user's
+diagnostic ACL block with the three device-scoped rules generated by
+`install_server.py --repair-mqtt`, and restart/verify the service. The existing
+`test-state.json` must be backed up and kept in place; startup migrates its
+one-shot result without clearing it. No DNS, reverse proxy, TLS listener,
+customer service, or firmware was changed.

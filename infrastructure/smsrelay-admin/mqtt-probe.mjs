@@ -20,8 +20,11 @@ client.on('error', () => {});
 
 try {
   await client.connect();
-  await client.subscribe('smsrelay/v1/devices/diagnostic/events/test-sms');
-  console.log('mqtt_authentication=pass subscription=pass publish=not_attempted');
+  const deviceUid = env.SMSRELAY_TEST_DEVICE_UID || '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(deviceUid)) throw new Error('DEVICE_UID_INVALID');
+  await client.subscribe(`smsrelay/v1/devices/${deviceUid}/events/message`);
+  await client.subscribe(`smsrelay/v1/devices/${deviceUid}/events/device`);
+  console.log('mqtt_authentication=pass device_event_subscriptions=pass publish=not_attempted');
 } catch (error) {
   const code = String(error?.message || 'UNKNOWN').replace(/[^A-Z0-9_]/gi, '').slice(0, 48);
   console.error(`mqtt_authentication=fail code=${code || 'UNKNOWN'}`);

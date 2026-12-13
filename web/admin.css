@@ -34,5 +34,13 @@
 .admin-job{margin-top:20px;padding:16px;border-radius:13px;background:#f2f6fa}
 .admin-job h2{margin:0 0 8px;font-size:16px}
 .admin-job p{margin:0;line-height:1.8}
+.admin-history-section{margin-top:24px}
+.admin-history-section h2{font-size:18px;margin:0 0 12px}
+.admin-history{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.admin-history li{border:1px solid #e4eaf2;border-radius:12px;padding:12px 14px;background:#fbfcfe;min-width:0}
+.admin-history li>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.admin-history time,.admin-empty{color:#60738b;font-size:13px}
+.admin-history li p{margin:7px 0 0;line-height:1.8;overflow-wrap:anywhere;white-space:pre-wrap}
+.admin-empty{margin:0;padding:14px 0}
 .admin-loading{padding:24px;color:#60738b;text-align:center}
 @media(max-width:600px){.admin-main{margin:20px auto 44px}.admin-status-grid{grid-template-columns:1fr}.admin-page-title{align-items:flex-start}.admin-card{border-radius:16px}.admin-status-item{align-items:flex-start;flex-direction:column}}

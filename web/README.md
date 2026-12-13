@@ -132,9 +132,9 @@ test was performed for this fix. The admin service is still not deployed.
 
 ## Admin-only physical SMS test
 
-The `/admin` page is a separate, administrator-only first-device diagnostic tool. Its server process reaches the same-host Mosquitto WebSocket listener through loopback; the ESP32 still connects to the public broker over WSS/TLS. A dedicated MQTT account can publish only the diagnostic command and read its result. The destination remains fixed by server configuration; an authenticated administrator can edit the message, which is validated against the ESP32's 512-byte BMP/UCS-2 limits before publication. The page masks the destination, requires a secure admin session, CSRF token, operator confirmation that the device test firmware is active, a second SMS confirmation, and the typed phrase `SEND TEST`; it records one durable attempt and never retries an uncertain send. A modem acceptance result does not verify delivery to the phone.
+The `/admin` page is a separate, administrator-only first-device diagnostic tool. Its server process reaches the same-host Mosquitto WebSocket listener through loopback; the ESP32 still connects to the public broker over WSS/TLS. A dedicated MQTT account is restricted to the configured device's command and event topics. The destination remains fixed by server configuration; an authenticated administrator can edit the message, which is validated against the ESP32's 512-byte BMP/UCS-2 limits before publication. The page masks the destination, requires a secure admin session, CSRF token, operator confirmation that the device test firmware is active, a second SMS confirmation, and a typed confirmation phrase. Each send has a distinct command ID and is recorded durably; uncertain attempts are never retried automatically. A modem acceptance result does not verify delivery to the phone.
 
-This is not customer authentication or a production SMS API. The firmware must be running the opt-in panel-test image and its current NVS one-shot journal must be unused; SAFE_BOOT does not receive SMS commands. The next firmware test generation uses `msgflow_panel3`, preserving the consumed earlier journals and Wi-Fi NVS without erasing either. Device online status is not independently monitored by this panel. The deployment config template is `admin.env.example`; keep real environment files, admin credentials, and broker passwords out of Git. The service binds to loopback and is intended to sit behind the existing HTTPS route. `test-server.mjs` remains a local-only engineering bridge and is never deployed.
+This is not customer authentication or a production SMS API. The firmware must be running the opt-in panel-test image; SAFE_BOOT does not receive SMS commands. The panel targets one configured device UID, follows the firmware's version-1 device command/result schema, and shows recent presence from authenticated device events. Each manually requested send has a distinct command ID and is retained in durable history. HTTP request IDs prevent a repeated request from republishing. An unknown prior result stays visible and requires a separate warning acknowledgement before a fresh attempt. The device retains its 32-entry replay journal. The deployment config template is `admin.env.example`; keep real environment files, admin credentials, and broker passwords out of Git. The service binds to loopback and is intended to sit behind the existing HTTPS route. `test-server.mjs` remains a local-only engineering bridge and is never deployed.
 
 ## Live admin SMS test status — 2026-12-08
 
@@ -189,3 +189,18 @@ the public dashboard now prefers those endpoints. Health, registration/session
 flows and a two-tenant RLS test passed. The API still queues an outbox event;
 the MQTT worker, device credential lifecycle and handset-delivery receipts are
 not implemented yet.
+
+## Admin panel repair — 2026-12-13
+
+Repository review found that the admin service still published the retired
+diagnostic `sms.test.send` version-2 envelope and subscribed to the retired
+diagnostic result topic, while the current ESP32 panel-test firmware accepts
+version-1 `sms.send` commands on its device-specific `/commands` topic and
+publishes `sms.result` and `device.online` events on its device topics. The
+service and browser panel have been aligned to that firmware contract. The
+panel now records multiple distinct attempts, migrates the previous one-shot
+state without discarding it, acknowledges device results, and requires an
+explicit warning acknowledgement before any new send after an unknown
+outcome. Its broker ACL is restricted to that device's command and event
+topics. Local source changes do not mean the production service has been
+updated; deployment and a live handset test must be recorded separately.

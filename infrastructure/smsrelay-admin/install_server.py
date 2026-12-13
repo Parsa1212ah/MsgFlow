@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the SMSRelay one-shot admin panel on the existing Aschkan host.
+"""Install the SMSRelay admin-only physical SMS test panel on the existing Aschkan host.
 
 Run as root from /home/aschkan/Desktop/smsrelay-admin-service after copying
 the committed service and web assets there. This does not alter DNS, proxy
@@ -43,6 +43,16 @@ RUN_GID = grp.getgrnam("aschkan").gr_gid
 MOSQUITTO_UID = pwd.getpwnam("mosquitto").pw_uid
 MOSQUITTO_GID = grp.getgrnam("mosquitto").gr_gid
 TEST_MESSAGE = "سلام! این یک پیام آزمایشی از دستگاه MsgFlow مبتنی بر ESP32 و SIM800C است."
+TEST_DEVICE_UID = "esp32-ec94cb6d7380"
+
+
+def admin_acl(device_uid: str) -> str:
+    return (
+        f"user {MQTT_USER}\n"
+        f"topic write smsrelay/v1/devices/{device_uid}/commands\n"
+        f"topic read smsrelay/v1/devices/{device_uid}/events/message\n"
+        f"topic read smsrelay/v1/devices/{device_uid}/events/device"
+    )
 
 
 def fail(message: str) -> None:
@@ -136,19 +146,45 @@ def load_environment(path: Path) -> dict[str, str]:
     return result
 
 
+def replace_user_acl(content: str, replacement: str, username: str) -> str:
+    lines = content.splitlines()
+    marker = f"user {username}"
+    starts = [index for index, line in enumerate(lines) if line == marker]
+    if len(starts) != 1:
+        fail("ADMIN_MQTT_ACL_USER_NOT_UNIQUE")
+    start = starts[0]
+    end = next((index for index in range(start + 1, len(lines)) if lines[index].startswith("user ")), len(lines))
+    updated = lines[:start] + replacement.splitlines() + lines[end:]
+    return "\n".join(updated).rstrip("\n") + "\n"
+
+
 def repair_mqtt_permissions_and_reload() -> None:
     if not ENV_FILE.is_file() or not ACL.is_file() or not PASSWORD_FILE.is_file():
         fail("MQTT_SERVICE_FILES_MISSING")
     env = load_environment(ENV_FILE)
     if env.get("SMSRELAY_MQTT_USER") != MQTT_USER or not env.get("SMSRELAY_MQTT_PASSWORD"):
         fail("MQTT_SERVICE_CREDENTIALS_INVALID")
+    device_uid = env.get("SMSRELAY_TEST_DEVICE_UID", TEST_DEVICE_UID)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,127}", device_uid):
+        fail("ADMIN_TEST_DEVICE_UID_INVALID")
+    backup_dir = Path("/root") / f"smsrelay-admin-backup-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
+    backup_dir.mkdir(mode=0o700, exist_ok=False)
+    for source, name in ((ENV_FILE, "admin-env-before-device-topic-upgrade"),
+                         (ACL, "acl-before-device-topic-upgrade"),
+                         (PASSWORD_FILE, "passwd-before-device-topic-upgrade")):
+        backup = backup_dir / name
+        shutil.copy2(source, backup)
+        os.chmod(backup, 0o600)
+    if "SMSRELAY_TEST_DEVICE_UID" not in env:
+        env_stat = ENV_FILE.stat()
+        current_env = ENV_FILE.read_bytes().rstrip(b"\n")
+        atomic_write(ENV_FILE, current_env + f"\nSMSRELAY_TEST_DEVICE_UID={device_uid}\n".encode(),
+                     stat.S_IMODE(env_stat.st_mode), env_stat.st_uid, env_stat.st_gid)
     content = ACL.read_text(encoding="utf-8")
-    expected = (
-        f"user {MQTT_USER}\ntopic write smsrelay/v1/devices/diagnostic/command\n"
-        "topic read smsrelay/v1/devices/diagnostic/events/test-sms"
-    )
-    if expected not in content:
-        fail("MQTT_ADMIN_ACL_MISMATCH")
+    expected = admin_acl(device_uid)
+    updated_acl = replace_user_acl(content, expected, MQTT_USER)
+    acl_stat = ACL.stat()
+    atomic_write(ACL, updated_acl.encode("utf-8"), stat.S_IMODE(acl_stat.st_mode), acl_stat.st_uid, acl_stat.st_gid)
     set_mosquitto_password(PASSWORD_FILE, MQTT_USER, env["SMSRELAY_MQTT_PASSWORD"])
     os.chown(PASSWORD_FILE, MOSQUITTO_UID, MOSQUITTO_GID)
     os.chmod(PASSWORD_FILE, 0o600)
@@ -166,6 +202,8 @@ def repair_mqtt_permissions_and_reload() -> None:
         fail("MQTT_AUTHENTICATION_PROBE_FAILED")
     print("mqtt_password_file=mosquitto_owned_0600 acl=mosquitto_owned_0600")
     print("mqtt_authentication_and_result_subscription=pass publish=not_attempted")
+    subprocess.run(["systemctl", "restart", "smsrelay-admin.service"], check=True)
+    print("admin_service=restart_requested")
 
 
 def repair_node_runtime() -> None:
@@ -212,7 +250,7 @@ def main() -> None:
             fail("UPSTREAM_8102_ALREADY_IN_USE")
 
     assets = ["index.html", "app.html", "app.js", "styles.css", "admin.html", "admin.js", "admin.css"]
-    for name in assets + ["admin-server.mjs", "mqtt-wss-client.mjs"]:
+    for name in assets + ["admin-server.mjs", "mqtt-wss-client.mjs", "mqtt-probe.mjs"]:
         path = SERVICE_DIR / name
         if not path.is_file() or path.is_symlink():
             fail(f"DEPLOYMENT_ASSET_INVALID_{name.replace('.', '_').upper()}")
@@ -237,9 +275,7 @@ def main() -> None:
     password_hash = hashlib.pbkdf2_hmac("sha256", admin_password.encode(), salt, 600_000, 32)
 
     new_acl = existing_acl.rstrip(b"\n") + (
-        f"\n\nuser {MQTT_USER}\n"
-        "topic write smsrelay/v1/devices/diagnostic/command\n"
-        "topic read smsrelay/v1/devices/diagnostic/events/test-sms\n"
+        f"\n\n{admin_acl(TEST_DEVICE_UID)}\n"
     ).encode("utf-8")
     atomic_write(ACL, new_acl, stat.S_IMODE(acl_stat.st_mode), acl_stat.st_uid, acl_stat.st_gid)
     try:
@@ -264,7 +300,7 @@ def main() -> None:
         shutil.copyfile(SERVICE_DIR / name, target)
         os.chown(target, RUN_UID, RUN_GID)
         os.chmod(target, 0o644)
-    for name in ["admin-server.mjs", "mqtt-wss-client.mjs"]:
+    for name in ["admin-server.mjs", "mqtt-wss-client.mjs", "mqtt-probe.mjs"]:
         path = SERVICE_DIR / name
         os.chown(path, RUN_UID, RUN_GID)
         os.chmod(path, 0o644)
@@ -277,6 +313,7 @@ def main() -> None:
         "SMSRELAY_MQTT_URI": "ws://127.0.0.1:9001/mqtt",
         "SMSRELAY_MQTT_USER": MQTT_USER,
         "SMSRELAY_MQTT_PASSWORD": mqtt_password,
+        "SMSRELAY_TEST_DEVICE_UID": TEST_DEVICE_UID,
         "SMSRELAY_TEST_DESTINATION": "+989332926862",
         "SMSRELAY_TEST_MESSAGE": TEST_MESSAGE,
         "SMSRELAY_ADMIN_BIND": "127.0.0.1",
