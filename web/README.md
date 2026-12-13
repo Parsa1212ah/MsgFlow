@@ -202,5 +202,7 @@ panel now records multiple distinct attempts, migrates the previous one-shot
 state without discarding it, acknowledges device results, and requires an
 explicit warning acknowledgement before any new send after an unknown
 outcome. Its broker ACL is restricted to that device's command and event
-topics. Local source changes do not mean the production service has been
-updated; deployment and a live handset test must be recorded separately.
+topics. Commit `d0c6dd2` was deployed on 2026-12-13; `/admin` and its updated
+script return HTTP 200, the unauthenticated status endpoint returns 401, and
+the admin MQTT authentication and both device event subscriptions passed. No
+MQTT command publish or SMS was made during deployment.
