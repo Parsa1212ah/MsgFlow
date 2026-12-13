@@ -37,6 +37,9 @@ static const char *TAG = "mqtt_sms_test";
 #define COMMAND_BUFFER_SIZE 1024
 #define SMS_MESSAGE_MAX_BYTES 512
 #define MAX_COMMAND_TTL_SECONDS 300
+#define WIFI_RETRY_LOG_INTERVAL_MS 30000
+#define MQTT_SUBSCRIBE_RETRY_INTERVAL_MS 5000
+#define DEVICE_HEARTBEAT_INTERVAL_MS 30000
 
 static EventGroupHandle_t s_events;
 static esp_mqtt_client_handle_t s_client;
@@ -50,6 +53,7 @@ static volatile bool s_session_open;
 static int s_result_msg_id = -1;
 static volatile int s_device_status_msg_id = -1;
 static volatile int s_ping_result_msg_id = -1;
+static volatile TickType_t s_last_subscribe_attempt;
 static volatile bool s_accepting_commands;
 static volatile bool s_result_recovery_ready;
 static volatile bool s_recovery_requested;
@@ -103,7 +107,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         ESP_LOGI(TAG, "wifi_event=STA_START action=connect");
         (void)esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        ESP_LOGW(TAG, "wifi_event=DISCONNECTED retry=bounded_by_test_deadline");
+        ESP_LOGW(TAG, "wifi_event=DISCONNECTED reconnect=automatic_retry_enabled credentials_logged=false");
         xEventGroupClearBits(s_events, WIFI_CONNECTED_BIT);
         (void)esp_wifi_connect();
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
@@ -517,6 +521,7 @@ done:
 
 static void persist_queued_result_acks_when_idle(void)
 {
+    if (s_result_ack_queue == NULL || uxQueueMessagesWaiting(s_result_ack_queue) == 0) return;
     if (!begin_journal_maintenance()) return;
     drain_result_ack_queue();
     end_journal_maintenance();
@@ -622,9 +627,10 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         s_result_recovery_ready = false;
         portEXIT_CRITICAL(&s_command_mux);
         ESP_LOGI(TAG, "broker=CONNECTED tls=verified");
+        s_last_subscribe_attempt = xTaskGetTickCount();
         const int msg_id = esp_mqtt_client_subscribe(event->client, s_command_topic, 1);
         if (msg_id < 0) {
-            ESP_LOGE(TAG, "command_subscribe=REQUEST_FAILED");
+            ESP_LOGW(TAG, "command_subscribe=REQUEST_FAILED retry_scheduled=true");
             xEventGroupSetBits(s_events, MQTT_FAILURE_BIT);
         } else ESP_LOGI(TAG, "command_subscribe=REQUESTED qos=1");
         break;
@@ -739,7 +745,11 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         ESP_LOGW(TAG, "broker=DISCONNECTED");
         break;
     case MQTT_EVENT_ERROR:
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+        ESP_LOGW(TAG, "broker=ERROR details=redacted reconnect_managed_by_client=true");
+#else
         ESP_LOGE(TAG, "broker=ERROR details=redacted");
+#endif
         xEventGroupSetBits(s_events, MQTT_FAILURE_BIT);
         break;
     default:
@@ -761,7 +771,70 @@ static esp_err_t sync_time(void)
     return err;
 }
 
-esp_err_t msgflow_mqtt_sms_test_start(void)
+static void run_persistent_service(void)
+{
+    const TickType_t heartbeat_ticks = pdMS_TO_TICKS(DEVICE_HEARTBEAT_INTERVAL_MS);
+    const TickType_t subscribe_retry_ticks = pdMS_TO_TICKS(MQTT_SUBSCRIBE_RETRY_INTERVAL_MS);
+    TickType_t now = xTaskGetTickCount();
+    TickType_t last_heartbeat = now - heartbeat_ticks;
+    TickType_t last_recovery = now - heartbeat_ticks;
+    TickType_t last_wifi_notice = now;
+
+    ESP_LOGI(TAG, "service=RUNNING lifetime=until_reset wifi_reconnect=true mqtt_reconnect=true heartbeat_ms=%u",
+             DEVICE_HEARTBEAT_INTERVAL_MS);
+    for (;;) {
+        EventBits_t bits = xEventGroupWaitBits(s_events,
+            MQTT_FAILURE_BIT | MQTT_SUBSCRIPTION_CHANGED_BIT | RESULT_ACK_RECEIVED_BIT,
+            pdTRUE, pdFALSE, pdMS_TO_TICKS(1000));
+        now = xTaskGetTickCount();
+        if (bits & MQTT_FAILURE_BIT) {
+            ESP_LOGW(TAG, "service=RECOVERING transport_or_subscription_error=true sms_commands_gated_until_ready=true");
+        }
+
+        persist_queued_result_acks_when_idle();
+
+        const bool subscribed = (xEventGroupGetBits(s_events) & MQTT_SUBSCRIBED_BIT) != 0;
+        if (s_broker_connected && !subscribed &&
+            (TickType_t)(now - s_last_subscribe_attempt) >= subscribe_retry_ticks) {
+            s_last_subscribe_attempt = now;
+            const int msg_id = esp_mqtt_client_subscribe(s_client, s_command_topic, 1);
+            if (msg_id < 0) {
+                ESP_LOGW(TAG, "command_subscribe=RETRY_REQUEST_FAILED retry_ms=%u", MQTT_SUBSCRIBE_RETRY_INTERVAL_MS);
+            } else {
+                ESP_LOGI(TAG, "command_subscribe=RETRY_REQUESTED qos=1");
+            }
+        }
+
+        bool recovery_requested = false;
+        portENTER_CRITICAL(&s_command_mux);
+        recovery_requested = s_recovery_requested;
+        portEXIT_CRITICAL(&s_command_mux);
+        if (s_broker_connected && subscribed &&
+            (bits & MQTT_SUBSCRIPTION_CHANGED_BIT || recovery_requested ||
+             (TickType_t)(now - last_recovery) >= heartbeat_ticks)) {
+            const esp_err_t recovery_err = replay_unacknowledged_results();
+            last_recovery = xTaskGetTickCount();
+            if (recovery_err != ESP_OK) {
+                ESP_LOGW(TAG, "result_recovery=RETRY_SCHEDULED sms_commands_gated=true SMS_resubmission=false");
+            }
+        }
+
+        now = xTaskGetTickCount();
+        if (s_broker_connected && s_result_recovery_ready &&
+            (TickType_t)(now - last_heartbeat) >= heartbeat_ticks) {
+            publish_online_event();
+            last_heartbeat = now;
+        }
+
+        if ((xEventGroupGetBits(s_events) & WIFI_CONNECTED_BIT) == 0 &&
+            (TickType_t)(now - last_wifi_notice) >= pdMS_TO_TICKS(WIFI_RETRY_LOG_INTERVAL_MS)) {
+            ESP_LOGW(TAG, "wifi=WAITING_FOR_IP reconnect_attempts_continuing=true credentials_logged=false");
+            last_wifi_notice = now;
+        }
+    }
+}
+
+static esp_err_t msgflow_mqtt_sms_run(bool persistent)
 {
     if (CONFIG_MSGFLOW_MQTT_USERNAME[0] == '\0' || CONFIG_MSGFLOW_MQTT_PASSWORD[0] == '\0') {
         ESP_LOGE(TAG, "mqtt_credentials=missing_device_principal_required");
@@ -800,13 +873,24 @@ esp_err_t msgflow_mqtt_sms_test_start(void)
     }
     err = init_wifi();
     if (err != ESP_OK) goto cleanup_network;
-    if ((xEventGroupWaitBits(s_events, WIFI_CONNECTED_BIT, pdFALSE, pdTRUE,
-         pdMS_TO_TICKS(30000)) & WIFI_CONNECTED_BIT) == 0) {
+    if (persistent) {
+        while ((xEventGroupWaitBits(s_events, WIFI_CONNECTED_BIT, pdFALSE, pdTRUE,
+                pdMS_TO_TICKS(WIFI_RETRY_LOG_INTERVAL_MS)) & WIFI_CONNECTED_BIT) == 0) {
+            ESP_LOGW(TAG, "wifi=WAITING_FOR_IP reconnect_attempts_continuing=true credentials_logged=false");
+        }
+    } else if ((xEventGroupWaitBits(s_events, WIFI_CONNECTED_BIT, pdFALSE, pdTRUE,
+                pdMS_TO_TICKS(30000)) & WIFI_CONNECTED_BIT) == 0) {
         ESP_LOGE(TAG, "wifi=TIMEOUT; no command or SMS attempted");
         err = ESP_ERR_TIMEOUT;
         goto cleanup_network;
     }
-    err = sync_time();
+    do {
+        err = sync_time();
+        if (err != ESP_OK && persistent) {
+            ESP_LOGW(TAG, "time_sync=RETRY_SCHEDULED broker_start_blocked_until_tls_time_valid=true");
+            vTaskDelay(pdMS_TO_TICKS(10000));
+        }
+    } while (persistent && err != ESP_OK);
     if (err != ESP_OK) goto cleanup_network;
 
     const esp_mqtt_client_config_t config = {
@@ -815,7 +899,7 @@ esp_err_t msgflow_mqtt_sms_test_start(void)
         .credentials = { .username = CONFIG_MSGFLOW_MQTT_USERNAME,
                          .authentication.password = CONFIG_MSGFLOW_MQTT_PASSWORD,
                          .client_id = s_device_uid },
-        .session = { .protocol_ver = MQTT_PROTOCOL_V_3_1_1, .keepalive = 60 },
+        .session = { .protocol_ver = MQTT_PROTOCOL_V_3_1_1, .keepalive = 30 },
         .network = { .reconnect_timeout_ms = 5000, .timeout_ms = 10000 },
         .task = { .stack_size = 6144 },
         .buffer = { .size = 2048, .out_size = 2048 },
@@ -830,6 +914,12 @@ esp_err_t msgflow_mqtt_sms_test_start(void)
         err = esp_mqtt_client_start(s_client);
     }
     if (err != ESP_OK) goto cleanup_client;
+    if (persistent) {
+        ESP_LOGI(TAG, "broker=CONNECTING transport=wss tls_verification=required reconnect=automatic command_window=unbounded");
+        run_persistent_service();
+        err = ESP_OK;
+        goto cleanup_client;
+    }
     ESP_LOGI(TAG, "broker=CONNECTING transport=wss tls_verification=required command_window_ms=%u",
              CONFIG_MSGFLOW_MQTT_TEST_TIMEOUT_MS);
     EventBits_t bits = xEventGroupWaitBits(s_events, MQTT_SUBSCRIBED_BIT | MQTT_FAILURE_BIT,
@@ -943,4 +1033,14 @@ cleanup_events:
     memset(s_message_result_topic, 0, sizeof(s_message_result_topic));
     memset(s_device_event_topic, 0, sizeof(s_device_event_topic));
     return err;
+}
+
+esp_err_t msgflow_mqtt_sms_test_start(void)
+{
+    return msgflow_mqtt_sms_run(false);
+}
+
+esp_err_t msgflow_mqtt_sms_service_start(void)
+{
+    return msgflow_mqtt_sms_run(true);
 }

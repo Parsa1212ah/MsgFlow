@@ -40,7 +40,7 @@ endmenu
 menu "MsgFlow Wi-Fi diagnostics"
 config MSGFLOW_WIFI_TEST
     bool "Run opt-in Wi-Fi station and HTTPS connectivity test"
-    depends on IDF_TARGET_ESP32 && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC && !MSGFLOW_UART_LOOPBACK
+    depends on IDF_TARGET_ESP32 && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_MQTT_DEVICE_SERVICE
     default n
     help
         Connects as a station using credentials from local sdkconfig, reports
@@ -98,10 +98,18 @@ config MSGFLOW_WIFI_SETUP_FORCE_AP
         next boot tests STA instead of reopening the AP. Does not erase NVS.
 endmenu
 
-menu "MsgFlow MQTT/TLS diagnostic"
+menu "MsgFlow MQTT/TLS client and SMS service"
+config MSGFLOW_MQTT_CLIENT
+    bool
+    default n
+    help
+        Shared WSS/TLS MQTT transport and local credential configuration used
+        by diagnostic and device-service firmware profiles.
+
 config MSGFLOW_MQTT_TEST
     bool "Run one bounded MQTT over TLS diagnostic"
-    depends on IDF_TARGET_ESP32 && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_WIFI_PROVISIONING && !MSGFLOW_WIFI_TEST
+    depends on IDF_TARGET_ESP32 && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_WIFI_PROVISIONING && !MSGFLOW_WIFI_TEST && !MSGFLOW_MQTT_DEVICE_SERVICE
+    select MSGFLOW_MQTT_CLIENT
     default n
     help
         Starts the station using the local credentials, connects to the
@@ -111,29 +119,29 @@ config MSGFLOW_MQTT_TEST
         Never commit the generated sdkconfig.mqtt because it contains local
         Wi-Fi and broker credentials.
 config MSGFLOW_MQTT_WIFI_SSID
-    string "MQTT test Wi-Fi SSID (local sdkconfig only)"
+    string "MQTT Wi-Fi SSID (local sdkconfig only)"
     default ""
-    depends on MSGFLOW_MQTT_TEST
+    depends on MSGFLOW_MQTT_CLIENT
 config MSGFLOW_MQTT_WIFI_PASSWORD
-    string "MQTT test Wi-Fi password (local sdkconfig only)"
+    string "MQTT Wi-Fi password (local sdkconfig only)"
     default ""
-    depends on MSGFLOW_MQTT_TEST
+    depends on MSGFLOW_MQTT_CLIENT
 config MSGFLOW_MQTT_BROKER_URI
     string "MQTT over WSS broker URI"
     default "wss://mqtt.smsrelay.ir:443/mqtt"
-    depends on MSGFLOW_MQTT_TEST
+    depends on MSGFLOW_MQTT_CLIENT
     help
         Use WSS through the existing HTTPS listener on port 443. Do not enter
         an IP address, native mqtts:// port, or plaintext ws:// URI. The server
         certificate must match the hostname.
 config MSGFLOW_MQTT_USERNAME
-    string "MQTT test username (local sdkconfig only)"
+    string "MQTT username (local sdkconfig only)"
     default ""
-    depends on MSGFLOW_MQTT_TEST
+    depends on MSGFLOW_MQTT_CLIENT
 config MSGFLOW_MQTT_PASSWORD
-    string "MQTT test password (local sdkconfig only)"
+    string "MQTT password (local sdkconfig only)"
     default ""
-    depends on MSGFLOW_MQTT_TEST
+    depends on MSGFLOW_MQTT_CLIENT
 config MSGFLOW_MQTT_TEST_TOPIC
     string "MQTT diagnostic topic"
     default "smsrelay/v1/devices/diagnostic/health"
@@ -146,19 +154,19 @@ config MSGFLOW_MQTT_TEST_TIMEOUT_MS
     int "MQTT diagnostic timeout (ms)"
     range 5000 300000
     default 30000
-    depends on MSGFLOW_MQTT_TEST
+    depends on MSGFLOW_MQTT_CLIENT
 config MSGFLOW_MQTT_SNTP_SERVER
     string "MQTT trusted-time SNTP server"
     default "pool.ntp.org"
-    depends on MSGFLOW_MQTT_TEST
+    depends on MSGFLOW_MQTT_CLIENT
 config MSGFLOW_MQTT_SNTP_TIMEOUT_MS
     int "MQTT trusted-time synchronization timeout (ms)"
     range 1000 60000
     default 15000
-    depends on MSGFLOW_MQTT_TEST
+    depends on MSGFLOW_MQTT_CLIENT
 config MSGFLOW_MQTT_SMS_TEST
     bool "Wait for staged MQTT SMS commands during the bounded test window"
-    depends on MSGFLOW_MQTT_TEST && MSGFLOW_BOARD_CONFIRMED && MSGFLOW_MODEM_WIRING_VERIFIED && !MSGFLOW_MODEM_DISCONNECTED && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_SMS_TEST
+    depends on MSGFLOW_MQTT_CLIENT && MSGFLOW_BOARD_CONFIRMED && MSGFLOW_MODEM_WIRING_VERIFIED && !MSGFLOW_MODEM_DISCONNECTED && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_SMS_TEST && !MSGFLOW_MQTT_DEVICE_SERVICE
     default n
     help
         Test-only command path. The device does not send at boot. It accepts
@@ -167,9 +175,21 @@ config MSGFLOW_MQTT_SMS_TEST
         A persistent bounded journal prevents replay/resend. Modem acceptance
         is not handset receipt. This profile needs a per-device MQTT principal
         with publish/subscribe ACLs limited to that device's topics.
+config MSGFLOW_MQTT_DEVICE_SERVICE
+    bool "Run the always-on ESP32 SMS gateway service"
+    depends on IDF_TARGET_ESP32 && MSGFLOW_BOARD_CONFIRMED && MSGFLOW_MODEM_WIRING_VERIFIED && !MSGFLOW_MODEM_DISCONNECTED && !MSGFLOW_UART_LOOPBACK && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC
+    select MSGFLOW_MQTT_CLIENT
+    default n
+    help
+        Always-on prototype runtime. Keeps Wi-Fi and MQTT/WSS active, refreshes
+        device presence every 30 seconds, and reconnects after temporary Wi-Fi
+        or broker loss. SMS is sent only after a valid, unexpired, device-scoped
+        command; boot never sends an SMS. Per-device MQTT credentials, verified
+        SIM800C wiring gates, and the durable no-auto-resend journal are
+        required. This is not retail onboarding or OTA-ready production.
 config MSGFLOW_MQTT_DEVICE_PING_TEST
     bool "Wait for one side-effect-free device.ping MQTT command"
-    depends on MSGFLOW_MQTT_TEST && !MSGFLOW_MQTT_SMS_TEST && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC && !MSGFLOW_UART_LOOPBACK
+    depends on MSGFLOW_MQTT_CLIENT && !MSGFLOW_MQTT_SMS_TEST && !MSGFLOW_MQTT_DEVICE_SERVICE && !MSGFLOW_SMS_TEST && !MSGFLOW_AT_DIAGNOSTIC && !MSGFLOW_UART_LOOPBACK
     default n
     help
         Opt-in, bounded MQTT command-path check. Uses the MAC-derived device
@@ -178,7 +198,7 @@ config MSGFLOW_MQTT_DEVICE_PING_TEST
         No modem UART, PWRKEY, SIM, SMS or automatic background service runs.
 config MSGFLOW_DEVICE_ENROLLMENT
     bool "Authenticate this device to the customer API over HTTPS"
-    depends on MSGFLOW_MQTT_TEST && !MSGFLOW_MQTT_SMS_TEST
+    depends on MSGFLOW_MQTT_TEST && !MSGFLOW_MQTT_SMS_TEST && !MSGFLOW_MQTT_DEVICE_SERVICE
     default n
     help
         Prototype-only one-device enrollment check. Uses a unique bootstrap

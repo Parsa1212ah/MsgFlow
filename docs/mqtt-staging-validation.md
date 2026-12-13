@@ -2,6 +2,23 @@
 
 Date: 2026-12-08
 
+## Latest firmware service-profile status — 2026-12-13
+
+The previous customer SMS firmware profile had an intentional five-minute
+window; it stopped MQTT and Wi-Fi at expiry. A separate persistent prototype
+profile is now implemented and builds with ESP-IDF 5.5.2. It uses WSS/TLS,
+30-second MQTT keepalive and device presence events, automatic MQTT reconnect,
+five-second subscription retry, trusted-time retry, and the same durable
+SMS-result journal. No SMS is sent at boot or automatically retried.
+
+The service image (`0xf9af0` bytes) built successfully, but flashing COM5 failed
+in both normal and elevated attempts with `PermissionError: Access is denied`.
+No serial log or live service-session evidence was obtained. Therefore the
+successful staging-broker checks below remain historical checks of prior
+images; they do not prove that the new persistent image is running or that its
+reconnect behavior passed physical testing. No server, DNS, broker, ACL or
+reverse-proxy configuration was changed in this firmware update.
+
 ## Scope
 
 This validation covers the private Mosquitto broker installed for SMSRelay

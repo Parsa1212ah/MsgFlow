@@ -6,12 +6,14 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "board_support.h"
 #include "wifi_connectivity.h"
 #ifdef CONFIG_MSGFLOW_MQTT_TEST
 #include "mqtt_diagnostic.h"
 #endif
-#ifdef CONFIG_MSGFLOW_MQTT_SMS_TEST
+#if defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
 #include "mqtt_sms_test.h"
 #endif
 #ifdef CONFIG_MSGFLOW_MQTT_DEVICE_PING_TEST
@@ -35,6 +37,8 @@ void app_main(void)
              (int)esp_reset_reason());
 #ifdef CONFIG_MSGFLOW_WIFI_PROVISIONING
     ESP_LOGI(TAG, "stage=safety_policy first_boot_wifi_provisioning; no MQTT or modem operation");
+#elif defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+    ESP_LOGI(TAG, "stage=safety_policy persistent_customer_device_service SMS_only_after_valid_command no_SMS_at_boot");
 #elif defined(CONFIG_MSGFLOW_MQTT_DEVICE_PING_TEST)
     ESP_LOGI(TAG, "stage=safety_policy opt_in_device_ping; no SIM800C or SMS operation");
 #elif defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
@@ -76,7 +80,10 @@ void app_main(void)
         ESP_LOGW("gpio", "snapshot_unavailable error=%s", esp_err_to_name(gpio_result));
     }
     ESP_LOGI("gpio", "snapshot_complete; configuration is not wiring or voltage verification");
-#if defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+    ESP_LOGI("sim800c", "state=COMMAND_GATED service_enabled modem_access_only_after_valid_cloud_command");
+    ESP_LOGI("at", "payloads_and_modem_identifiers_redacted automatic_SMS_disabled");
+#elif defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
     ESP_LOGI("sim800c", "state=WAITING_FOR_PANEL_COMMAND sms_not_sent_at_boot=true");
     ESP_LOGI("at", "AT_preflight_and_SMS_only_after_valid_command; payloads_redacted");
 #elif defined(CONFIG_MSGFLOW_MQTT_DEVICE_PING_TEST)
@@ -94,24 +101,41 @@ void app_main(void)
     ESP_LOGW("sim", "state=NOT_QUERIED SIM presence/PIN/readiness unknown");
 #endif
 #if defined(CONFIG_MSGFLOW_SMS_TEST) || defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) || \
-    defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
+    defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+    ESP_LOGI("registration", "state=NOT_QUERIED modem_is_initialized_only_for_sms_command=true");
+#else
     ESP_LOGI("registration", "state=DIAGNOSTIC_PENDING command=AT+CREG? bounded polling enabled");
+#endif
 #else
     ESP_LOGW("registration", "state=NOT_QUERIED network registration command is outside SAFE_BOOT");
 #endif
-#if defined(CONFIG_MSGFLOW_MQTT_TEST)
+#if defined(CONFIG_MSGFLOW_MQTT_CLIENT)
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+    ESP_LOGI("wifi", "state=SERVICE_STARTS_STA reconnect_enabled=true credentials_not_logged=true");
+    ESP_LOGI("mqtt_tls", "state=SERVICE_STARTS_WSS reconnect_enabled=true certificate_validation=required credentials_not_logged=true");
+#else
     ESP_LOGI("wifi", "state=DIAGNOSTIC_PENDING STA_DHCP_MQTT_TLS configured; credentials not logged");
+#endif
 #elif defined(CONFIG_MSGFLOW_WIFI_TEST)
     ESP_LOGI("wifi", "state=DIAGNOSTIC_PENDING STA_DHCP_DNS_HTTPS configured; credentials not logged");
 #else
     ESP_LOGI("wifi", "state=NOT_INITIALIZED diagnostic disabled; no credentials loaded");
 #endif
-#ifdef CONFIG_MSGFLOW_MQTT_TEST
+#if defined(CONFIG_MSGFLOW_MQTT_CLIENT) && !defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
     ESP_LOGI("mqtt_tls", "state=DIAGNOSTIC_PENDING MQTT3.1.1_TLS_QOS1 configured; credentials not logged");
-#else
+#elif !defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
     ESP_LOGI("mqtt_tls", "state=NOT_INITIALIZED client_not_implemented; DNS/TLS/auth not attempted");
 #endif
-#ifdef CONFIG_MSGFLOW_MQTT_SMS_TEST
+#ifdef CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE
+    ESP_LOGW(TAG, "stage=device_service enabled persistent=true per_device_credentials_required=true modem_wiring_gate=true");
+    for (;;) {
+        const esp_err_t result = msgflow_mqtt_sms_service_start();
+        ESP_LOGE("mqtt_sms_service", "service_setup_failed error=%s retry_ms=10000",
+                 esp_err_to_name(result));
+        vTaskDelay(pdMS_TO_TICKS(10000));
+    }
+#elif defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
     ESP_LOGW(TAG, "stage=opt_in_mqtt_sms_test dynamic_destination=REDACTED bounded_window=true receipt_verification_required=true");
     const esp_err_t result = msgflow_mqtt_sms_test_start();
     if (result != ESP_OK) ESP_LOGE("mqtt_sms_test", "PANEL_SMS_TEST_STOPPED: %s", esp_err_to_name(result));

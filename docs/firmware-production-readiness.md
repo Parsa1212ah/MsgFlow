@@ -1,5 +1,39 @@
 # ESP32 firmware readiness — updated 2026-12-13
 
+## Persistent device-service implementation — 2026-12-13
+
+Added the opt-in `MSGFLOW_MQTT_DEVICE_SERVICE` profile to remove the five-minute
+runtime limit from the prototype gateway. It waits for Wi-Fi and trusted time,
+keeps MQTT/WSS reconnect enabled, retries a missing command subscription every
+five seconds, emits `device.online` every 30 seconds, and keeps SMS commands
+disabled until subscription and durable-result recovery finish. The SIM800C
+SMS path still requires a valid device-scoped command and retains the durable
+no-auto-resend journal. The bounded panel-test and SAFE_BOOT profiles remain
+separate.
+
+ESP-IDF 5.5.2 service build passed at 0xf9af0 bytes; 0x6510 bytes (about 2%)
+remain in the current 1 MiB app slot. The SAFE_BOOT build also passed at
+0x29420 bytes (84% free), and the separate panel-test profile built at 0xfa520
+bytes (about 2% free). `npm test` passed 56/56; `tests/test_firmware.py` passed
+its diagnostic/UART/AT host scenarios; the service PowerShell helper parsed.
+No SMS command was sent.
+
+Physical installation is **not verified**. Both normal and elevated attempts
+to flash COM5 returned `PermissionError: Access is denied`; Windows did not
+expose a serial-port device in the normal environment query. The physical
+image was not read back, so its current mode is unknown. No Wi-Fi/MQTT service
+session, heartbeat, reconnect, or handset test has been claimed for this build.
+Next HIL gate: make COM5 available, flash/monitor the service profile, verify
+the live worker receives 30-second presence updates for at least 10 minutes,
+then test Wi-Fi and broker interruption/recovery without sending SMS.
+
+The image still uses the existing 1 MiB factory partition and 2 MiB header
+setting despite the earlier 4 MiB detection. It has no OTA slots and is only a
+persistent engineering prototype. Secure ownership onboarding, per-device
+credential rotation/revocation, continuous modem URC reception, partition
+migration, OTA rollback and long-duration reliability testing remain open. No
+server, DNS, broker, or reverse-proxy changes were made.
+
 ## Latest physical prototype result
 
 The second live panel test submitted an 82-character Persian multipart SMS.
@@ -35,16 +69,17 @@ build was flashed with hash verification; the server returned
 captured definitive modem acceptance after `ATE0`, although handset display
 remains inconclusive. SAFE_BOOT/default gates remain unchanged.
 
-This remains a five-minute opt-in test session, not a continuous gateway.
-The current panel-test build leaves about 2% free in its 1 MiB app partition
-and has no OTA slots. A verified 4 MiB data-preserving partition migration,
+The last verified panel-test image had a five-minute window; an always-on
+prototype service build is now available but not physically installed. That
+build leaves about 2% free in its 1 MiB app partition and has no OTA slots. A
+verified 4 MiB data-preserving partition migration,
 durable lifecycle/reconnect,
 secure retail provisioning/claiming and recovery testing are release blockers.
 The point-in-time records below are retained as historical evidence.
 
 ## Current status
 
-MsgFlow has a buildable ESP-IDF 5.5.2 firmware base for the approved ESP32 + SIM800C prototype. It is **not yet production-complete**. SAFE_BOOT remains the default configuration; the physical board currently has the opt-in customer panel-test image loaded at the user's request. The modem and SMS paths remain opt-in engineering profiles.
+MsgFlow has a buildable ESP-IDF 5.5.2 firmware base for the approved ESP32 + SIM800C prototype. It is **not yet production-complete**. SAFE_BOOT remains the default configuration. The last known physical image was the opt-in customer panel-test profile; the current board image could not be read because COM5 was inaccessible. The modem and SMS paths remain engineering-prototype behavior.
 
 ## Implemented in this update
 

@@ -19,7 +19,8 @@
 #endif
 #endif
 
-#if defined(CONFIG_MSGFLOW_SMS_TEST) || defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
+#if defined(CONFIG_MSGFLOW_SMS_TEST) || defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || \
+    defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
 
 static const char *TAG = "sms_test";
 #define SMS_MESSAGE_MAX_BYTES 512
@@ -27,7 +28,7 @@ static const char *TAG = "sms_test";
 static const char TEST_MESSAGE[] =
     "سلام! این یک پیام آزمایشی از دستگاه MsgFlow مبتنی بر ESP32 و SIM800C است.";
 #endif
-#if defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
+#if defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
 #define PANEL_JOURNAL_NAMESPACE "smsrelay_sms"
 #define PANEL_JOURNAL_KEY "command_idx"
 #define PANEL_JOURNAL_MAGIC 0x534D5331u
@@ -397,7 +398,7 @@ esp_err_t board_sim800c_sms_test(void)
     return err;
 #endif
 }
-#endif /* CONFIG_MSGFLOW_SMS_TEST || CONFIG_MSGFLOW_MQTT_SMS_TEST */
+#endif /* one-shot or panel/service SMS support */
 
 esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char *recipient,
                                        const char *message, int64_t expires_at,
@@ -411,7 +412,8 @@ esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char *recip
     (void)event_id;
     (void)status;
     (void)error_code;
-#if !defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
+#if (!defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) && !defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)) || \
+    !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
     !defined(CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED) || !defined(CONFIG_IDF_TARGET_ESP32)
     return ESP_ERR_INVALID_STATE;
 #else
@@ -641,7 +643,8 @@ esp_err_t board_sim800c_panel_results_load(board_panel_result_t *results,
         return ESP_ERR_INVALID_ARG;
     }
     *count = 0;
-#if !defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
+#if (!defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) && !defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)) || \
+    !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
     !defined(CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED) || !defined(CONFIG_IDF_TARGET_ESP32)
     return ESP_ERR_INVALID_STATE;
 #else
@@ -704,7 +707,8 @@ esp_err_t board_sim800c_panel_results_load(board_panel_result_t *results,
 
 esp_err_t board_sim800c_panel_result_ack(const char *command_id, const char *event_id)
 {
-#if !defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
+#if (!defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) && !defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)) || \
+    !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
     !defined(CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED) || !defined(CONFIG_IDF_TARGET_ESP32)
     (void)command_id;
     (void)event_id;

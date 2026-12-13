@@ -10,7 +10,7 @@ Baseline: installed ESP-IDF **5.5.2**, classic `esp32` compile target. Exact use
 
 Use the existing specification's [Conditional pin assignments](../../hardware/prototype/esp32-sim800c.md#conditional-pin-assignments), [Power and protection](../../hardware/prototype/esp32-sim800c.md#power-and-protection) and [Inspection evidence required](../../hardware/prototype/esp32-sim800c.md#inspection-evidence-required) sections as the single wiring authority. Firmware GPIO25/26 are a conditional test profile, not proof of header compatibility; GPIO27 PWRKEY control is not implemented. Do not infer extra pins from SDK defaults.
 
-Default image only reports nonsecret chip/flash/heap/reset diagnostics. It does not configure modem GPIO/UART, initialize networking, erase NVS or issue AT/SMS commands. `board_support` owns the optional finite UART jumper test. The AT transaction engine and one-shot PDU SMS test now build as separate opt-in profiles; production MQTT, modem lifecycle, provisioning security and OTA remain incomplete. See the [firmware readiness report](../../docs/firmware-production-readiness.md).
+Default image only reports nonsecret chip/flash/heap/reset diagnostics. It does not configure modem GPIO/UART, initialize networking, erase NVS or issue AT/SMS commands. `board_support` owns the optional finite UART jumper test. An always-on prototype service profile now keeps Wi-Fi and MQTT/WSS active, but retail provisioning, modem lifecycle, partition migration and OTA remain incomplete. SAFE_BOOT and the bounded diagnostic profiles remain separate. See the [firmware readiness report](../../docs/firmware-production-readiness.md).
 
 From an activated ESP-IDF 5.5.2 shell, in this directory:
 
@@ -136,6 +136,60 @@ real SMS only after an MQTT `sms.send` arrives. Keep the approved wiring and
 powered modem. Never erase the new `smsrelay_sms` NVS namespace to repeat a
 command; expiry cleanup is automatic after trusted time is available. Restore
 SAFE_BOOT after physical testing.
+
+## Always-on prototype device service
+
+`MSGFLOW_MQTT_DEVICE_SERVICE` is a separate, persistent ESP32 profile. It is
+not limited to the five-minute panel-test window. It joins the configured home
+Wi-Fi, retries trusted-time synchronization until TLS time validation is
+possible, then connects to the configured MQTT-over-WSS endpoint. ESP-IDF
+MQTT reconnects after transport loss; the firmware retries the device command
+subscription every five seconds when needed and publishes `device.online`
+every 30 seconds after result-journal recovery. Wi-Fi disconnect events trigger
+STA reconnect attempts. Commands remain gated until the device is connected,
+subscribed, and has reconciled stored results with the worker.
+
+No SMS is sent at boot. Only an unexpired, device-scoped `sms.send` command can
+start SIM800C work. The existing NVS journal, result acknowledgement,
+duplicate suppression, and no-resend rule remain active. A disconnect cannot
+cause the firmware to replay an SMS; it may only replay the stored result event.
+Commands that expire while the device is offline must not be sent later.
+
+Prepare the separate ignored configuration. It seeds from `sdkconfig.paneltest`
+when present, otherwise from `sdkconfig.mqtt`, retaining local Wi-Fi and broker
+settings without displaying them:
+
+```powershell
+.\deviceservice.ps1 prepare
+notepad .\sdkconfig.device-service
+.\deviceservice.ps1 build
+.\deviceservice.ps1 flash-monitor
+```
+
+The device must have its own MQTT username and password with ACLs restricted
+to its command subscription and event publications. The flash helper refuses
+to flash if either credential matches the shared MQTT diagnostic profile. Wi-Fi
+and broker secrets stay in the ignored local config. The selected board and
+SIM800C wiring gates are enabled based on the owner's prior physical
+verification; do not use this profile with the modem disconnected or UART pins
+unverified.
+
+The current build still uses the existing 1 MiB factory app partition and
+2 MiB image-header setting. Its image has about 2% free space and no OTA slots;
+the previously detected 4 MiB physical flash has not been used to change the
+partition layout. This is a persistent engineering prototype, not a retail
+release. Secure customer onboarding, credential rotation/revocation, the
+continuous modem receive/URC worker, OTA rollback, and long-duration power/Wi-Fi
+soak tests remain open. No server, DNS, broker, or reverse-proxy configuration
+is changed by this firmware work.
+
+Current hardware state: the persistent image compiled successfully, but writing
+it to COM5 was rejected by Windows (`PermissionError: Access is denied`) in
+both the normal and elevated flash attempts. The image is therefore **not
+verified on the physical ESP32**, and the active board image was not read back.
+Do not treat the device as running this service until
+`deviceservice.ps1 flash-monitor` completes successfully and its serial log
+shows the service connected.
 
 Physical verification on 2026-12-13: the opt-in panel-test image was flashed to
 COM5 with image hash checks. The attached ESP32 announced `device.online` to

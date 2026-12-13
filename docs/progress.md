@@ -1,5 +1,42 @@
 # Progress report
 
+## 2026-12-13: persistent ESP32 device-service profile
+
+Implemented a separate always-on prototype profile to address the observed
+disconnect after five minutes. The previous `MSGFLOW_MQTT_SMS_TEST` profile
+deliberately stopped Wi-Fi and MQTT when its 300,000 ms window expired. The new
+`MSGFLOW_MQTT_DEVICE_SERVICE` profile keeps the station and WSS MQTT client
+active, waits for Wi-Fi/trusted time to recover, relies on the MQTT client's
+reconnect loop, retries command subscription every five seconds, and publishes
+`device.online` every 30 seconds. SMS remains gated behind a valid, unexpired,
+device-scoped command and completed journal reconciliation. Stored modem
+results may be replayed; SMS itself is never automatically resent. SAFE_BOOT
+and bounded diagnostic profiles remain separate. No server, DNS, broker or
+proxy changes were made.
+
+Added `deviceservice.ps1` and ignored per-device `sdkconfig.device-service` so
+the new runtime uses local Wi-Fi settings and requires an MQTT principal
+different from the shared diagnostic account before flashing. Board and modem
+wiring safety gates remain required. Documentation now distinguishes the
+persistent prototype from production readiness and records the existing
+partition/OTA limits.
+
+ESP-IDF 5.5.2 service image built successfully at 0xf9af0 bytes, with 0x6510
+bytes (about 2%) free in the current 1 MiB app slot. The panel-test profile also
+built at 0xfa520 bytes. SAFE_BOOT built at 0x29420 bytes (84% free). `npm test`
+passed 56/56; `tests/test_firmware.py` passed its host-mock AT/UART scenarios;
+the new PowerShell helper parsed successfully. These checks do not prove
+physical connectivity.
+
+Flashing the service image to COM5 was attempted twice, including an elevated
+attempt; both failed with `PermissionError: Access is denied`. The normal
+Windows serial-port query returned no devices. No flash write completed, no
+serial log was collected, and no SMS was sent. The active device image and live
+MQTT presence therefore remain unverified. Next HIL step is to make the ESP32's
+COM port available, flash/monitor this profile, verify worker presence updates
+for at least 10 minutes, then exercise Wi-Fi/broker loss and recovery without
+issuing SMS.
+
 ## 2026-12-13: durable result acknowledgement HIL
 
 Implemented firmware journal v2 with a data-preserving migration from v1,
