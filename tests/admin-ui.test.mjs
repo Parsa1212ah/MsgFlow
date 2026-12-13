@@ -63,9 +63,13 @@ async function setup(language = 'fa') {
             status: result.data.status, message: submitted.message, createdAt: new Date().toISOString() };
           state.status.attempts.push(attempt);
           state.status.job = { id: attempt.id, requestId: attempt.requestId, status: attempt.status };
-          state.status.canSubmit = !['queued', 'broker_accepted'].includes(attempt.status);
+          state.status.canSubmit = !['waiting_device', 'queued', 'broker_accepted'].includes(attempt.status);
           state.status.hasUnknownAttempts = state.status.attempts.some((item) => item.status === 'outcome_unknown');
         }
+      } else if (path === '/api/admin/cancel') {
+        state.status.job.status = 'cancelled';
+        state.status.canSubmit = true;
+        result = { status: 200, data: { status: 'cancelled' } };
       }
       else result = { status: 200, data: {} };
       return { status: result.status, ok: result.status >= 200 && result.status < 300,
@@ -100,7 +104,7 @@ test('admin polls idle broker changes without discarding its single checkbox; Pe
   assert.equal(ui.document.documentElement.dir, 'rtl');
   const button = ui.elements.get('#admin-send-test');
   ui.confirm();
-  assert.equal(button.disabled, true);
+  assert.equal(button.disabled, false, 'broker outage must still allow durable queueing');
   ui.state.status.brokerConnected = true;
   await ui.poll();
   assert.equal(button.disabled, false);
@@ -109,7 +113,7 @@ test('admin polls idle broker changes without discarding its single checkbox; Pe
   assert.equal((ui.html.match(/type="checkbox"/g) || []).length, 1);
   ui.state.status.brokerConnected = false;
   await ui.poll();
-  assert.equal(button.disabled, true);
+  assert.equal(button.disabled, false);
   await ui.toggleLanguage();
   assert.equal(ui.document.documentElement.lang, 'en');
   assert.equal(ui.document.documentElement.dir, 'ltr');
@@ -182,4 +186,25 @@ test('unknown outcome requires explicit acknowledgement before a distinct comman
   assert.equal(ui.confirmCalls, 0);
   assert.notEqual(submitted.requestId, 'old-request');
   assert.equal(ui.calls.filter(({ path }) => path === '/api/admin/test').length, 1);
+});
+
+test('offline queue renders in Persian and English and exposes cancellation only before dispatch', async () => {
+  const ui = await setup();
+  ui.state.status.job = { id: 'queued-request', status: 'waiting_device', queueExpiresAt: new Date(Date.now() + 60_000).toISOString() };
+  ui.state.status.canSubmit = false;
+  await ui.poll();
+  assert.match(ui.elements.get('#admin-job-status').textContent, /در صف/);
+  assert.equal(ui.elements.get('#admin-cancel').hidden, false);
+  assert.equal(ui.elements.get('#admin-queue-expiry').hidden, false);
+  await ui.toggleLanguage();
+  assert.match(ui.elements.get('#admin-job-status').textContent, /Queued/);
+  await ui.elements.get('#admin-cancel').events.click();
+  assert.equal(ui.calls.filter((call) => call.path === '/api/admin/cancel').length, 1);
+  assert.equal(ui.elements.get('#admin-cancel').hidden, true);
+  assert.match(ui.elements.get('#admin-job-status').textContent, /cancelled/);
+  assert.equal(ui.calls.filter((call) => call.path === '/api/admin/test').length, 0);
+  ui.state.status.job.status = 'outcome_unknown';
+  await ui.poll();
+  await ui.elements.get('#admin-cancel').events.click();
+  assert.equal(ui.calls.filter((call) => call.path === '/api/admin/cancel').length, 1);
 });

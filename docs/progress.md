@@ -529,3 +529,33 @@ automated protocol; the human receipt confirmation is recorded here.
 The device remains on the corrected persistent-service firmware. This is one
 verified panel-to-handset send, not a long-duration soak or new multipart test.
 No server deployment was needed for this firmware-only correction.
+
+## 2026-12-13: durable admin queue while the device is offline
+
+The user powered the device off before sending from the admin panel. The old
+route published once without checking a live device response, started its
+two-minute result timer immediately, and later reported an unknown outcome.
+It had no safe queue of never-dispatched requests to resume on device return.
+
+Added a durable `waiting_device` state, a 24-hour waiting deadline, authenticated
+cancellation before dispatch, and a scheduler that probes device readiness.
+A fresh correlated PONG is required even if a recent heartbeat still appears
+online. The publication boundary is persisted before any SMS publish; crashes
+or lost responses beyond it stay unknown and are never requeued. Waiting
+requests survive service/broker restarts and remain bound to the same configured
+device and recipient. Legacy queued/dispatched/unknown history is preserved.
+The existing firmware implements the readiness probe; no firmware or broker
+configuration changes were needed. Persian/English UI now distinguishes waiting,
+dispatch, cancellation and expiry, with the original single confirmation box.
+
+Validation: full Node suite passed 62/62. New cases cover a stale online
+heartbeat, duplicate HTTP IDs/PONGs, wrong-device and expired PONGs, restart
+before and after publication, broker outage/recovery, cancellation, target
+change, expiry and bilingual queue controls. Deployed only the admin server
+and admin JavaScript to the existing service, with a backup at
+`/home/aschkan/Desktop/smsrelay-offline-backup-20261213-164215`. The service
+and broker reconnected, public assets contain the new controls, and
+unauthenticated status still returns 401. The user's previous unknown attempt
+remained unknown and was not resent. No new SMS was generated during this
+deployment. Physical offline/reconnect validation remains pending: no USB
+serial port was available, and a manual power interruption was requested.

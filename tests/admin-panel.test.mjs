@@ -28,11 +28,18 @@ async function setup(t, brokerReady = true) {
   const directory = mkdtempSync(join(tmpdir(), 'smsrelay-admin-'));
   let service;
   const publishes = [];
+  const probes = [];
   const broker = {
     ready: brokerReady,
+    respondToPing: true,
     client: {
       async publishQos1(topic, payload) {
         const decoded = JSON.parse(payload);
+        if (decoded.type === 'device.ping') {
+          probes.push(decoded);
+          if (broker.respondToPing) await replyPing(service, decoded.command_id);
+          return;
+        }
         publishes.push({ topic, payload: decoded });
         if (topic === COMMAND_TOPIC && decoded.type === 'sms.send') {
           await service.handleDeviceMessage(RESULT_TOPIC, Buffer.from(JSON.stringify({
@@ -72,8 +79,131 @@ async function setup(t, brokerReady = true) {
     await new Promise((resolveClose) => service.server.close(resolveClose));
     rmSync(directory, { recursive: true, force: true });
   });
-  return { service, url, broker, publishes };
+  return { service, url, broker, publishes, probes };
 }
+
+async function replyPing(service, commandId, topic = DEVICE_TOPIC) {
+  await service.handleDeviceMessage(topic, JSON.stringify({
+    version: 1, type: 'device.ping.result', event_id: randomUUID(),
+    command_id: commandId, status: 'PONG',
+  }));
+}
+
+async function waitingRequest(t) {
+  const fixture = await setup(t);
+  fixture.broker.respondToPing = false;
+  // Simulate unplugging a device immediately after its last heartbeat.
+  fixture.service.state.deviceLastSeenAt = new Date().toISOString();
+  const cookie = await login(fixture.url);
+  const { data: status } = await getStatus(fixture.url, cookie);
+  const headers = { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' };
+  const body = { requestId: randomUUID(), confirm: true, message: 'در انتظار دستگاه' };
+  const response = await fetch(`${fixture.url}/api/admin/test`, {
+    method: 'POST', headers, body: JSON.stringify(body),
+  });
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).status, 'waiting_device');
+  return { ...fixture, headers, body, attempt: fixture.service.state.attempts.at(-1) };
+}
+
+test('fresh ping is required even with an online heartbeat; waiting survives restart without publishing SMS', async (t) => {
+  const { service, publishes, probes, broker, attempt, url, headers, body } = await waitingRequest(t);
+  assert.equal(publishes.length, 0);
+  assert.equal(probes.length, 1);
+  assert.equal(service.timeout, null, 'the two-minute result timer must not run while offline');
+  const duplicate = await fetch(`${url}/api/admin/test`, { method: 'POST', headers, body: JSON.stringify(body) });
+  assert.equal((await duplicate.json()).idempotent, true);
+  assert.equal(service.state.attempts.length, 1);
+  service.markBrokerUnavailable();
+  assert.equal(attempt.status, 'waiting_device');
+  const restarted = createAdminServer({ config: service.config, getMqttState: () => broker });
+  t.after(() => clearTimeout(restarted.timeout));
+  assert.equal(restarted.state.attempts[0].status, 'waiting_device');
+  await restarted.pumpQueue();
+  assert.equal(publishes.length, 0);
+  const probe = restarted.probe;
+  await replyPing(restarted, randomUUID());
+  await replyPing(restarted, probe.id, 'smsrelay/v1/devices/other/events/device');
+  assert.equal(publishes.length, 0);
+  broker.client.publishQos1 = async (topic, payload) => {
+    const decoded = JSON.parse(payload);
+    publishes.push({ topic, payload: decoded });
+    if (decoded.type === 'sms.send') {
+      assert.equal(JSON.parse(readFileSync(service.config.stateFile)).attempts[0].status, 'queued',
+        'publication boundary must be persisted before transport is called');
+      assert.equal(decoded.command_id, attempt.id);
+      assert.ok(decoded.expires_at > Date.now() / 1000);
+    }
+  };
+  await Promise.all([replyPing(restarted, probe.id), replyPing(restarted, probe.id), restarted.pumpQueue()]);
+  assert.equal(publishes.filter((p) => p.payload.type === 'sms.send').length, 1);
+  assert.equal(restarted.state.attempts[0].status, 'broker_accepted');
+  const afterPublication = createAdminServer({ config: service.config, getMqttState: () => broker });
+  assert.equal(afterPublication.state.attempts[0].status, 'outcome_unknown');
+  await afterPublication.pumpQueue();
+  await replyPing(afterPublication, probe.id);
+  assert.equal(publishes.filter((p) => p.payload.type === 'sms.send').length, 1);
+});
+
+test('expired readiness replies cannot dispatch, while a new matching reply releases only one SMS', async (t) => {
+  const { service, broker, publishes, attempt } = await waitingRequest(t);
+  const oldProbe = service.probe;
+  oldProbe.deadline = Date.now() - 1;
+  await replyPing(service, oldProbe.id);
+  assert.equal(publishes.length, 0);
+  await service.pumpQueue();
+  assert.notEqual(service.probe.id, oldProbe.id);
+  const currentProbe = service.probe;
+  await replyPing(service, oldProbe.id);
+  assert.equal(publishes.length, 0);
+  await replyPing(service, currentProbe.id);
+  assert.equal(attempt.status, 'modem_accepted');
+  await service.pumpQueue();
+  broker.ready = false;
+  service.markBrokerUnavailable();
+  broker.ready = true;
+  await service.pumpQueue();
+  assert.equal(publishes.filter((p) => p.payload.type === 'sms.send').length, 1);
+});
+
+test('offline cancellation requires authentication and CSRF, and late PONG cannot revive it', async (t) => {
+  const { service, publishes, attempt, url, headers } = await waitingRequest(t);
+  const probe = service.probe;
+  const body = JSON.stringify({ id: attempt.id });
+  assert.equal((await fetch(`${url}/api/admin/cancel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status, 401);
+  assert.equal((await fetch(`${url}/api/admin/cancel`, { method: 'POST', headers: { ...headers, 'x-csrf-token': 'wrong' }, body })).status, 403);
+  assert.equal((await fetch(`${url}/api/admin/cancel`, { method: 'POST', headers, body })).status, 200);
+  await replyPing(service, probe.id);
+  await service.pumpQueue();
+  assert.equal(attempt.status, 'cancelled');
+  assert.equal(publishes.length, 0);
+  const restarted = createAdminServer({ config: service.config });
+  assert.equal(restarted.state.attempts[0].status, 'cancelled');
+});
+
+test('queue expiry and changed device/recipient prevent delayed sends', async (t) => {
+  const { service, publishes, attempt } = await waitingRequest(t);
+  attempt.queueExpiresAt = new Date(Date.now() - 1).toISOString();
+  await service.pumpQueue();
+  assert.equal(attempt.status, 'expired');
+  assert.equal(publishes.length, 0);
+  attempt.status = 'waiting_device';
+  attempt.queueExpiresAt = new Date(Date.now() + 60_000).toISOString();
+  service.config = { ...service.config, destination: '+989123456789' };
+  await service.pumpQueue();
+  assert.equal(attempt.status, 'cancelled');
+  assert.equal(publishes.length, 0);
+});
+
+test('a disconnected broker during readiness never makes an unsent job unknown', async (t) => {
+  const { service, broker, publishes, attempt } = await waitingRequest(t);
+  const probe = service.probe;
+  broker.ready = false;
+  service.markBrokerUnavailable();
+  await replyPing(service, probe.id);
+  assert.equal(attempt.status, 'waiting_device');
+  assert.equal(publishes.length, 0);
+});
 
 async function login(url) {
   const response = await fetch(`${url}/api/admin/login`, {
@@ -185,8 +315,8 @@ test('admin test endpoint authenticates and creates distinct firmware-compatible
   assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 2);
 });
 
-test('admin test endpoint refuses submission while broker is unavailable', async (t) => {
-  const { url, publishes } = await setup(t, false);
+test('admin test endpoint durably queues while broker is unavailable', async (t) => {
+  const { service, url, publishes, broker } = await setup(t, false);
   const cookie = await login(url);
   const { data: status } = await getStatus(url, cookie);
   const response = await fetch(`${url}/api/admin/test`, {
@@ -194,8 +324,15 @@ test('admin test endpoint refuses submission while broker is unavailable', async
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
     body: JSON.stringify({ requestId: randomUUID(), confirm: true, message: 'متن جدید' }),
   });
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).status, 'waiting_device');
   assert.equal(publishes.length, 0);
+  assert.equal(service.timeout, null);
+  assert.equal(JSON.parse(readFileSync(service.config.stateFile)).attempts[0].status, 'waiting_device');
+  broker.ready = true;
+  await service.pumpQueue();
+  assert.equal(service.state.attempts[0].status, 'modem_accepted');
+  assert.equal(publishes.filter((p) => p.payload.type === 'sms.send').length, 1);
 });
 
 test('admin login rejects a foreign Origin and bad credentials', async (t) => {
@@ -302,6 +439,7 @@ test('unknown outcome survives restart and resolves only from a matching valid d
   const { service, url, broker, publishes } = await setup(t);
   broker.client.publishQos1 = async (topic, payload) => {
     const decoded = JSON.parse(payload);
+    if (decoded.type === 'device.ping') { await replyPing(service, decoded.command_id); return; }
     publishes.push({ topic, payload: decoded });
     if (decoded.type === 'sms.send') throw new Error('PUBACK_TIMEOUT');
   };
@@ -343,6 +481,7 @@ test('a new send after an unknown result requires the single checkbox acknowledg
   const { service, url, broker, publishes } = await setup(t);
   broker.client.publishQos1 = async (topic, payload) => {
     const decoded = JSON.parse(payload);
+    if (decoded.type === 'device.ping') { await replyPing(service, decoded.command_id); return; }
     publishes.push({ topic, payload: decoded });
     if (decoded.type === 'sms.send') throw new Error('PUBACK_TIMEOUT');
   };

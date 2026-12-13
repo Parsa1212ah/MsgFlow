@@ -1,5 +1,47 @@
 # SMSRelay admin-only physical SMS test
 
+## Durable offline queue — 2026-12-13
+
+The current admin route accepts a confirmed request while the ESP32 or broker
+is unavailable. A new `waiting_device` record is saved before any network
+operation. Only one active request is allowed for this fixed prototype; its
+24-hour deadline and a cancel action are shown in Persian and English. Requests
+are bound to the configured device and destination; a configuration change
+cancels a waiting record instead of redirecting it. Expiry and cancellation
+apply only before dispatch. Existing unknown attempts are never requeued.
+
+A five-second scheduler and authenticated device-online events trigger a
+bounded, harmless `device.ping` challenge. A recent heartbeat alone cannot
+release an SMS: the configured device must return a fresh matching
+`device.ping.result` on its own event topic. Probes may repeat; SMS publication
+does not. The firmware already supports these messages, so this change does
+not require a flash, broker ACL update, retained commands or persistent MQTT
+sessions.
+
+Before publishing `sms.send`, the service persists the existing `queued`
+publication-boundary status, then starts the two-minute result timer. A crash,
+broker disconnect or missing result after this boundary remains
+`outcome_unknown`, without automatic republication. Restart preserves only
+`waiting_device` as safely dispatchable; legacy `queued`/`broker_accepted`
+records remain conservative unknown outcomes. Duplicate, stale or wrong-device
+PONGs cannot release another SMS. A disconnect between the readiness reply and
+the SMS/result exchange can still produce an unknown outcome; this is not an
+exactly-once delivery guarantee.
+
+`POST /api/admin/cancel` takes `{ "id": "<attempt UUID>" }`, with the same
+session, Origin and CSRF requirements as sending. It cancels only a waiting
+request; it cannot cancel a possibly executed SMS. The API returns the waiting
+deadline as `queueExpiresAt` in status/history.
+
+The code was deployed to the existing admin service after a backup at
+`/home/aschkan/Desktop/smsrelay-offline-backup-20261213-164215`. The history
+file was retained. Public assets include the queue/cancel controls, and the
+unauthenticated status endpoint still returns 401. The full local Node suite
+passed 62/62, including durable restart, stale heartbeat, challenge correlation,
+cancellation, expiry, broker recovery and Persian/English UI behavior. Physical
+offline/reconnect validation is pending a user-controlled power interruption;
+the USB serial port was absent at deployment time. No old SMS was resent.
+
 This service serves the public static site and the administrator-only `/admin`
 diagnostic page through the existing `smsrelay.ir` HTTPS route. It binds only
 to `127.0.0.1:8102`, the upstream already used by that route. It does not

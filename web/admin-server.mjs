@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { pbkdf2Sync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, pbkdf2Sync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { MqttWssClient } from './mqtt-wss-client.mjs';
 
 const PASSWORD_ITERATIONS = 600_000;
@@ -13,12 +13,16 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
 const JOB_TIMEOUT_MS = 120_000;
 const DEVICE_ONLINE_WINDOW_MS = 90_000;
+const QUEUE_TTL_MS = 24 * 60 * 60 * 1000;
+const PROBE_TIMEOUT_MS = 15_000;
 const MAX_SMS_MESSAGE_BYTES = 512;
 const MAX_UNRESOLVED_ATTEMPTS = 32;
 const MAX_ATTEMPT_HISTORY = 10_000;
 const CUSTOMER_API_ORIGIN = process.env.SMSRELAY_CUSTOMER_API_ORIGIN || 'http://127.0.0.1:8110';
 const CUSTOMER_API_MAX_BODY_BYTES = 32 * 1024;
-const ACTIVE_STATUSES = new Set(['queued', 'broker_accepted']);
+// Legacy `queued` means publication may have begun. Never replay it on restart.
+const DISPATCHED_STATUSES = new Set(['queued', 'broker_accepted']);
+const ACTIVE_STATUSES = new Set(['waiting_device', ...DISPATCHED_STATUSES]);
 const DEVICE_STATUSES = new Map([
   ['MODEM_ACCEPTED', 'modem_accepted'],
   ['MODEM_REJECTED', 'modem_rejected'],
@@ -26,7 +30,7 @@ const DEVICE_STATUSES = new Map([
   ['NOT_SUBMITTED', 'not_submitted'],
   ['DUPLICATE_REFUSED', 'duplicate_refused'],
 ]);
-const STORED_STATUSES = new Set([...ACTIVE_STATUSES, ...DEVICE_STATUSES.values(), 'device_error']);
+const STORED_STATUSES = new Set([...ACTIVE_STATUSES, ...DEVICE_STATUSES.values(), 'device_error', 'expired', 'cancelled']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DEVICE_UID = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const STATIC_FILES = new Map([
@@ -263,7 +267,10 @@ function readState(path) {
         !(attempt.resultErrorCode === undefined || attempt.resultErrorCode === null ||
           (typeof attempt.resultErrorCode === 'string' && /^[A-Z0-9_-]{1,48}$/.test(attempt.resultErrorCode))) ||
         (attempt.resultEventId !== null && attempt.resultEventId !== undefined &&
-          !DEVICE_STATUSES.has(attempt.resultStatus))) {
+          !DEVICE_STATUSES.has(attempt.resultStatus)) ||
+        (attempt.status === 'waiting_device' &&
+          (!Number.isFinite(Date.parse(attempt.queueExpiresAt)) ||
+           !/^[a-f0-9]{64}$/.test(attempt.targetHash || '') || attempt.resultEventId !== null))) {
       throw new Error('STATE_FILE_INVALID');
     }
     try { validateSmsMessage(attempt.message); } catch { throw new Error('STATE_FILE_INVALID'); }
@@ -354,9 +361,10 @@ export class SmsRelayAdminService {
     this.loginFailures = new Map();
     this.timeout = null;
     this.timeoutAttemptId = null;
+    this.probe = null;
     let recoveredActiveAttempt = false;
     for (const attempt of this.state.attempts) {
-      if (ACTIVE_STATUSES.has(attempt.status)) {
+      if (DISPATCHED_STATUSES.has(attempt.status)) {
         attempt.status = 'outcome_unknown';
         attempt.updatedAt = new Date().toISOString();
         recoveredActiveAttempt = true;
@@ -376,6 +384,90 @@ export class SmsRelayAdminService {
 
   save() {
     persistState(this.config.stateFile, this.state);
+  }
+
+  targetHash() {
+    return createHash('sha256').update(`${this.config.deviceUid}\n${this.config.destination}`).digest('hex');
+  }
+
+  expireWaiting(attempt) {
+    if (attempt.status !== 'waiting_device') return true;
+    const expired = Date.parse(attempt.queueExpiresAt) <= Date.now();
+    const changedTarget = attempt.targetHash !== this.targetHash();
+    if (!expired && !changedTarget) return false;
+    attempt.status = expired ? 'expired' : 'cancelled';
+    attempt.updatedAt = new Date().toISOString();
+    this.probe = null;
+    this.save();
+    return true;
+  }
+
+  async pumpQueue() {
+    const attempt = this.state.attempts.find((item) => item.status === 'waiting_device');
+    if (!attempt || this.expireWaiting(attempt)) return;
+    const mqtt = this.getMqttState();
+    if (!mqtt.ready || !mqtt.client) return;
+    if (this.probe && this.probe.deadline > Date.now() && this.probe.client === mqtt.client) return;
+    // A recent heartbeat can be stale immediately after a power cut. Only a
+    // fresh, correlated PONG can release this never-dispatched SMS.
+    const probe = { id: randomUUID(), attemptId: attempt.id,
+      deadline: Date.now() + PROBE_TIMEOUT_MS, client: mqtt.client };
+    this.probe = probe;
+    try {
+      await mqtt.client.publishQos1(commandTopic(this.config.deviceUid), JSON.stringify({
+        version: 1, type: 'device.ping', command_id: probe.id,
+        expires_at: Math.ceil(probe.deadline / 1000),
+      }));
+    } catch {
+      // Only a harmless readiness probe was attempted. Keep the durable SMS
+      // waiting; the next tick may issue a new probe after this one's deadline.
+    }
+  }
+
+  async dispatchWaiting(probe) {
+    const attempt = this.state.attempts.find((item) => item.id === probe.attemptId);
+    if (!attempt || this.expireWaiting(attempt)) return;
+    const mqtt = this.getMqttState();
+    if (!mqtt.ready || mqtt.client !== probe.client || probe.deadline <= Date.now()) return;
+    // Persist the uncertainty boundary BEFORE publication. A crash or lost
+    // PUBACK from here must never return this command to the offline queue.
+    attempt.status = 'queued';
+    attempt.updatedAt = new Date().toISOString();
+    try { this.save(); }
+    catch (error) { attempt.status = 'waiting_device'; throw error; }
+    this.timeoutAttemptId = attempt.id;
+    clearTimeout(this.timeout);
+    this.timeout = setTimeout(() => {
+      if (DISPATCHED_STATUSES.has(attempt.status)) {
+        attempt.status = 'outcome_unknown';
+        attempt.updatedAt = new Date().toISOString();
+        try { this.save(); }
+        catch { console.error('[smsrelay-admin] state_write=failed automatic_retry=false'); }
+      }
+      if (this.timeoutAttemptId === attempt.id) {
+        this.timeout = null;
+        this.timeoutAttemptId = null;
+      }
+    }, JOB_TIMEOUT_MS);
+    this.timeout.unref();
+    try {
+      await mqtt.client.publishQos1(commandTopic(this.config.deviceUid), JSON.stringify({
+        version: 1, command_id: attempt.id, type: 'sms.send',
+        to: this.config.destination, text: attempt.message,
+        expires_at: Math.floor(Date.now() / 1000) + 240,
+      }));
+      if (attempt.status === 'queued') {
+        attempt.status = 'broker_accepted';
+        attempt.updatedAt = new Date().toISOString();
+        this.save();
+      }
+    } catch {
+      if (DISPATCHED_STATUSES.has(attempt.status)) {
+        attempt.status = 'outcome_unknown';
+        attempt.updatedAt = new Date().toISOString();
+        this.save();
+      }
+    }
   }
 
   sameOrigin(request) {
@@ -446,6 +538,7 @@ export class SmsRelayAdminService {
         message: attempt.message,
         createdAt: attempt.createdAt,
         updatedAt: attempt.updatedAt,
+        queueExpiresAt: attempt.queueExpiresAt || null,
         receiptVerified: false,
       })),
       job: latest ? {
@@ -454,6 +547,7 @@ export class SmsRelayAdminService {
         status: latest.status,
         createdAt: latest.createdAt,
         updatedAt: latest.updatedAt,
+        queueExpiresAt: latest.queueExpiresAt || null,
         receiptVerified: false,
       } : null,
     };
@@ -591,57 +685,43 @@ export class SmsRelayAdminService {
       if (this.state.attempts.length >= MAX_ATTEMPT_HISTORY) {
         json(response, 409, { error: 'ATTEMPT_HISTORY_FULL' }); return;
       }
-      const mqtt = this.getMqttState();
-      if (mqtt.ready !== true || !mqtt.client) { json(response, 503, { error: 'BROKER_NOT_CONNECTED' }); return; }
-
       const now = new Date().toISOString();
       const attempt = {
-        id: randomUUID(), requestId: body.requestId, status: 'queued',
+        id: randomUUID(), requestId: body.requestId, status: 'waiting_device',
         destination: maskPhone(this.config.destination), message,
         createdAt: now, updatedAt: now, receiptVerified: false, resultEventId: null,
+        queueExpiresAt: new Date(Date.now() + QUEUE_TTL_MS).toISOString(),
+        targetHash: this.targetHash(),
       };
       this.state.attempts.push(attempt);
-      this.save();
-      clearTimeout(this.timeout);
-      this.timeoutAttemptId = attempt.id;
-      this.timeout = setTimeout(() => {
-        const current = this.state.attempts.find((candidate) => candidate.id === attempt.id);
-        if (current && ACTIVE_STATUSES.has(current.status)) {
-          current.status = 'outcome_unknown';
-          current.updatedAt = new Date().toISOString();
-          try { this.save(); }
-          catch { console.error('[smsrelay-admin] state_write=failed automatic_retry=false'); }
-        }
-        if (this.timeoutAttemptId === attempt.id) {
-          this.timeout = null;
-          this.timeoutAttemptId = null;
-        }
-      }, JOB_TIMEOUT_MS);
-      this.timeout.unref();
-
-      try {
-        const command = JSON.stringify({
-          version: 1,
-          command_id: attempt.id,
-          type: 'sms.send',
-          to: this.config.destination,
-          text: message,
-          expires_at: Math.floor(Date.now() / 1000) + 240,
-        });
-        await mqtt.client.publishQos1(commandTopic(this.config.deviceUid), command);
-        if (ACTIVE_STATUSES.has(attempt.status) && attempt.status === 'queued') {
-          attempt.status = 'broker_accepted';
-          attempt.updatedAt = new Date().toISOString();
-          this.save();
-        }
-      } catch {
-        if (ACTIVE_STATUSES.has(attempt.status)) {
-          attempt.status = 'outcome_unknown';
-          attempt.updatedAt = new Date().toISOString();
-          this.save();
-        }
-      }
+      try { this.save(); }
+      catch (error) { this.state.attempts.pop(); throw error; }
+      await this.pumpQueue();
       json(response, 202, { id: attempt.id, status: attempt.status });
+      return;
+    }
+
+    if (path === '/api/admin/cancel' && request.method === 'POST') {
+      if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
+      if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {
+        json(response, 403, { error: 'CSRF_REJECTED' }); return;
+      }
+      if (!request.headers['content-type']?.startsWith('application/json')) {
+        json(response, 415, { error: 'JSON_REQUIRED' }); return;
+      }
+      let body;
+      try { body = await readJson(request); }
+      catch { json(response, 400, { error: 'INVALID_JSON' }); return; }
+      const attempt = this.state.attempts.find((item) => item.id === body?.id);
+      if (!attempt) { json(response, 404, { error: 'ATTEMPT_NOT_FOUND' }); return; }
+      if (attempt.status !== 'waiting_device' && attempt.status !== 'cancelled') {
+        json(response, 409, { error: 'ATTEMPT_NOT_CANCELLABLE' }); return;
+      }
+      attempt.status = 'cancelled';
+      attempt.updatedAt = new Date().toISOString();
+      if (this.probe?.attemptId === attempt.id) this.probe = null;
+      this.save();
+      json(response, 200, { id: attempt.id, status: attempt.status });
       return;
     }
 
@@ -657,10 +737,21 @@ export class SmsRelayAdminService {
     try { event = JSON.parse(Buffer.from(payload).toString('utf8')); }
     catch { return; }
     if (topic === deviceEventTopic(this.config.deviceUid)) {
+      if (event?.version === 1 && event.type === 'device.ping.result' && event.status === 'PONG' &&
+          UUID.test(String(event.event_id || '')) &&
+          Object.keys(event).sort().join(',') === 'command_id,event_id,status,type,version') {
+        const probe = this.probe;
+        if (!probe || event.command_id !== probe.id || probe.deadline <= Date.now()) return;
+        this.probe = null; // consume before any await; duplicate PONGs cannot dispatch twice
+        this.state.deviceLastSeenAt = new Date().toISOString();
+        await this.dispatchWaiting(probe);
+        return;
+      }
       if (event?.version !== 1 || event.type !== 'device.online' || !UUID.test(String(event.event_id || '')) ||
           Object.keys(event).sort().join(',') !== 'event_id,type,version') return;
       this.state.deviceLastSeenAt = new Date().toISOString();
       this.save();
+      await this.pumpQueue();
       return;
     }
     if (topic !== messageEventTopic(this.config.deviceUid) || event?.version !== 1 ||
@@ -678,7 +769,7 @@ export class SmsRelayAdminService {
       }
       return;
     }
-    if (!ACTIVE_STATUSES.has(attempt.status) && attempt.status !== 'outcome_unknown') return;
+    if (!DISPATCHED_STATUSES.has(attempt.status) && attempt.status !== 'outcome_unknown') return;
     attempt.status = DEVICE_STATUSES.get(event.status);
     attempt.updatedAt = new Date().toISOString();
     attempt.receiptVerified = false;
@@ -708,7 +799,8 @@ export class SmsRelayAdminService {
   }
 
   markBrokerUnavailable() {
-    const attempt = [...this.state.attempts].reverse().find((candidate) => ACTIVE_STATUSES.has(candidate.status));
+    this.probe = null;
+    const attempt = [...this.state.attempts].reverse().find((candidate) => DISPATCHED_STATUSES.has(candidate.status));
     if (!attempt) return;
     attempt.status = 'outcome_unknown';
     attempt.updatedAt = new Date().toISOString();
@@ -729,6 +821,10 @@ export async function startProductionService(env = process.env) {
   const config = configFromEnv(env);
   let mqtt = { client: null, ready: false };
   const admin = new SmsRelayAdminService({ config, getMqttState: () => mqtt });
+  const queueTimer = setInterval(() => {
+    void admin.pumpQueue().catch(() => console.error('[smsrelay-admin] queue_tick=failed'));
+  }, 5000);
+  queueTimer.unref();
   let reconnectTimer = null;
   let reconnectDelay = 1000;
   let stopping = false;
@@ -773,6 +869,7 @@ export async function startProductionService(env = process.env) {
       await client.subscribe(deviceEventTopic(config.deviceUid));
       if (mqtt.client !== client || stopping) { client.close(); return; }
       mqtt.ready = true;
+      await admin.pumpQueue();
       reconnectDelay = 1000;
       console.info(`[smsrelay-admin] broker=connected transport=${new URL(config.mqttUri).protocol === 'wss:' ? 'wss' : 'loopback_ws'}`);
     } catch (error) {
@@ -801,6 +898,8 @@ export async function startProductionService(env = process.env) {
 
   const shutdown = () => {
     stopping = true;
+    clearInterval(queueTimer);
+    clearTimeout(admin.timeout);
     clearTimeout(reconnectTimer);
     if (mqtt.client) mqtt.client.close();
     server.close(() => process.exit(0));

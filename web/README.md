@@ -2,6 +2,17 @@
 
 This directory contains the local reviewable website and customer-application frontend.
 
+## Admin offline queue — 2026-12-13
+
+The deployed admin send page now durably queues a new request for up to 24 hours
+when the device or broker is unavailable. It shows the deadline and a cancel
+button until dispatch. A fresh device readiness challenge is required before
+SMS publication, even when the last heartbeat still says online. Restart keeps
+unsent requests queued; uncertain prior attempts are never automatically
+replayed. The single confirmation checkbox remains. This change targets the
+admin page used by the physical prototype; it does not change the separate
+customer-worker queue. See the [admin queue contract and deployment evidence](../infrastructure/smsrelay-admin/README.md#durable-offline-queue--2026-12-13).
+
 ## Customer SMS panel status - 2026-12-13
 
 When the production customer API is available, the customer app submits a

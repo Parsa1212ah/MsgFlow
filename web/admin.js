@@ -9,13 +9,16 @@ const translations = {
     device: 'وضعیت دستگاه', unknown: 'هنوز پیامی از دستگاه نرسیده است.', deviceOnline: 'آنلاین و متصل به سرور', deviceOffline: 'آفلاین یا ارتباط قطع است',
     deviceContact: 'آخرین ارتباط', deviceNeverSeen: 'هنوز ارتباطی ثبت نشده', targetDevice: 'دستگاه تحت پایش', deviceStatusNote: 'آنلاین یعنی دستگاه در ۹۰ ثانیهٔ اخیر پیام وضعیت فرستاده است. آفلاین بودن می‌تواند ناشی از قطع Wi-Fi یا اینترنت باشد و خاموشی را به‌تنهایی ثابت نمی‌کند.',
     recipient: 'مقصد ثابت تست', message: 'متن پیامک',
-    readiness: 'پیش از ارسال، ESP32 باید با firmware آزمایشی MQTT روشن و به broker متصل باشد. SAFE_BOOT فرمان SMS را اجرا نمی‌کند.',
+    readiness: 'اگر دستگاه قطع باشد، درخواست تا ۲۴ ساعت در صف می‌ماند و پس از اتصال ارسال می‌شود. تا پیش از تحویل فرمان می‌توانید آن را لغو کنید.',
     attemptInfo: 'هر بار ارسال، فرمان تازه‌ای با شناسهٔ مستقل می‌سازد. پنل هیچ پیامکی را خودکار تکرار نمی‌کند.',
     unknownWarning: 'تلاش قبلی نتیجهٔ نامشخص دارد و ممکن است پیام آن دیرتر برسد. ارسال تازه می‌تواند پیامک دیگری ایجاد کند.',
     receipt: 'پذیرش مودم به‌معنی رسیدن SMS نیست؛ دریافت روی گوشی را جداگانه بررسی کنید.',
-    confirmCheck: 'آنلاین بودن دستگاه، مقصد و متن را بررسی کردم و ارسال همین پیامک واقعی را تأیید می‌کنم.',
+    confirmCheck: 'مقصد و متن را بررسی کردم و ارسال این پیامک واقعی هنگام اتصال دستگاه را تأیید می‌کنم.',
     confirmUnknownCheck: 'می‌دانم نتیجهٔ ارسال قبلی نامشخص است و ممکن است پیامش برسد؛ این ارسال تازه می‌تواند پیامک تکراری بسازد. مقصد و متن را بررسی کردم و ادامه می‌دهم.',
-    send: 'ارسال پیامک آزمایشی', disabled: 'برای ارسال، اتصال broker و علامت‌زدن چک‌باکس لازم است.',
+    send: 'ثبت و ارسال پیامک', disabled: 'برای ثبت درخواست، مقصد و متن را بررسی کنید و چک‌باکس را علامت بزنید.',
+    waiting_device: 'در صف؛ منتظر اتصال و پاسخ زندهٔ دستگاه. پیامک هنوز به دستگاه فرستاده نشده است.',
+    expired: 'مهلت انتظار تمام شد؛ پیامک به دستگاه فرستاده نشد.', cancelled: 'درخواست پیش از ارسال لغو شد.',
+    cancel: 'لغو درخواست در صف', cancelFailed: 'لغو تأیید نشد؛ وضعیت را بررسی کنید. فرمانِ تحویل‌شده قابل لغو نیست.', queueExpiry: 'مهلت انتظار تا',
     queued: 'در صف ارسال به broker…', broker_accepted: 'Broker فرمان را پذیرفت؛ منتظر پاسخ دستگاه هستیم.',
     modem_accepted: 'مودم پیامک را پذیرفت. رسیدن آن به گوشی هنوز تأیید نشده است.',
     modem_rejected: 'مودم پیامک را نپذیرفت. برای جلوگیری از ارسال ناخواسته، خودکار دوباره تلاش نشد.',
@@ -39,13 +42,16 @@ const translations = {
     device: 'Device status', unknown: 'No device event has been received yet.', deviceOnline: 'Online and connected', deviceOffline: 'Offline or connection lost',
     deviceContact: 'Last contact', deviceNeverSeen: 'No contact recorded yet', targetDevice: 'Monitored device', deviceStatusNote: 'Online means a device status event arrived in the last 90 seconds. Offline may mean Wi-Fi or internet loss; it does not prove the device is powered off.',
     recipient: 'Fixed test recipient', message: 'SMS message',
-    readiness: 'Before sending, the ESP32 must be powered on with the MQTT test firmware and connected to the broker. SAFE_BOOT does not execute SMS commands.',
+    readiness: 'If the device is disconnected, the request waits for up to 24 hours and sends after reconnection. You can cancel it before dispatch.',
     attemptInfo: 'Each send creates a new command with its own identifier. The panel never retries an SMS automatically.',
     unknownWarning: 'A previous attempt has an unknown outcome and its message may arrive later. A new send can create another SMS.',
     receipt: 'Modem acceptance does not prove delivery; verify receipt on the phone separately.',
-    confirmCheck: 'I checked that the device is online, reviewed the destination and message, and confirm sending this real SMS.',
+    confirmCheck: 'I reviewed the destination and message and confirm sending this real SMS when the device connects.',
     confirmUnknownCheck: 'The previous result is unknown and its SMS may still arrive; this new send could create a duplicate. I checked the destination and message and want to continue.',
-    send: 'Send test SMS', disabled: 'Connect the broker and check the confirmation box to send.',
+    send: 'Queue and send SMS', disabled: 'Review the destination and message and check the confirmation box.',
+    waiting_device: 'Queued; waiting for a live device response. The SMS command has not been dispatched.',
+    expired: 'The waiting period expired; the SMS was not dispatched.', cancelled: 'The request was cancelled before dispatch.',
+    cancel: 'Cancel queued request', cancelFailed: 'Cancellation was not confirmed. Check the status; a dispatched command cannot be cancelled.', queueExpiry: 'Waiting deadline',
     queued: 'Submitting to broker…', broker_accepted: 'Broker accepted the command; waiting for the device.',
     modem_accepted: 'The modem accepted the SMS. Phone delivery is not verified.',
     modem_rejected: 'The modem rejected the SMS. No automatic retry was made.',
@@ -68,6 +74,7 @@ let pollTimer = null;
 let refreshInFlight = false;
 let sessionGeneration = 0;
 let sending = false;
+let cancelling = false;
 let submissionUncertain = false;
 let pendingRequestId = '';
 let statusAvailable = false;
@@ -198,6 +205,8 @@ function renderDashboard(status) {
       <section class="admin-job" aria-live="polite">
         <h2>${t('testTitle')}</h2>
         <p id="admin-job-status">${status.job ? statusText(status.job.status) : t('consumed')}</p>
+        <p id="admin-queue-expiry" class="admin-muted" hidden></p>
+        <button id="admin-cancel" class="btn btn-small btn-ghost" type="button" hidden>${t('cancel')}</button>
       </section>
       <section class="admin-history-section">
         <h2>${t('history')}</h2>
@@ -205,6 +214,7 @@ function renderDashboard(status) {
       </section>
     </section>`;
   document.querySelector('#admin-send-test').addEventListener('click', sendTest);
+  document.querySelector('#admin-cancel').addEventListener('click', cancelQueued);
   document.querySelector('#admin-send-confirm').addEventListener('change', updateSendButton);
   document.querySelector('#admin-message').addEventListener('input', updateSendButton);
   document.querySelector('#admin-logout').addEventListener('click', logout);
@@ -230,6 +240,14 @@ function updateDashboardStatus(status) {
   if (lastSeen) lastSeen.textContent = deviceContactText(status.deviceLastSeenAt);
   document.querySelector('#admin-job-status').textContent = status.job
     ? statusText(status.job.status) : t('consumed');
+  const waiting = status.job?.status === 'waiting_device';
+  const cancel = document.querySelector('#admin-cancel');
+  cancel.hidden = !waiting;
+  cancel.disabled = cancelling || !statusAvailable;
+  const expiry = document.querySelector('#admin-queue-expiry');
+  const deadline = Date.parse(status.job?.queueExpiresAt || '');
+  expiry.hidden = !waiting || !Number.isFinite(deadline);
+  if (!expiry.hidden) expiry.textContent = `${t('queueExpiry')}: ${new Intl.DateTimeFormat(language === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(deadline))}`;
   document.querySelector('#admin-unknown-warning').hidden = !hasUnknown;
   document.querySelector('#admin-confirm-label').textContent = hasUnknown ? t('confirmUnknownCheck') : t('confirmCheck');
   const history = document.querySelector('#admin-attempt-history');
@@ -261,13 +279,13 @@ function updateSendButton() {
   const message = document.querySelector('#admin-message')?.value || '';
   const messageReady = message.trim().length > 0 && message.length <= 512 && ![...message].some((char) => char.codePointAt(0) > 0xFFFF);
   const hasUnknown = currentStatus.hasUnknownAttempts === true;
-  button.disabled = sending || submissionUncertain || !statusAvailable || !currentStatus.brokerConnected ||
+  button.disabled = sending || cancelling || submissionUncertain || !statusAvailable ||
     !currentStatus.canSubmit || !checked || !messageReady;
 }
 
 async function sendTest() {
   const hasUnknown = currentStatus?.hasUnknownAttempts === true;
-  if (sending || submissionUncertain || !statusAvailable || !currentStatus?.brokerConnected || !currentStatus.canSubmit ||
+  if (sending || cancelling || submissionUncertain || !statusAvailable || !currentStatus?.canSubmit ||
       !document.querySelector('#admin-send-confirm')?.checked ||
       !(document.querySelector('#admin-message')?.value || '').trim()) return;
   const message = document.querySelector('#admin-message').value;
@@ -306,6 +324,28 @@ async function sendTest() {
     await refreshStatus();
   } finally {
     sending = false;
+    updateSendButton();
+  }
+}
+
+async function cancelQueued() {
+  if (cancelling || !statusAvailable || currentStatus?.job?.status !== 'waiting_device') return;
+  cancelling = true;
+  document.querySelector('#admin-cancel').disabled = true;
+  try {
+    const { response } = await request('/api/admin/cancel', {
+      method: 'POST', body: JSON.stringify({ id: currentStatus.job.id }),
+    });
+    if (response.status === 401) { renderLogin('sessionExpired'); return; }
+    if (!response.ok) document.querySelector('#admin-action-status').textContent = t('cancelFailed');
+    await refreshStatus();
+  } catch {
+    document.querySelector('#admin-action-status').textContent = t('cancelFailed');
+    await refreshStatus();
+  } finally {
+    cancelling = false;
+    const cancel = document.querySelector('#admin-cancel');
+    if (cancel) cancel.disabled = !statusAvailable;
     updateSendButton();
   }
 }
