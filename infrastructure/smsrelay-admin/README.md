@@ -38,9 +38,14 @@ The code was deployed to the existing admin service after a backup at
 file was retained. Public assets include the queue/cancel controls, and the
 unauthenticated status endpoint still returns 401. The full local Node suite
 passed 62/62, including durable restart, stale heartbeat, challenge correlation,
-cancellation, expiry, broker recovery and Persian/English UI behavior. Physical
-offline/reconnect validation is pending a user-controlled power interruption;
-the USB serial port was absent at deployment time. No old SMS was resent.
+cancellation, expiry, broker recovery and Persian/English UI behavior. At
+deployment, the USB serial port was absent and physical offline/reconnect
+validation was pending. In the subsequent operator follow-up, the user reported
+that the power-off/reconnect queue test passed and the SMS arrived on the phone.
+This is user-reported physical evidence; no new serial trace was captured by
+the agent. The user clarified that receipt meant seeing the SMS on the handset,
+not an automatic delivery-confirmation status in the panel. Carrier delivery
+report processing remains unimplemented. No old SMS was resent during deployment.
 
 This service serves the public static site and the administrator-only `/admin`
 diagnostic page through the existing `smsrelay.ir` HTTPS route. It binds only

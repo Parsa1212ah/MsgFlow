@@ -557,5 +557,13 @@ and admin JavaScript to the existing service, with a backup at
 and broker reconnected, public assets contain the new controls, and
 unauthenticated status still returns 401. The user's previous unknown attempt
 remained unknown and was not resent. No new SMS was generated during this
-deployment. Physical offline/reconnect validation remains pending: no USB
-serial port was available, and a manual power interruption was requested.
+deployment. At deployment, physical offline/reconnect validation was pending:
+no USB serial port was available, and a manual power interruption was requested.
+
+Operator follow-up: the user subsequently reported that the physical
+power-off/reconnect queue test passed and the message arrived on the handset.
+Record the queue test and handset receipt as user-confirmed; the agent did not
+capture a new serial trace or independently repeat this test. The user explicitly
+clarified that the delivery confirmation referred to receiving the SMS on the
+phone, not an automatic delivered status in the panel. Automatic carrier
+delivery-report processing remains unimplemented and is not marked tested.
