@@ -471,3 +471,27 @@ customer and admin JavaScript files returned 200 over public HTTPS. No MQTT
 command or SMS was sent. The admin page remains scoped to the one UID in
 `SMSRELAY_TEST_DEVICE_UID`; it is not a fleet-wide administrator inventory.
 See [device presence](device-presence.md).
+
+
+## 2026-12-13: persistent ESP32 MQTT service recovery
+
+The admin API showed the broker connected while ESP32 presence was stale. The
+physical board was still running the bounded five-minute `paneltest` image; the
+persistent device-service image had only been built because a monitor process
+held COM5. Confirmed the ignored device-service configuration had distinct
+per-device MQTT credentials, stopped the stale monitor, then rebuilt and
+flashed `build-device-service` to the ESP32-WROOM-32 on COM5. esptool verified
+the bootloader, application and partition-table hashes. The 0xf9af0-byte image
+fits the current app partition with about 2% free.
+
+The flash reset succeeded. The serial monitor then terminated on a Windows
+CP1252 Unicode output error, so the initial boot log was not captured. The live
+authenticated panel independently recorded `device.online` at 15:09:48Z,
+15:10:48Z, 15:11:48Z and 15:15:49Z while the broker stayed connected, keeping
+the device online for more than six minutes and beyond both the 90-second stale
+threshold and previous five-minute session limit. This confirms the persistent
+service is active and heartbeating. The wrapper now forces UTF-8 while IDF
+monitor runs to prevent a Windows CP1252 output crash. No SMS or MQTT command
+was sent. No Wi-Fi outage or long-duration soak test was forced; those remain
+the next reliability checks. The profile remains an engineering prototype
+without OTA rollback.

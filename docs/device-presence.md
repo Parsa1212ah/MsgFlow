@@ -26,8 +26,11 @@ customer UI uses the same tenant boundary as the device list.
 means the last event is stale. The server cannot distinguish a powered-off
 device from Wi-Fi loss, an internet outage, an MQTT reconnect, or a server-side
 event processing failure. This is connection presence, not a direct power
-sensor reading. The ESP32 firmware's current MQTT session is bounded, so the
-device can become offline after its diagnostic session ends.
+sensor reading. The prototype now runs the persistent engineering profile,
+which publishes `device.online` every 30 seconds; the server marks it offline
+after 90 seconds without an event. The previous five-minute panel-test profile
+was replaced after it caused the recurring offline status. Long-duration soak
+and forced network-interruption recovery still need verification.
 
 The administrator page currently monitors the one device selected by
 `SMSRELAY_TEST_DEVICE_UID`; it is not a fleet-wide administrator inventory.

@@ -93,6 +93,10 @@ if ($Action -eq "flash" -or $Action -eq "flash-monitor") {
 
 Push-Location $projectDir
 try {
+    # idf_monitor can receive U+FFFD from the serial stream. Keep the Windows
+    # CP1252 console from crashing while forwarding that diagnostic output.
+    $previousPythonIoEncoding = $env:PYTHONIOENCODING
+    $env:PYTHONIOENCODING = "utf-8"
     $defaults = "sdkconfig.defaults;sdkconfig.mqtt.defaults;sdkconfig.device-service.defaults"
     $idfArgs = @("--no-ccache", "-B", "build-device-service", "-DSDKCONFIG=sdkconfig.device-service",
         "-DSDKCONFIG_DEFAULTS=$defaults", "-DIDF_TARGET=esp32")
@@ -108,4 +112,9 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
     Pop-Location
+    if ($null -eq $previousPythonIoEncoding) {
+        Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue
+    } else {
+        $env:PYTHONIOENCODING = $previousPythonIoEncoding
+    }
 }

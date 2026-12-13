@@ -183,13 +183,9 @@ continuous modem receive/URC worker, OTA rollback, and long-duration power/Wi-Fi
 soak tests remain open. No server, DNS, broker, or reverse-proxy configuration
 is changed by this firmware work.
 
-Current hardware state: the persistent image compiled successfully, but writing
-it to COM5 was rejected by Windows (`PermissionError: Access is denied`) in
-both the normal and elevated flash attempts. The image is therefore **not
-verified on the physical ESP32**, and the active board image was not read back.
-Do not treat the device as running this service until
-`deviceservice.ps1 flash-monitor` completes successfully and its serial log
-shows the service connected.
+Earlier hardware state: the persistent image initially compiled, but the first
+flash attempts were blocked because another monitor held COM5. That state was
+superseded by the verified persistent-service flash recorded below.
 
 Physical verification on 2026-12-13: the opt-in panel-test image was flashed to
 COM5 with image hash checks. The attached ESP32 announced `device.online` to
@@ -213,9 +209,11 @@ acknowledged it after database commit, and the device durably marked it in
 NVS. A later replay showed `pending count=0`. After a controlled reboot, Wi-Fi,
 trusted time and WSS MQTT recovered; the journal still reported `pending
 count=0`, and `device.online` was published only after recovery. No modem
-submission occurred in this test. The latest flashed image is 0xf9fd0 bytes,
-with 0x6030 bytes (about 2%) free in the current 1 MiB app slot. It has no OTA
-layout and is not a production image. No SMS is automatically resent.
+submission occurred in this test. The panel-test image used for that HIL run was
+0xf9fd0 bytes, with 0x6030 bytes (about 2%) free in the current 1 MiB app slot.
+It had no OTA layout and was not a production image. Its five-minute session
+was later replaced on the physical board by the persistent engineering profile
+documented below. No SMS is automatically resent.
 
 ## First-boot AP configuration page
 
@@ -323,3 +321,31 @@ Recommend 4 MiB for this detected board: CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y, retai
 Capacity and partition layout are separate: the existing single app partition remains 1 MiB at 0x10000. Selecting 4 MiB does not enlarge it or add OTA slots. Preserve the current partition layout; later OTA/partition changes require a data-preservation review. The current 2 MiB image boots and can remain in use pending the deliberate change.
 
 See the [gated first AT diagnostic procedure](../../hardware/prototype/esp32-sim800c.md#first-at-diagnostic--implemented-execution-pending). SAFE_BOOT is not an AT bridge.
+
+## Repeated disconnect diagnosis and persistent-service flash — 2026-12-13
+
+The live admin status showed the MQTT broker connected while the prototype was
+offline; its last authenticated `device.online` event was stale. The active
+serial command was the five-minute `build-paneltest` profile, while the
+persistent `build-device-service` profile had not yet been flashed. This
+explains the recurring disappearance after the bounded panel-test session; it
+was not evidence of a broker outage. A long-running COM5 monitor was stopped to
+release the serial port.
+
+After confirming that the ignored device-service config uses a unique per-device
+MQTT username and password, `deviceservice.ps1 flash-monitor` rebuilt and
+flashed the ESP32-WROOM-32 on COM5. Bootloader, application, and partition table
+flash writes passed esptool hash verification. The application is 0xf9af0
+bytes, leaving 0x6510 bytes (about 2%) in the 1 MiB app partition. The monitor's
+Windows console then hit a CP1252 Unicode output error after the successful
+hard reset; the running image was independently confirmed by authenticated
+`device.online` events at 15:09:48Z, 15:10:48Z, 15:11:48Z, and 15:15:49Z.
+Presence stayed online for more than six minutes, beyond the panel's 90-second
+stale threshold and the former five-minute profile window; the broker remained
+connected. `deviceservice.ps1` now forces UTF-8 for IDF monitor output to avoid
+the CP1252 forwarding failure. No SMS or MQTT command was sent during recovery.
+
+This verifies the persistent profile and recurring heartbeat for more than six
+minutes. A forced Wi-Fi/internet outage and long-duration soak test remain
+unperformed; the image is still an engineering prototype without OTA rollback
+and has only about 2% application-partition headroom.
