@@ -1,5 +1,38 @@
 # Progress report
 
+## 2026-12-13: second live SMS and multipart investigation
+
+With the opt-in panel-test image on the physical ESP32 at COM5, one new
+82-character Persian message was submitted through the public HTTPS API. The
+outbox published the command once. Serial output recorded both PDU-mode parts:
+`AT+CMGS=153` and `AT+CMGS=49`, each followed by a distinct `+CMGS` reference
+(99 and 100) and final `OK`. The device reported `MODEM_ACCEPTED`; the database
+stored `accepted`. The owner reported receiving an incomplete display on an old
+keypad phone, then said the phone may be the cause and asked to proceed as if
+the text arrived correctly. **Full handset reassembly is still unverified.**
+Modem acceptance does not establish delivery or rendering of both parts.
+
+A read-only database check found the complete 82-character message including
+`تست دوم.`, one published outbox event with one attempt, and no server-side
+segment rows (the prototype sends whole text for device-side PDU encoding).
+The production C PDU encoder was compiled and its output independently decoded
+for this message and 70/71/134/135-character boundaries. The test verified
+UCS-2 text reassembly, 6-byte concatenation headers, same reference and correct
+part numbers, TPDU lengths and the 140-octet user-data limit. It passed on the
+host; it cannot measure carrier delivery or old-phone compatibility. No repeat
+SMS was sent. The temporary owner test session was revoked and its cookie
+removed. A modern-phone or SMS PDU capture is needed to resolve the handset
+display uncertainty without guessing.
+
+The customer worker now accepts a late valid device result when the message
+was marked `unknown` solely because broker acknowledgement was uncertain or
+the command expired after dispatch. It leaves definitive outcomes and a modem
+`MODEM_OUTCOME_UNKNOWN` untouched. Local Node tests passed 49/49, the worker
+syntax check passed, and the changed file was installed on the server with a
+byte-for-byte SHA-256 match and an on-server backup. The worker and API services
+were active after restart. A controlled delayed-result test is still needed
+before that rare branch's live behavior can be claimed.
+
 ## 2026-12-13: live customer SMS path and physical receipt
 
 Backed up the dedicated `smsrelay` PostgreSQL database on the authorized
@@ -30,7 +63,8 @@ SMS-free `device.ping` handler and was rebuilt at 0xf92b0 bytes and flashed
 with hash verification. The live HTTPS ping route returned `status=pong` and
 `device_received=true` for the physical device. A UUID/text parameter type
 conflict in ping-status SQL was fixed and verified under the API database role
-before deployment. No second SMS has yet verified the modem-status correction.
+before deployment. At that point no second SMS had verified the modem-status
+correction; the later test is documented at the top of this report.
 `npm test` passed 49/49 and
 `node --check web/app.js` passed. The customer frontend now keeps production
 account/message/API-key state in memory rather than browser `localStorage`.

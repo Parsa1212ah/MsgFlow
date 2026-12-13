@@ -146,9 +146,16 @@ reason for the missing modem acknowledgement; the SMS path now requires `ATE0`
 before `AT+CMGF=0`. The active image also accepts a strict `device.ping`
 command and publishes PONG on the device event topic without accessing UART1.
 It built at 0xf92b0 bytes, was flashed with hash verification and returned a
-backend-confirmed PONG through the public HTTPS API. No second SMS has verified the
-`ATE0` hypothesis. The current 1 MiB app slot has only 3% free, so this is not
-an OTA-ready or production image. No SMS is automatically resent.
+backend-confirmed PONG through the public HTTPS API. A second one-time HTTPS
+SMS request then produced `+CMGS` and final `OK` for both 82-character Persian
+message parts; the backend stored `accepted`. The owner reported an incomplete
+display on an old keypad phone and said the phone may be responsible. Complete
+handset reassembly remains unverified. A host test compiled the production PDU
+encoder and independently decoded both parts, including the concatenation UDH
+and exact text; run `python tests/test_sms_pdu.py` from a Visual Studio Developer
+shell. This does not substitute for carrier/handset verification. The current
+1 MiB app slot has only 3% free, so this is not an OTA-ready or production
+image. No SMS is automatically resent.
 
 ## First-boot AP configuration page
 

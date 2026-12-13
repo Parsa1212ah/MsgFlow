@@ -359,7 +359,11 @@ export class CustomerMqttRepository {
         SET status=$2, error_code=$3, error_detail=NULL,
             submitted_at=CASE WHEN $2='accepted' THEN now() ELSE submitted_at END,
             completed_at=now(), updated_at=now()
-        WHERE id=$1 AND status IN ('queued','dispatched')
+        WHERE id=$1 AND (
+          status IN ('queued','dispatched') OR
+          (status='unknown' AND error_code IN
+            ('COMMAND_EXPIRED_AFTER_DISPATCH','BROKER_ACK_UNKNOWN'))
+        )
       `, [event.commandId, status, errorCode]);
       await client.query('COMMIT');
       return { accepted: true, duplicate: false };

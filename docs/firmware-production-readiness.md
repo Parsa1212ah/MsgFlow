@@ -2,6 +2,15 @@
 
 ## Latest physical prototype result
 
+The second live panel test submitted an 82-character Persian multipart SMS.
+SIM800C returned `+CMGS` and final `OK` for both parts (TPDU lengths 153 and
+49); the backend received `MODEM_ACCEPTED` and recorded one outbox publish.
+The owner saw an incomplete message on an old keypad phone, noted the phone may
+be responsible, and asked development to continue. Complete handset reassembly
+is **unverified**. The production PDU encoder passed a new independent host
+decode test of this vector and boundary lengths; no SMS was resent. The
+temporary test session has been revoked. See [progress](progress.md).
+
 The opt-in customer panel-test image is on the physical ESP32 at COM5. After
 the authorized server applied migrations 004/005 and enabled a device-scoped
 MQTT principal, the device announced online status and received one customer
@@ -17,8 +26,9 @@ panel image built and flashed with hash verification; a fresh online event
 confirmed Wi-Fi/TLS/MQTT reconnection. The active image also handles a strict
 `device.ping` command without touching the modem. Its final 0xf92b0-byte
 build was flashed with hash verification; the server returned
-`status=pong, device_received=true` for the physical ESP32. There has been no second SMS to
-verify the `ATE0` hypothesis. SAFE_BOOT/default gates remain unchanged.
+`status=pong, device_received=true` for the physical ESP32. The second SMS
+captured definitive modem acceptance after `ATE0`, although handset display
+remains inconclusive. SAFE_BOOT/default gates remain unchanged.
 
 This remains a five-minute opt-in test session, not a continuous gateway.
 The current 1 MiB app partition has 3% free and no OTA slots; a verified
@@ -40,7 +50,7 @@ MsgFlow has a buildable ESP-IDF 5.5.2 firmware base for the approved ESP32 + SIM
 
 Existing number normalization, UCS-2 PDU segmentation, SAFE_BOOT diagnostics, and one-shot journal behavior were retained. No modem reset, PWRKEY control, automatic boot-time SMS, or production command processor was added.
 
-## Verification observed
+## Earlier implementation-stage verification (historical)
 
 - ESP-IDF 5.5.2 `build-safe`: passed; 1 MiB app slot has 84% free.
 - ESP-IDF 5.5.2 `build-at`: passed; 1 MiB app slot has 78% free.
@@ -53,21 +63,35 @@ Existing number normalization, UCS-2 PDU segmentation, SAFE_BOOT diagnostics, an
 - Added a privacy-preserving directed scan to the MQTT diagnostic: it compares only the saved SSID, reports match count/RSSI, and never logs the SSID or unrelated nearby networks. `build-mqtt` passed at 960,048 bytes, leaving 8% in the current 1 MiB app slot.
 - An earlier physical MQTT diagnostic attempt found zero APs and stopped before DNS/TLS/MQTT. After the user provisioned an available Wi-Fi network, a subsequent COM5 run loaded saved credentials from NVS, found one matching AP (`-61 dBm`), connected and received DHCP. Trusted-time sync passed; the certificate bundle validated the broker certificate; WSS MQTT 3.1.1 connected; the QoS 1 diagnostic publish received `PUBLISH_ACK`; firmware reported `MQTT_DIAGNOSTIC_PASS`. The 960,048-byte diagnostic image was flashed with hash verification; modem and SMS remained disabled. The bounded one-shot test intentionally stopped Wi-Fi after broker acknowledgement. The MQTT diagnostic image remains on the board; SAFE_BOOT was not flashed back.
 
-The current-engine AT path has been physically exercised, and the latest one-shot Wi-Fi/MQTT HIL test passed through QoS 1 broker acknowledgement. This does not verify device enrollment/ACLs, dashboard processing, inbound command delivery, or persistent reconnect behavior. No SMS was transmitted with the refactored engine. The earlier user-confirmed SMS receipt applies to the previous firmware run, not to this engine build; current-engine SMS acceptance and handset delivery remain unverified.
+The newer live tests described above supersede the earlier command-path and
+modem-acceptance gaps. Continuous reconnection, secure retail enrollment,
+delivery reports and complete multipart display remain unverified.
 
 ## Production blockers
 
-1. **Cloud identity and command contract:** the repository's existing enrollment endpoint is a prototype hello check. Production per-device credentials, broker ACL issuance/rotation/revocation, tenant binding, durable command publication, and the matching firmware command/result schema are not implemented end to end. The staging SMS profile uses diagnostic topics and shared staging credentials. It must not be presented as production authentication or tenant isolation.
+1. **Cloud identity and command contract:** one physical prototype has a distinct
+   device MQTT principal, exact topic ACLs, tenant-bound HTTPS commands, an
+   outbox worker and result handling. Its ownership was set by a one-off audited
+   operator action. Automated retail claim-code issuance, credential rotation,
+   revocation and recovery, long-term command/result reconciliation and
+   production lifecycle tests remain incomplete.
 2. **Provisioning security:** current Wi-Fi setup is a lab SoftAP/HTTP flow and stores Wi-Fi credentials in ordinary NVS. A production onboarding build needs the approved device-claiming process, protected storage, physical-presence rules, and lifecycle handling.
 3. **Flash and OTA layout:** prior board output detected 4 MiB physical flash, while the firmware image header is configured for 2 MiB. The current partition table still has one 1 MiB factory app and no OTA slots. The panel test image nearly fills that app partition. Do not enable OTA or change the flash-size setting until the exact board/flash is reverified and a data-preserving 4 MiB partition plan is reviewed.
 4. **SIM800 receive and lifecycle path:** the shared engine currently collects recognized URCs only while a transaction is being read. There is no continuous RX worker, production modem state machine, durable inbound-SMS processing, or cloud acknowledgement/reconciliation for SIM-stored messages.
-5. **Hardware validation:** the shared AT engine passed a bounded read-only diagnostic and the current MQTT diagnostic passed on COM5. The prior physical SMS receipt does not verify this new common-engine SMS path. The exact board/carrier markings, safe 4 MiB partition/OTA capacity, and current-engine SMS handset delivery still require recorded evidence.
+5. **Hardware validation:** the shared AT engine, MQTT/WSS path and current
+   common-engine two-part SMS modem submission passed on COM5. Complete display
+   on the old receiving handset was not established. Exact board/carrier
+   markings and a safe 4 MiB partition/OTA migration still need evidence.
 
 ## Next milestones
 
 1. Exercise MQTT reconnect and recovery under controlled Wi-Fi, DNS, and broker interruptions; the basic one-shot Wi-Fi/TLS/MQTT publish path now passed. No credential erase or flash-size change is needed.
-2. Run one authorized PDU SMS test using the current engine build; record modem result and separately confirm handset delivery and multipart reassembly. Preserve the existing one-shot NVS journal; do not erase it to repeat an uncertain test.
-3. Agree and implement a versioned backend/device contract for device credentials, tenant-scoped command and result topics, command expiry, deduplication, and status reconciliation. Until the broker and API provide unique device identities and ACLs, keep SMS dispatch out of the production runtime.
+2. Resolve multipart handset behavior with a modern phone or a network/handset
+   PDU capture; do not infer delivery from `+CMGS` or automatically resend the
+   second test. The host decoder already verified the device-generated PDU.
+3. Evolve the versioned prototype command/result contract into durable
+   production lifecycle handling, including device-side missed-result replay,
+   device credential rotation and owner-controlled revocation.
 4. Implement a continuous modem RX/URC task, typed SIM800C state machine, and durable inbound/outbound SMS journal against that contract; add host fault-injection tests around reset and reconnect boundaries.
 5. Review the 4 MiB partition table and boot rollback plan, then implement signed OTA only after sufficient app slots and persistent journal capacity are proven.
 6. Replace lab Wi-Fi provisioning with the approved secure browser onboarding design and test Wi-Fi loss, DNS loss, broker loss, power interruption, reset, and credential rotation.

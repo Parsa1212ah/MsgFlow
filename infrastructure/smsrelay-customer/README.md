@@ -92,6 +92,17 @@ by the same physical ESP32; `ping-status` returned `device_received=true`.
 The ping-status query now compares the JSON command ID with the outer UUID as
 text, avoiding an ambiguous PostgreSQL parameter type under the API role.
 
+A later 82-character Persian test returned `+CMGS` and final `OK` for both
+parts. The old receiving phone displayed incomplete text; its multipart
+rendering remains unverified. The backend stored the complete text and one
+outbox attempt. Host decoding verified the firmware's concatenation PDU. A
+worker correction allows a valid delayed device result to resolve `unknown`
+when that unknown state came only from an uncertain broker acknowledgement or
+expiry after dispatch. The modem-uncertain status is not overwritten by this
+rule. The corrected worker file was installed with a matching SHA-256 hash and
+the service restarted successfully. A controlled delayed-result validation is
+still needed.
+
 Still required before a retail release: one-time claim-code issuance and
 ownership transfer, credential rotation/revocation,
 rate limiting, email verification, password reset, backup/restore drill,
