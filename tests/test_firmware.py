@@ -32,10 +32,6 @@ typedef struct mock_queue { size_t item_size; int head, count; unsigned char dat
 #define ESP_ERR_NOT_FOUND 6
 #define ESP_ERR_INVALID_ARG 7
 #define ESP_ERR_NO_MEM 8
-#define CONFIG_MSGFLOW_AT_DIAGNOSTIC 1
-#define CONFIG_MSGFLOW_BOARD_CONFIRMED 1
-#define CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED 1
-#define CONFIG_IDF_TARGET_ESP32 1
 #define SIM800C_UART_PORT 1
 #define SIM800C_UART_TX 25
 #define SIM800C_UART_RX 26
@@ -90,13 +86,13 @@ harness = r'''
 static const char *response;
 static const char *csq_response, *cpin_response, *creg_response;
 static const char *submit_response;
-static int installed_error, parameter_error, deletes, resets, writes, polls, ctrl_z_writes;
+static int installed_error, parameter_error, installs, deletes, resets, writes, polls, ctrl_z_writes;
 static int64_t now_us;
 static int fail_boundary;
 static mock_queue_t queue_storage;
 static int mutex_storage;
 
-int uart_driver_install(int p,int a,int b,int c,void *d,int e) { (void)p;(void)a;(void)b;(void)c;(void)d;(void)e; return installed_error; }
+int uart_driver_install(int p,int a,int b,int c,void *d,int e) { (void)p;(void)a;(void)b;(void)c;(void)d;(void)e; ++installs; return installed_error; }
 int uart_param_config(int p,const uart_config_t *c) { (void)p;(void)c; return parameter_error; }
 int uart_set_pin(int p,int a,int b,int c,int d) { (void)p;(void)a;(void)b;(void)c;(void)d; return ESP_OK; }
 int uart_driver_delete(int p) { (void)p; ++deletes; return ESP_OK; }
@@ -144,10 +140,16 @@ static void reset(void) {
     cpin_response="+CPIN: READY\r\nOK\r\n";
     creg_response="+CREG: 0,1\r\nOK\r\n";
     submit_response="+CMGS: 7\r\nOK\r\n";
-    installed_error=parameter_error=deletes=resets=writes=polls=ctrl_z_writes=0;
+    installed_error=parameter_error=installs=deletes=resets=writes=polls=ctrl_z_writes=0;
     now_us=0; fail_boundary=0;
 }
 int main(void) {
+#if !TEST_PREFLIGHT_ENABLED
+    reset(); assert(board_sim800c_at_diagnostic()==ESP_ERR_INVALID_STATE);
+    assert(installs==0 && writes==0 && deletes==0 && resets==0);
+    puts("PASS: disabled/unverified profile leaves UART and GPIO untouched");
+    return 0;
+#endif
     reset(); assert(board_sim800c_at_diagnostic()==ESP_OK); assert(writes==5 && deletes==1 && resets==2);
     reset(); csq_response="+CSQ: 31,0\r\nOK\r\n"; assert(board_sim800c_at_diagnostic()==ESP_OK);
     reset(); csq_response="+CSQ: 99,99\r\nOK\r\n"; assert(board_sim800c_at_diagnostic()==ESP_OK);
@@ -223,10 +225,26 @@ with tempfile.TemporaryDirectory(prefix='msgflow-host-') as name:
     harness = harness.replace('UART_SOURCE', (source / 'sim800c_uart.c').as_posix())
     harness = harness.replace('ENGINE_SOURCE', (source / 'sim800c_at_engine.c').as_posix())
     (tmp / 'test.c').write_text(harness)
-    subprocess.run(
-        ['cl', '/nologo', '/TC', '/std:c11', '/utf-8', '/I' + str(tmp),
-         '/I' + str(source / 'include'), 'test.c', '/Fe:test.exe'],
-        cwd=tmp,
-        check=True,
-    )
-    subprocess.run([str(tmp / 'test.exe')], cwd=tmp, check=True)
+    gates = {'CONFIG_MSGFLOW_BOARD_CONFIRMED', 'CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED',
+             'CONFIG_IDF_TARGET_ESP32'}
+    service = {'CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE'}
+    profiles = [
+        (mode, gates | {mode}, True) for mode in (
+            'CONFIG_MSGFLOW_AT_DIAGNOSTIC', 'CONFIG_MSGFLOW_SMS_TEST',
+            'CONFIG_MSGFLOW_MQTT_SMS_TEST', 'CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE')
+    ]
+    profiles += [('SAFE_BOOT', gates, False), ('SAFE_BOOT_UNCONFIGURED', set(), False)]
+    profiles += [(f'SERVICE_WITHOUT_{gate}', (gates - {gate}) | service, False)
+                 for gate in sorted(gates)]
+    for name, symbols, enabled in profiles:
+        print(f'Profile: {name}', flush=True)
+        (tmp / 'sdkconfig.h').write_text('#include "mock.h"\n' + ''.join(
+            f'#define {symbol} 1\n' for symbol in sorted(symbols)))
+        subprocess.run(
+            ['cl', '/nologo', '/TC', '/std:c11', '/utf-8',
+             f'/DTEST_PREFLIGHT_ENABLED={int(enabled)}', '/I' + str(tmp),
+             '/I' + str(source / 'include'), 'test.c', '/Fe:test.exe'],
+            cwd=tmp,
+            check=True,
+        )
+        subprocess.run([str(tmp / 'test.exe')], cwd=tmp, check=True)

@@ -349,3 +349,33 @@ This verifies the persistent profile and recurring heartbeat for more than six
 minutes. A forced Wi-Fi/internet outage and long-duration soak test remain
 unperformed; the image is still an engineering prototype without OTA rollback
 and has only about 2% application-partition headroom.
+
+## Persistent-service SMS preflight fix — 2026-12-13
+
+The first persistent-service image could heartbeat normally but rejected every
+SMS with `NOT_SUBMITTED / AT_PREFLIGHT_FAILED`. Its AT diagnostic compile guards
+included the standalone AT/SMS and bounded MQTT SMS profiles, but omitted
+`CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE`. Consequently the service called an inert
+stub returning `ESP_ERR_INVALID_STATE` before any modem UART traffic. A passing
+standalone AT diagnostic did not test this service configuration. This finding
+supersedes the earlier hypothesis of transient SIM/network readiness for these
+attempts.
+
+Both guards now include the persistent service while retaining the confirmed
+ESP32 board and modem-wiring gates. `tests/test_firmware.py` compiles the real
+sources under nine configurations: four active profiles, two SAFE_BOOT variants,
+and the service with each required hardware gate absent. Before the fix the
+service profile failed its readiness assertion; afterward all nine passed,
+including no UART/GPIO activity for disabled or unverified profiles.
+
+ESP-IDF 5.5.2 built the service application at `0xfa510` bytes (1,025,296 bytes),
+leaving `0x5af0` bytes in the unchanged 1 MiB app partition. The corrected image
+was flashed to COM5 with bootloader, application and partition-table hashes
+verified; NVS, Wi-Fi settings and the command journal were preserved. One fresh
+authorized request through the live admin send API passed AT/SIM/registration
+checks (`CPIN=READY`, `CREG=1`, `CSQ=25,0`), submitted a single UCS-2 PDU with
+TPDU length 83, and received `+CMGS` reference 103 and final `OK`. The result
+was published and its server acknowledgement journaled. The operator separately
+confirmed complete handset receipt. No failed or uncertain earlier request was
+replayed. This verifies one real panel-to-handset send; it does not establish
+long-duration reliability or retail readiness.

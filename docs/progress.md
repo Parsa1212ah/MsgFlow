@@ -495,3 +495,37 @@ monitor runs to prevent a Windows CP1252 output crash. No SMS or MQTT command
 was sent. No Wi-Fi outage or long-duration soak test was forced; those remain
 the next reliability checks. The profile remains an engineering prototype
 without OTA rollback.
+
+## 2026-12-13: fix SMS preflight in the persistent device service
+
+The latest admin attempt at `2026-12-13T16:17:27Z` was again `not_submitted`
+despite current device heartbeats. Source and generated-config inspection found
+the deterministic cause: `board_sim800c_at_diagnostic()` excluded
+`CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE` in both compile guards. The service image
+therefore returned `ESP_ERR_INVALID_STATE` immediately, without opening UART1;
+its caller recorded `AT_PREFLIGHT_FAILED`. The standalone AT diagnostic used
+a different enabled profile and passed. The earlier transient-modem hypothesis
+was not the cause of these service-image failures.
+
+Added the service to both diagnostic guards. Expanded the existing host harness
+to compile and execute nine profile/gate configurations. The new service-profile
+case failed before the source fix; all nine passed afterward, including the
+inert SAFE_BOOT/unverified-board cases. No modem retries, submission boundaries,
+message journals, network settings or server services were changed.
+
+ESP-IDF 5.5.2 build passed at `0xfa510` bytes, with `0x5af0` bytes (about 2%)
+free in the current app partition. Flashed the corrected persistent image on
+the physical ESP32 at COM5; all three flash-region hashes verified. Captured
+serial output without resetting the device. A single fresh admin API request
+at `2026-12-13T16:24:10Z` (command
+`38b8aed6-d5e8-4ddb-958e-0a0636ff35d7`) passed AT preflight with SIM READY,
+home registration and CSQ 25/0, then submitted one UCS-2 SMS. SIM800C returned
+`+CMGS: 103` and final `OK`; the device published `MODEM_ACCEPTED`, received
+the result acknowledgement and persisted it. The operator separately confirmed
+complete receipt of this new test on the authorized handset. Earlier attempts
+were not retried. The API's `receiptVerified=false` remains accurate for its
+automated protocol; the human receipt confirmation is recorded here.
+
+The device remains on the corrected persistent-service firmware. This is one
+verified panel-to-handset send, not a long-duration soak or new multipart test.
+No server deployment was needed for this firmware-only correction.

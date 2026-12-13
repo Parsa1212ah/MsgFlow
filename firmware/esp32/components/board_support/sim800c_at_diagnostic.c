@@ -11,7 +11,7 @@
 #include "sim800c_at_engine.h"
 
 #if defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) || defined(CONFIG_MSGFLOW_SMS_TEST) || \
-    defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)
+    defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) || defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
 static const char *TAG = "sim800c_at";
 
 typedef struct {
@@ -148,7 +148,7 @@ static esp_err_t run_command(const char *command, const char *label, unsigned ma
 esp_err_t board_sim800c_at_diagnostic(void)
 {
 #if (!defined(CONFIG_MSGFLOW_AT_DIAGNOSTIC) && !defined(CONFIG_MSGFLOW_SMS_TEST) && \
-     !defined(CONFIG_MSGFLOW_MQTT_SMS_TEST)) || \
+     !defined(CONFIG_MSGFLOW_MQTT_SMS_TEST) && !defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)) || \
     !defined(CONFIG_MSGFLOW_BOARD_CONFIRMED) || \
     !defined(CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED) || !defined(CONFIG_IDF_TARGET_ESP32)
     return ESP_ERR_INVALID_STATE;
