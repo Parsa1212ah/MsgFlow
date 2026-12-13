@@ -409,3 +409,28 @@ Verification: ESP-IDF 5.5.2 `build-paneltest` passed; image is 0xf8d10 bytes wit
 Corrected the admin panel after reproducing why its send button stayed disabled: its durable state was permanently one-shot, and its service published the retired diagnostic `sms.test.send` version-2 topic/schema. The current ESP32 panel-test firmware instead accepts version-1 `sms.send` on its per-device command topic and emits `sms.result` and `device.online` events. The admin service now targets the known prototype UID `esp32-ec94cb6d7380`, subscribes to both device event topics, returns recent presence, and acknowledges only persisted matching result events. The panel retains the old one-shot result through a version-2 history migration, assigns fresh command IDs to distinct attempts, makes each HTTP request ID idempotent, preserves unknown outcomes, and requires an explicit warning acknowledgement before sending after an unknown result. MQTT ACL generation and the local environment template now use only the device-scoped command and event topics.
 
 Verification: the full Node test suite passed 56/56, including device-compatible command schema, multi-attempt IDs, unknown-outcome confirmation, durable migration, device presence, result re-acknowledgement, active-timeout isolation, and UI Persian/English/button behavior. Commit `d0c6dd2` was deployed to the existing host after backing up the panel assets, service files and state under `/home/aschkan/Desktop/smsrelay-admin-backup-20261213-1210`. The existing state file migrated to schema version 2 without being cleared. The device-scoped ACL was applied; MQTT authentication and both event subscriptions passed. Live `/admin` assets return HTTP 200 and unauthenticated status still returns 401. No MQTT command publish, physical SMS, or handset test was performed. No firmware, DNS, reverse proxy, TLS listener or customer API was changed.
+
+## 2026-12-13: device presence in customer and admin panels
+
+The customer API already returns organization-scoped device status and the
+MQTT worker records `device.online` events and expires stale presence after 90
+seconds. The customer dashboard now renders every device returned for the
+signed-in organization, shows last contact, and refreshes the status every 15
+seconds. The admin diagnostic page shows the configured prototype UID and last
+contact; its existing status polling now uses the same 90-second freshness
+window. Both interfaces clarify that offline means no recent server event and
+does not prove the device is powered off. Local preview and unavailable API
+states are not presented as live device status.
+
+This changes panel presentation only: no MQTT topics, firmware, heartbeat
+interval, database schema, DNS, proxy, or service configuration was changed.
+The existing Node suite passes 56/56; it does not directly exercise the new
+customer presence rendering, and an interactive browser-layout check was not
+performed. The updated assets were deployed on 2026-12-13 after a backup at
+`/home/aschkan/Desktop/smsrelay-presence-backup-20261213`. The admin service is
+active; local upstream checks returned 200 for the home page, customer app,
+and admin page, and 401 for unauthenticated customer/admin status routes. The
+customer and admin JavaScript files returned 200 over public HTTPS. No MQTT
+command or SMS was sent. The admin page remains scoped to the one UID in
+`SMSRELAY_TEST_DEVICE_UID`; it is not a fleet-wide administrator inventory.
+See [device presence](device-presence.md).

@@ -1,0 +1,47 @@
+# Device presence in the SMSRelay panels
+
+## Status source
+
+The ESP32 publishes `device.online` while its MQTT test session is connected.
+The customer MQTT worker stores the event time in `app.devices.last_seen_at`
+and changes the owned device state to `online`. The worker marks it `offline`
+when no fresh event has arrived for 90 seconds. The authenticated customer API
+returns only devices belonging to the signed-in customer's organization, so the
+customer UI uses the same tenant boundary as the device list.
+
+## Panel behavior
+
+- The customer dashboard lists the customer's devices and shows each device's
+  online state and last contact. It refreshes presence every 15 seconds.
+- The administrator panel shows the configured prototype device UID, its last
+  contact, and its status. The existing admin service refreshes that status
+  every 2.5 seconds and marks it offline after 90 seconds without an event.
+- Both panels show an unknown/unavailable state when no event exists or the API
+  cannot refresh, rather than inventing a live state from local browser data.
+- Local preview mode does not claim that a device is online.
+
+## Meaning and limits
+
+`Online` means a recent authenticated device event reached the server. `Offline`
+means the last event is stale. The server cannot distinguish a powered-off
+device from Wi-Fi loss, an internet outage, an MQTT reconnect, or a server-side
+event processing failure. This is connection presence, not a direct power
+sensor reading. The ESP32 firmware's current MQTT session is bounded, so the
+device can become offline after its diagnostic session ends.
+
+The administrator page currently monitors the one device selected by
+`SMSRELAY_TEST_DEVICE_UID`; it is not a fleet-wide administrator inventory.
+No firmware behavior, heartbeat interval, MQTT topic, or database schema was
+changed for this display feature.
+
+## Current implementation state
+
+The repository's existing `npm test` suite passes 56/56. It does not directly
+exercise the new customer presence rendering, and no interactive browser-layout
+check was performed. The updated customer app and admin assets were deployed
+to the existing SMSRelay host on 2026-12-13 after backing up the prior files to
+`/home/aschkan/Desktop/smsrelay-presence-backup-20261213`. The admin service is
+active; local upstream checks returned 200 for the home page, customer app, and
+admin page, and 401 for unauthenticated customer/admin status routes. Public
+HTTPS requests returned 200 for the customer and admin scripts. No MQTT
+command or SMS was sent during deployment.

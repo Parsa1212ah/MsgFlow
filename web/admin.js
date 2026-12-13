@@ -6,7 +6,8 @@ const translations = {
     logout: 'خروج', testTitle: 'تست واقعی پیامک',
     adminOnly: 'این بخش فقط برای مدیر فنی است و پیامک واقعی از سیم‌کارت دستگاه ارسال می‌کند.',
     broker: 'اتصال MQTT/TLS', connected: 'متصل', disconnected: 'قطع',
-    device: 'وضعیت دستگاه', unknown: 'هنوز پیامی از دستگاه نرسیده است.', deviceOnline: 'آنلاین', deviceOffline: 'آخرین حضور قدیمی است',
+    device: 'وضعیت دستگاه', unknown: 'هنوز پیامی از دستگاه نرسیده است.', deviceOnline: 'آنلاین و متصل به سرور', deviceOffline: 'آفلاین یا ارتباط قطع است',
+    deviceContact: 'آخرین ارتباط', deviceNeverSeen: 'هنوز ارتباطی ثبت نشده', targetDevice: 'دستگاه تحت پایش', deviceStatusNote: 'آنلاین یعنی دستگاه در ۹۰ ثانیهٔ اخیر پیام وضعیت فرستاده است. آفلاین بودن می‌تواند ناشی از قطع Wi-Fi یا اینترنت باشد و خاموشی را به‌تنهایی ثابت نمی‌کند.',
     recipient: 'مقصد ثابت تست', message: 'متن پیامک',
     readiness: 'پیش از ارسال، ESP32 باید با firmware آزمایشی MQTT روشن و به broker متصل باشد. SAFE_BOOT فرمان SMS را اجرا نمی‌کند.',
     attemptInfo: 'هر بار ارسال، فرمان تازه‌ای با شناسهٔ مستقل می‌سازد. پنل هیچ پیامکی را خودکار تکرار نمی‌کند.',
@@ -39,7 +40,8 @@ const translations = {
     logout: 'Sign out', testTitle: 'Real SMS test',
     adminOnly: 'This area is for the technical administrator. It sends a real SMS through the device SIM.',
     broker: 'MQTT/TLS connection', connected: 'Connected', disconnected: 'Disconnected',
-    device: 'Device status', unknown: 'No device event has been received yet.', deviceOnline: 'Online', deviceOffline: 'Last seen is stale',
+    device: 'Device status', unknown: 'No device event has been received yet.', deviceOnline: 'Online and connected', deviceOffline: 'Offline or connection lost',
+    deviceContact: 'Last contact', deviceNeverSeen: 'No contact recorded yet', targetDevice: 'Monitored device', deviceStatusNote: 'Online means a device status event arrived in the last 90 seconds. Offline may mean Wi-Fi or internet loss; it does not prove the device is powered off.',
     recipient: 'Fixed test recipient', message: 'SMS message',
     readiness: 'Before sending, the ESP32 must be powered on with the MQTT test firmware and connected to the broker. SAFE_BOOT does not execute SMS commands.',
     attemptInfo: 'Each send creates a new command with its own identifier. The panel never retries an SMS automatically.',
@@ -155,6 +157,14 @@ function deviceText(status) {
   return t('unknown');
 }
 
+function deviceContactText(timestamp) {
+  const parsed = Date.parse(timestamp || '');
+  if (!Number.isFinite(parsed)) return t('deviceNeverSeen');
+  return `${t('deviceContact')}: ${new Intl.DateTimeFormat(language === 'fa' ? 'fa-IR' : 'en-US', {
+    dateStyle: 'medium', timeStyle: 'short',
+  }).format(new Date(parsed))}`;
+}
+
 function renderAttemptHistory(attempts = []) {
   if (!attempts.length) return `<p class="admin-empty">${t('noHistory')}</p>`;
   return `<ol class="admin-history">${[...attempts].reverse().map((attempt) => {
@@ -177,8 +187,9 @@ function renderDashboard(status) {
       <p class="admin-muted">${t('adminOnly')}</p>
       <div class="admin-status-grid">
         <div class="admin-status-item"><span>${t('broker')}</span><b id="admin-broker-status"></b></div>
-        <div class="admin-status-item"><span>${t('device')}</span><b id="admin-device-status" class="is-unknown">${deviceText(status.deviceReachability)}</b></div>
+        <div class="admin-status-item"><span>${t('device')}</span><div class="admin-device-presence"><b id="admin-device-status" class="is-unknown">${deviceText(status.deviceReachability)}</b><small id="admin-device-last-seen">${escapeHtml(deviceContactText(status.deviceLastSeenAt))}</small><small>${t('targetDevice')}: <code dir="ltr">${escapeHtml(status.deviceUid || '')}</code></small></div></div>
       </div>
+      <p class="admin-device-status-note">${t('deviceStatusNote')}</p>
       <div class="admin-test-info">
         <label>${t('recipient')}<input value="${escapeAttribute(status.destination)}" readonly></label>
         <label>${t('message')}<textarea id="admin-message" rows="4" maxlength="512" required>${escapeHtml(status.message)}</textarea></label>
@@ -225,6 +236,8 @@ function updateDashboardStatus(status) {
   device.textContent = deviceText(status.deviceReachability);
   device.className = status.deviceReachability === 'online' ? 'is-online'
     : status.deviceReachability === 'offline' ? 'is-offline' : 'is-unknown';
+  const lastSeen = document.querySelector('#admin-device-last-seen');
+  if (lastSeen) lastSeen.textContent = deviceContactText(status.deviceLastSeenAt);
   document.querySelector('#admin-job-status').textContent = status.job
     ? statusText(status.job.status) : t('consumed');
   const hasUnknown = status.hasUnknownAttempts === true;

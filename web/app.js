@@ -14,6 +14,7 @@ const fa = {
   apiTitle: 'کلیدهای API', apiText: 'کلید فقط یک‌بار نمایش داده می‌شود؛ آن را امن نگه دارید.', generate: 'ساخت کلید API', copy: 'کپی', copied: 'کپی شد',
   account: 'حساب کاربری', accountText: 'در حالت backend محلی، اطلاعات در فایل توسعه‌ای محلی نگهداری می‌شود؛ در حالت static فقط localStorage استفاده می‌شود.', deviceCount: 'دستگاه فعال', sentCount: 'پیامک ثبت‌شده', noDevice: 'هنوز دستگاهی ثبت نشده', quickStart: 'شروع سریع', authError: 'عملیات انجام نشد؛ اطلاعات را بررسی کنید.',
   stepPower: 'دستگاه را روشن کنید', stepWifi: 'Wi-Fi و claim را تکمیل کنید', stepSend: 'یک پیامک را در پنل بسازید', status: 'وضعیت', lastSeen: 'آخرین مشاهده', never: 'هنوز مشاهده نشده',
+  deviceOnline: 'آنلاین و متصل به سرور', deviceOffline: 'آفلاین یا ارتباط قطع است', devicePending: 'در انتظار اولین اتصال', deviceUnknown: 'وضعیت اتصال نامشخص', deviceLocal: 'وضعیت واقعی در نسخهٔ محلی در دسترس نیست', lastSeenAt: 'آخرین ارتباط', powerClarification: 'وضعیت آنلاین یعنی دستگاه در ۹۰ ثانیهٔ اخیر با سرور ارتباط داشته است. آفلاین بودن لزوماً به معنی خاموشی نیست؛ ممکن است Wi-Fi یا اینترنت قطع باشد.', statusUnavailable: 'بررسی وضعیت فعلاً ممکن نیست',
   type: 'نوع', date: 'تاریخ', recipient: 'مقصد', statusLocal: 'محلی',
 };
 const en = {
@@ -28,6 +29,7 @@ const en = {
   localSaved: 'Saved to local history; no real SMS was sent.', adminRequired: 'Real diagnostic sending is available from the secure admin panel.', openAdmin: 'Open real SMS test panel', recipientRequired: 'Enter a recipient.', messageRequired: 'Enter a message.', claimValid: 'Use at least 6 letters or digits.', claimSaved: 'Device registered locally; cloud ownership is not confirmed.',
   apiTitle: 'API keys', apiText: 'The key is shown once. Store it securely.', generate: 'Create API key', copy: 'Copy', copied: 'Copied',
   account: 'Account', accountText: 'With the local backend, values are stored in the ignored development state file; static mode uses browser localStorage.', deviceCount: 'Active devices', sentCount: 'Saved messages', noDevice: 'No device registered yet', quickStart: 'Quick start', authError: 'The operation failed; check the entered information.', stepPower: 'Power on the device', stepWifi: 'Complete Wi-Fi and claim', stepSend: 'Create a message in the dashboard', status: 'Status', lastSeen: 'Last seen', never: 'Not seen yet', type: 'Type', date: 'Date', recipient: 'Recipient', statusLocal: 'Local',
+  deviceOnline: 'Online and connected to the server', deviceOffline: 'Offline or connection lost', devicePending: 'Waiting for first connection', deviceUnknown: 'Connection status unknown', deviceLocal: 'Live status is unavailable in local mode', lastSeenAt: 'Last contact', powerClarification: 'Online means the device contacted the server within the last 90 seconds. Offline does not prove it is powered off; Wi-Fi or internet may be interrupted.', statusUnavailable: 'Unable to check status right now',
 };
 
 Object.assign(fa, {
@@ -48,14 +50,16 @@ const pendingSendKey = 'smsrelay-pending-send-v1';
 let backendMode = 'local';
 let productionApiConfirmed = false;
 let productionState = null;
+let presenceTimer = null;
+let presenceRefreshInFlight = false;
 
-function emptyState() { return { user: null, device: null, history: [], apiKey: '' }; }
+function emptyState() { return { user: null, device: null, devices: [], history: [], apiKey: '' }; }
 
 function readState() {
   if (backendMode === 'production') return productionState || emptyState();
   try {
     const state = JSON.parse(localStorage.getItem(storeKey) || '{}');
-    return { user: state.user || null, device: state.device || null, history: Array.isArray(state.history) ? state.history : [], apiKey: state.apiKey || '' };
+    return { user: state.user || null, device: state.device || null, devices: Array.isArray(state.devices) ? state.devices : (state.device ? [state.device] : []), history: Array.isArray(state.history) ? state.history : [], apiKey: state.apiKey || '' };
   } catch { return emptyState(); }
 }
 function saveState(state) {
@@ -98,9 +102,85 @@ async function syncRemoteState() {
   }
   const state = readState(); state.user = me.data.user || state.user;
   const [devices, messages] = await Promise.all([customerApi('/api/v1/devices', '/api/local/devices'), customerApi('/api/v1/messages', '/api/local/messages')]);
-  if (devices.ok) state.device = devices.data.devices?.[0] || null;
+  if (devices.ok) {
+    state.devices = Array.isArray(devices.data.devices) ? devices.data.devices : [];
+    state.device = state.devices[0] || null;
+  }
   if (messages.ok) state.history = (messages.data.messages || []).map((item) => ({ at: item.created_at || item.createdAt, to: item.recipient_e164 || item.to, text: item.body || item.text, status: item.status }));
   saveState(state); return true;
+}
+
+function devicePresence(device) {
+  if (!device) return 'unknown';
+  if (backendMode !== 'production') return 'local';
+  if (device.status === 'claim_pending') return 'pending';
+  if (['revoked', 'quarantined'].includes(device.status)) return 'offline';
+  const lastSeen = Date.parse(device.last_seen_at || device.lastSeenAt || '');
+  if (!Number.isFinite(lastSeen)) return 'unknown';
+  return device.status === 'online' && Date.now() - lastSeen <= 90_000 ? 'online' : 'offline';
+}
+
+function devicePresenceText(device) {
+  return t(({ online: 'deviceOnline', offline: 'deviceOffline', pending: 'devicePending', local: 'deviceLocal' })[devicePresence(device)] || 'deviceUnknown');
+}
+
+function deviceLastSeenText(device) {
+  if (backendMode !== 'production') return t('deviceLocal');
+  const value = Date.parse(device?.last_seen_at || device?.lastSeenAt || '');
+  if (!Number.isFinite(value)) return t('never');
+  const locale = lang === 'fa' ? 'fa-IR' : 'en-US';
+  return `${t('lastSeenAt')}: ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))}`;
+}
+
+function presenceMarkup(device, compact = false) {
+  const reachability = devicePresence(device);
+  const tone = reachability === 'online' ? 'online' : reachability === 'offline' ? 'offline' : 'unknown';
+  return `<span class="device-presence presence-${tone}" data-device-presence>${escapeHtml(devicePresenceText(device))}</span>${compact ? '' : `<small data-device-last-seen>${escapeHtml(deviceLastSeenText(device))}</small>`}`;
+}
+
+async function refreshDevicePresence() {
+  if (presenceRefreshInFlight || backendMode !== 'production') return;
+  presenceRefreshInFlight = true;
+  try {
+    const remote = await customerApi('/api/v1/devices', '/api/local/devices');
+    if (!remote.ok || !Array.isArray(remote.data.devices)) {
+      if (remote.status === 401) { productionState = emptyState(); location.hash = 'login'; return; }
+      document.querySelectorAll('[data-device-presence]').forEach((badge) => {
+        badge.className = 'device-presence presence-unknown';
+        badge.textContent = t('statusUnavailable');
+      });
+      const overview = document.querySelector('[data-overview-presence]');
+      if (overview) overview.textContent = t('statusUnavailable');
+      return;
+    }
+    const state = readState();
+    state.devices = remote.data.devices;
+    state.device = state.devices[0] || null;
+    saveState(state);
+    document.querySelectorAll('[data-device-presence-card]').forEach((card) => {
+      const id = card.dataset.devicePresenceCard;
+      const device = state.devices.find((item) => item.id === id);
+      if (!device) return;
+      const badge = card.querySelector('[data-device-presence]');
+      const lastSeen = card.querySelector('[data-device-last-seen]');
+      if (badge) {
+        badge.className = `device-presence presence-${devicePresence(device) === 'online' ? 'online' : devicePresence(device) === 'offline' ? 'offline' : 'unknown'}`;
+        badge.textContent = devicePresenceText(device);
+      }
+      if (lastSeen) lastSeen.textContent = deviceLastSeenText(device);
+    });
+    const overview = document.querySelector('[data-overview-presence]');
+    if (overview) overview.textContent = state.device ? devicePresenceText(state.device) : t('noDevice');
+    const overviewLastSeen = document.querySelector('[data-overview-last-seen]');
+    if (overviewLastSeen) overviewLastSeen.textContent = state.device ? deviceLastSeenText(state.device) : t('noDevice');
+  } finally { presenceRefreshInFlight = false; }
+}
+
+function scheduleDevicePresenceRefresh() {
+  clearInterval(presenceTimer);
+  if (backendMode === 'production' && location.hash !== '#login' && location.hash !== '#register') {
+    presenceTimer = setInterval(() => { void refreshDevicePresence(); }, 15_000);
+  }
 }
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
 function applyPublicLanguage() {
@@ -146,13 +226,15 @@ function renderAuth(root, route) {
 }
 
 function renderOverview(state) {
-  const count = state.device ? 1 : 0;
-  return `<div class="stat-grid"><div class="stat"><span>${t('devices')}</span><b>${count}</b><small>${t('deviceCount')}</small></div><div class="stat"><span>${t('send')}</span><b>${state.history.length}</b><small>${t('sentCount')}</small></div><div class="stat"><span>${t('status')}</span><b>${state.device ? '◌' : '—'}</b><small>${state.device ? t('waiting') : t('noDevice')}</small></div></div><div class="panel"><div class="panel-title"><h2>${t('quickStart')}</h2><a class="btn btn-small" href="#devices">${t('claim')}</a></div><div class="checklist"><p>① ${t('stepPower')}</p><p>② ${t('stepWifi')}</p><p>③ ${t('stepSend')}</p></div></div>`;
+  const devices = state.devices?.length ? state.devices : (state.device ? [state.device] : []);
+  return `<div class="stat-grid"><div class="stat"><span>${t('devices')}</span><b>${devices.length}</b><small>${t('deviceCount')}</small></div><div class="stat"><span>${t('send')}</span><b>${state.history.length}</b><small>${t('sentCount')}</small></div><div class="stat"><span>${t('status')}</span><b data-overview-presence>${escapeHtml(state.device ? devicePresenceText(state.device) : t('noDevice'))}</b><small data-overview-last-seen>${state.device ? escapeHtml(deviceLastSeenText(state.device)) : t('noDevice')}</small></div></div><div class="panel"><div class="panel-title"><h2>${t('quickStart')}</h2><a class="btn btn-small" href="#devices">${t('claim')}</a></div><div class="checklist"><p>① ${t('stepPower')}</p><p>② ${t('stepWifi')}</p><p>③ ${t('stepSend')}</p></div></div>`;
 }
 
 function renderDevices(state) {
-  if (!state.device) return `<div class="panel"><h2>${t('claimTitle')}</h2><p class="muted-text">${t(backendMode === 'production' ? 'claimTextProduction' : 'claimText')}</p><form id="claim-form" class="send-form"><label>Device ID<input name="deviceUid" minlength="8" maxlength="128" autocomplete="off" required></label><label>${t('claimCode')}<input name="claimCode" minlength="6" maxlength="64" autocomplete="one-time-code" required></label><button class="btn" type="submit">${t(backendMode === 'production' ? 'claimButtonProduction' : 'claimButton')}</button><p class="muted-text" id="claim-result" role="status" aria-live="polite"></p></form></div>`;
-  return `<div class="panel"><div class="panel-title"><h2>${t('devices')}</h2><span class="status amber">${escapeHtml(state.device.status || t('pending'))}</span></div><div class="device-row"><span class="device-icon">⌁</span><div><b>${escapeHtml(state.device.name)}</b><small>ESP32 · SIM800C · ${escapeHtml(state.device.device_uid || state.device.code || state.device.id || '')}</small></div><span class="status amber">${escapeHtml(state.device.status || t('waiting'))}</span></div><p class="muted-text">${backendMode === 'production' ? t('productionText') : t('claimSaved')}</p><button class="btn btn-small" type="button" data-device-ping>${t('pingButton')}</button><p class="muted-text" id="device-ping-result" role="status" aria-live="polite"></p></div>`;
+  const devices = state.devices?.length ? state.devices : (state.device ? [state.device] : []);
+  if (!devices.length) return `<div class="panel"><h2>${t('claimTitle')}</h2><p class="muted-text">${t(backendMode === 'production' ? 'claimTextProduction' : 'claimText')}</p><form id="claim-form" class="send-form"><label>Device ID<input name="deviceUid" minlength="8" maxlength="128" autocomplete="off" required></label><label>${t('claimCode')}<input name="claimCode" minlength="6" maxlength="64" autocomplete="one-time-code" required></label><button class="btn" type="submit">${t(backendMode === 'production' ? 'claimButtonProduction' : 'claimButton')}</button><p class="muted-text" id="claim-result" role="status" aria-live="polite"></p></form></div>`;
+  const rows = devices.map((device) => `<article class="device-card" data-device-presence-card="${escapeHtml(device.id || '')}"><div class="device-row"><span class="device-icon">⌁</span><div class="device-identity"><b>${escapeHtml(device.name)}</b><small>ESP32 · SIM800C · ${escapeHtml(device.device_uid || device.code || device.id || '')}</small>${presenceMarkup(device)}</div><button class="btn btn-small" type="button" data-device-ping data-device-id="${escapeHtml(device.id || '')}">${t('pingButton')}</button></div><p class="muted-text" data-device-ping-result role="status" aria-live="polite"></p></article>`).join('');
+  return `<div class="panel"><div class="panel-title"><h2>${t('devices')}</h2></div><div class="device-list">${rows}</div><p class="muted-text">${backendMode === 'production' ? t('powerClarification') : t('claimSaved')}</p></div>`;
 }
 
 function renderSend(state) {
@@ -205,26 +287,28 @@ function renderDashboard(root, route) {
 
 function bindDashboardActions(route) {
   const state = readState();
-  const pingButton = document.querySelector('[data-device-ping]');
-  if (pingButton) pingButton.onclick = async () => {
-    const result = document.querySelector('#device-ping-result');
+  for (const pingButton of document.querySelectorAll('[data-device-ping]')) pingButton.onclick = async () => {
+    const result = pingButton.closest('.device-card')?.querySelector('[data-device-ping-result]');
+    const deviceId = pingButton.dataset.deviceId;
+    if (!result) return;
+    if (!deviceId) { result.textContent = t('pingUnsupported'); return; }
     pingButton.disabled = true;
     try {
       const remote = await customerApi('/api/v1/devices/ping', '/api/local/devices/ping', {
-        method: 'POST', body: JSON.stringify({ device_id: state.device?.id }),
+        method: 'POST', body: JSON.stringify({ device_id: deviceId }),
       });
       if (remote.mode !== 'production') { result.textContent = t('pingUnsupported'); return; }
       if (!remote.ok) { result.textContent = remote.uncertain ? t('pingUnknown') : t('authError'); return; }
       result.textContent = t('pingQueued');
       const commandId = encodeURIComponent(remote.data.command_id);
-      const deviceId = encodeURIComponent(state.device.id);
+      const encodedDeviceId = encodeURIComponent(deviceId);
       for (let attempt = 0; attempt < 10; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
-        const status = await customerApi(`/api/v1/devices/ping-status?command_id=${commandId}&device_id=${deviceId}`, '/api/local/devices/ping-status');
+        const status = await customerApi(`/api/v1/devices/ping-status?command_id=${commandId}&device_id=${encodedDeviceId}`, '/api/local/devices/ping-status');
         if (!status.ok) { result.textContent = status.uncertain ? t('pingUnknown') : t('pingWaiting'); return; }
         if (status.data.device_received) {
           result.textContent = t('pingReceived');
-          await syncRemoteState();
+          await refreshDevicePresence();
           return;
         }
         if (status.data.status === 'unknown') { result.textContent = t('pingUnknown'); return; }
@@ -243,6 +327,7 @@ function bindDashboardActions(route) {
     const remote = await customerApi('/api/v1/devices/claim', '/api/local/devices/claim', { method: 'POST', body: JSON.stringify({ device_uid: deviceUid, claim_code: code, code, name: 'SMSRelay prototype' }) });
     if (remote.available && !remote.ok) { result.textContent = t('claimValid'); return; }
     state.device = remote.ok ? remote.data.device : { name: 'SMSRelay prototype', code: code.slice(0, 16), device_uid: deviceUid, claimedAt: new Date().toISOString() };
+    state.devices = [state.device];
     saveState(state); result.textContent = t('claimSaved');
     setTimeout(() => app(), 500);
   };
@@ -312,12 +397,13 @@ function bindDashboardActions(route) {
 }
 
 function app() {
+  clearInterval(presenceTimer);
   const root = document.querySelector('#app-root');
   if (root) {
     const route = location.hash.slice(1) || 'login';
     if (['login', 'register'].includes(route)) renderAuth(root, route);
     else renderDashboard(root, route);
-    if (!['login', 'register'].includes(route)) syncRemoteState().then((synced) => { if (synced && root.isConnected) { renderDashboard(root, route); setLang(); } });
+    if (!['login', 'register'].includes(route)) syncRemoteState().then((synced) => { if (synced && root.isConnected) { renderDashboard(root, route); setLang(); scheduleDevicePresenceRefresh(); } });
   }
   setLang();
 }

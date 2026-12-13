@@ -44,3 +44,5 @@
 .admin-empty{margin:0;padding:14px 0}
 .admin-loading{padding:24px;color:#60738b;text-align:center}
 @media(max-width:600px){.admin-main{margin:20px auto 44px}.admin-status-grid{grid-template-columns:1fr}.admin-page-title{align-items:flex-start}.admin-card{border-radius:16px}.admin-status-item{align-items:flex-start;flex-direction:column}}
+.admin-device-presence{display:grid;gap:6px;justify-items:end;text-align:end}.admin-device-presence small{color:#60738b;font-size:12px;line-height:1.6}.admin-device-presence code{font:inherit;direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+.admin-device-status-note{margin:-10px 0 20px;color:#60738b;font-size:13px;line-height:1.8}

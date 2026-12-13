@@ -12,6 +12,7 @@ const SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
 const JOB_TIMEOUT_MS = 120_000;
+const DEVICE_ONLINE_WINDOW_MS = 90_000;
 const MAX_SMS_MESSAGE_BYTES = 512;
 const MAX_UNRESOLVED_ATTEMPTS = 32;
 const MAX_ATTEMPT_HISTORY = 10_000;
@@ -423,10 +424,11 @@ export class SmsRelayAdminService {
     const latest = currentJob(this.state);
     const deviceLastSeen = this.state.deviceLastSeenAt ? Date.parse(this.state.deviceLastSeenAt) : NaN;
     const deviceReachability = Number.isFinite(deviceLastSeen)
-      ? (now - deviceLastSeen <= 120_000 ? 'online' : 'offline') : 'unknown';
+      ? (now - deviceLastSeen <= DEVICE_ONLINE_WINDOW_MS ? 'online' : 'offline') : 'unknown';
     return {
       csrfToken: session.csrf,
       brokerConnected: mqtt.ready === true,
+      deviceUid: this.config.deviceUid,
       deviceReachability,
       deviceLastSeenAt: this.state.deviceLastSeenAt,
       destination: maskPhone(this.config.destination),

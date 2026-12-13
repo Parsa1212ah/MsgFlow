@@ -161,6 +161,16 @@ The local admin login file is the ignored `web/.admin-credentials.txt`. Keep
 its contents private and out of Git. The /admin tool is an engineering
 diagnostic, not a customer SMS feature.
 
+## Device presence
+
+The customer dashboard reads tenant-scoped device status from the customer API
+and refreshes it every 15 seconds. The admin diagnostic page shows the
+configured prototype UID and last device event. Both use a 90-second freshness
+window. These indicators prove recent server connectivity, not physical power
+state; Wi-Fi or internet failure also appears offline. See
+[`docs/device-presence.md`](../docs/device-presence.md) for status semantics and
+the current single-device admin-panel scope.
+
 ## Public asset deployment — 2026-12-11
 
 The verified public assets (`index.html`, `app.html`, `app.js`, and
