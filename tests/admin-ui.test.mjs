@@ -14,6 +14,8 @@ async function setup(language = 'fa') {
   let nextTimer = 0;
   let click;
   let renders = 0;
+  let html = '';
+  let confirmCalls = 0;
   const calls = [];
   const state = {
     status: { csrfToken: 'test-csrf', brokerConnected: false, canSubmit: true, hasUnknownAttempts: false,
@@ -28,7 +30,8 @@ async function setup(language = 'fa') {
   }
   const root = element();
   Object.defineProperty(root, 'innerHTML', {
-    set(html) {
+    set(markup) {
+      html = String(markup);
       renders++;
       for (const key of [...elements.keys()]) if (key !== '#admin-root') elements.delete(key);
       for (const match of html.matchAll(/id="([^"]+)"/g)) elements.set(`#${match[1]}`, element());
@@ -43,7 +46,7 @@ async function setup(language = 'fa') {
   const context = {
     document, localStorage: { getItem: () => language, setItem() {} },
     crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(calls.length + 1).padStart(12, '0')}` },
-    window: { confirm: () => true }, AbortSignal: { timeout() { return undefined; } },
+    window: { confirm() { confirmCalls++; return true; } }, AbortSignal: { timeout() { return undefined; } },
     setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
     async fetch(path, options) {
@@ -74,6 +77,8 @@ async function setup(language = 'fa') {
   return {
     state, elements, calls, document, timers,
     get renders() { return renders; },
+    get html() { return html; },
+    get confirmCalls() { return confirmCalls; },
     async poll() {
       const entry = timers.entries().next().value;
       assert.ok(entry, 'a status poll must be scheduled even without an active SMS');
@@ -82,18 +87,15 @@ async function setup(language = 'fa') {
       await settle();
     },
     confirm() {
-      elements.get('#admin-device-ready').checked = true;
-      elements.get('#admin-confirm-check').checked = true;
+      elements.get('#admin-send-confirm').checked = true;
       elements.get('#admin-message').value = state.status.message;
-      if (state.status.hasUnknownAttempts) elements.get('#admin-unknown-check').checked = true;
-      elements.get('#admin-confirm-phrase').value = state.status.hasUnknownAttempts ? 'SEND NEW SMS' : 'SEND SMS';
-      elements.get('#admin-confirm-phrase').events.input();
+      elements.get('#admin-send-confirm').events.change();
     },
     async toggleLanguage() { click({ target: { closest: () => toggle } }); await settle(); },
   };
 }
 
-test('admin polls idle broker changes without discarding confirmations; Persian and English direction is applied', async () => {
+test('admin polls idle broker changes without discarding its single checkbox; Persian and English direction is applied', async () => {
   const ui = await setup();
   assert.equal(ui.document.documentElement.dir, 'rtl');
   const button = ui.elements.get('#admin-send-test');
@@ -103,7 +105,8 @@ test('admin polls idle broker changes without discarding confirmations; Persian 
   await ui.poll();
   assert.equal(button.disabled, false);
   assert.equal(ui.renders, 1);
-  assert.equal(ui.elements.get('#admin-confirm-phrase').value, 'SEND SMS');
+  assert.equal(ui.elements.get('#admin-send-confirm').checked, true);
+  assert.equal((ui.html.match(/type="checkbox"/g) || []).length, 1);
   ui.state.status.brokerConnected = false;
   await ui.poll();
   assert.equal(button.disabled, true);
@@ -155,14 +158,18 @@ test('polling keeps uncertain submissions locked and never repeats their POST', 
 test('unknown outcome requires explicit acknowledgement before a distinct command', async () => {
   const ui = await setup('en');
   ui.state.status.brokerConnected = true;
+  await ui.poll();
+  ui.confirm();
   ui.state.status.hasUnknownAttempts = true;
   ui.state.status.attempts = [{ id: 'old', requestId: 'old-request', status: 'outcome_unknown',
     message: 'older test', createdAt: new Date().toISOString() }];
   await ui.poll();
+  assert.equal(ui.elements.get('#admin-send-confirm').checked, false,
+    'a newly discovered unknown result must require checking the updated warning');
   ui.confirm();
   const button = ui.elements.get('#admin-send-test');
   assert.equal(button.disabled, false);
-  assert.equal(ui.elements.get('#admin-unknown-check').checked, true);
+  assert.equal((ui.html.match(/type="checkbox"/g) || []).length, 1);
   let submitted;
   ui.state.submit = async (options) => {
     submitted = JSON.parse(options.body);
@@ -170,7 +177,9 @@ test('unknown outcome requires explicit acknowledgement before a distinct comman
   };
   await button.events.click();
   assert.equal(submitted.acknowledgeUnknown, true);
-  assert.equal(submitted.phrase, 'SEND NEW SMS');
+  assert.equal(submitted.confirm, true);
+  assert.equal(Object.hasOwn(submitted, 'phrase'), false);
+  assert.equal(ui.confirmCalls, 0);
   assert.notEqual(submitted.requestId, 'old-request');
   assert.equal(ui.calls.filter(({ path }) => path === '/api/admin/test').length, 1);
 });

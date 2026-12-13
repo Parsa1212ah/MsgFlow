@@ -110,22 +110,22 @@ test('admin test endpoint authenticates and creates distinct firmware-compatible
   const noCsrf = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId: firstRequestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, confirm: true, message: 'متن جدید' }),
   });
   assert.equal(noCsrf.status, 403);
 
-  const deviceNotReady = await fetch(`${url}/api/admin/test`, {
+  const unchecked = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId: firstRequestId, deviceReady: false, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, confirm: false, message: 'متن جدید' }),
   });
-  assert.equal(deviceNotReady.status, 400);
+  assert.equal(unchecked.status, 400);
   assert.equal(publishes.length, 0);
 
   const csrf = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId: firstRequestId, confirm: true, phrase: 'wrong phrase', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, message: 'متن جدید' }),
   });
   assert.equal(csrf.status, 400);
   assert.equal(publishes.length, 0);
@@ -133,7 +133,7 @@ test('admin test endpoint authenticates and creates distinct firmware-compatible
   const submitted = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId: firstRequestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, confirm: true, message: 'متن جدید' }),
   });
   assert.equal(submitted.status, 202);
   assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 1);
@@ -148,7 +148,7 @@ test('admin test endpoint authenticates and creates distinct firmware-compatible
   const secondAttempt = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId: secondRequestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن تازه' }),
+    body: JSON.stringify({ requestId: secondRequestId, confirm: true, message: 'متن تازه' }),
   });
   assert.equal(secondAttempt.status, 202);
   assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 2);
@@ -170,7 +170,7 @@ test('admin test endpoint authenticates and creates distinct firmware-compatible
   const duplicate = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId: firstRequestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: firstRequestId, confirm: true, message: 'متن جدید' }),
   });
   assert.equal(duplicate.status, 202);
   assert.equal((await duplicate.json()).idempotent, true);
@@ -192,7 +192,7 @@ test('admin test endpoint refuses submission while broker is unavailable', async
   const response = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId: randomUUID(), deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن جدید' }),
+    body: JSON.stringify({ requestId: randomUUID(), confirm: true, message: 'متن جدید' }),
   });
   assert.equal(response.status, 503);
   assert.equal(publishes.length, 0);
@@ -311,7 +311,7 @@ test('unknown outcome survives restart and resolves only from a matching valid d
   const response = await fetch(`${url}/api/admin/test`, {
     method: 'POST',
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId, deviceReady: true, confirm: true, phrase: 'SEND SMS', message: 'متن نامشخص' }),
+    body: JSON.stringify({ requestId, confirm: true, message: 'متن نامشخص' }),
   });
   assert.equal(response.status, 202);
   assert.equal((await response.json()).status, 'outcome_unknown');
@@ -339,7 +339,7 @@ test('unknown outcome survives restart and resolves only from a matching valid d
   assert.equal(publishes.at(-1).payload.type, 'sms.result.ack');
 });
 
-test('a new send after an unknown result requires a separate strong confirmation and request id', async (t) => {
+test('a new send after an unknown result requires the single checkbox acknowledgement and a distinct request id', async (t) => {
   const { service, url, broker, publishes } = await setup(t);
   broker.client.publishQos1 = async (topic, payload) => {
     const decoded = JSON.parse(payload);
@@ -354,20 +354,18 @@ test('a new send after an unknown result requires a separate strong confirmation
     headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const first = await submit({ requestId: firstRequestId, deviceReady: true, confirm: true,
-    phrase: 'SEND SMS', message: 'اولی' });
+  const first = await submit({ requestId: firstRequestId, confirm: true, message: 'اولی' });
   assert.equal(first.status, 202);
   assert.equal((await first.json()).status, 'outcome_unknown');
   assert.equal(publishes.length, 1);
 
-  const refused = await submit({ requestId: randomUUID(), deviceReady: true, confirm: true,
-    phrase: 'SEND SMS', message: 'تکرار ناخواسته' });
+  const refused = await submit({ requestId: randomUUID(), confirm: true, message: 'تکرار ناخواسته' });
   assert.equal(refused.status, 400);
   assert.equal(publishes.length, 1);
 
   const secondRequestId = randomUUID();
-  const second = await submit({ requestId: secondRequestId, deviceReady: true, confirm: true,
-    acknowledgeUnknown: true, phrase: 'SEND NEW SMS', message: 'ارسال تازه' });
+  const second = await submit({ requestId: secondRequestId, confirm: true,
+    acknowledgeUnknown: true, message: 'ارسال تازه' });
   assert.equal(second.status, 202);
   assert.equal((await second.json()).status, 'outcome_unknown');
   assert.equal(publishes.length, 2);

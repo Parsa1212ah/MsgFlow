@@ -577,9 +577,9 @@ export class SmsRelayAdminService {
         return;
       }
       const hasUnknownAttempts = this.state.attempts.some((attempt) => attempt.status === 'outcome_unknown');
-      const requiredPhrase = hasUnknownAttempts ? 'SEND NEW SMS' : 'SEND SMS';
-      if (body?.deviceReady !== true || body?.confirm !== true || body?.phrase !== requiredPhrase ||
-          (hasUnknownAttempts && body?.acknowledgeUnknown !== true)) {
+      if (body?.confirm !== true ||
+          (hasUnknownAttempts && body?.acknowledgeUnknown !== true) ||
+          (!hasUnknownAttempts && body?.acknowledgeUnknown === true)) {
         json(response, 400, { error: 'EXPLICIT_CONFIRMATION_REQUIRED' }); return;
       }
       if (this.state.attempts.some((attempt) => ACTIVE_STATUSES.has(attempt.status))) {

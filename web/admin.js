@@ -12,12 +12,10 @@ const translations = {
     readiness: 'پیش از ارسال، ESP32 باید با firmware آزمایشی MQTT روشن و به broker متصل باشد. SAFE_BOOT فرمان SMS را اجرا نمی‌کند.',
     attemptInfo: 'هر بار ارسال، فرمان تازه‌ای با شناسهٔ مستقل می‌سازد. پنل هیچ پیامکی را خودکار تکرار نمی‌کند.',
     unknownWarning: 'تلاش قبلی نتیجهٔ نامشخص دارد و ممکن است پیام آن دیرتر برسد. ارسال تازه می‌تواند پیامک دیگری ایجاد کند.',
-    acknowledgeUnknown: 'این خطر را می‌دانم و با ایجاد یک ارسال تازه موافقم.',
     receipt: 'پذیرش مودم به‌معنی رسیدن SMS نیست؛ دریافت روی گوشی را جداگانه بررسی کنید.',
-    deviceCheck: 'با گزارش دستگاه تأیید کردم firmware پنل تست فعال است و MQTT subscription برقرار شده است.',
-    confirmCheck: 'مقصد و متن بالا را بررسی کردم و ارسال یک پیامک واقعی را می‌پذیرم.',
-    phraseLabel: 'برای تأیید عبارت SEND SMS را وارد کنید', phraseNewLabel: 'برای تأیید عبارت SEND NEW SMS را وارد کنید',
-    send: 'ارسال پیامک آزمایشی', disabled: 'برای ارسال، broker باید متصل باشد و تأییدهای لازم کامل شوند.',
+    confirmCheck: 'آنلاین بودن دستگاه، مقصد و متن را بررسی کردم و ارسال همین پیامک واقعی را تأیید می‌کنم.',
+    confirmUnknownCheck: 'می‌دانم نتیجهٔ ارسال قبلی نامشخص است و ممکن است پیامش برسد؛ این ارسال تازه می‌تواند پیامک تکراری بسازد. مقصد و متن را بررسی کردم و ادامه می‌دهم.',
+    send: 'ارسال پیامک آزمایشی', disabled: 'برای ارسال، اتصال broker و علامت‌زدن چک‌باکس لازم است.',
     queued: 'در صف ارسال به broker…', broker_accepted: 'Broker فرمان را پذیرفت؛ منتظر پاسخ دستگاه هستیم.',
     modem_accepted: 'مودم پیامک را پذیرفت. رسیدن آن به گوشی هنوز تأیید نشده است.',
     modem_rejected: 'مودم پیامک را نپذیرفت. برای جلوگیری از ارسال ناخواسته، خودکار دوباره تلاش نشد.',
@@ -28,8 +26,6 @@ const translations = {
     history: 'سابقهٔ ارسال‌ها', noHistory: 'هنوز پیامی از این پنل ارسال نشده است.',
     journalFull: 'حافظهٔ محافظت‌شدهٔ دستگاه برای نتیجه‌های تأییدنشده پر شده است؛ تا دریافت نتیجه یا بررسی دستگاه ارسال نکنید.',
     historyFull: 'ظرفیت سابقهٔ ارسال پر شده است؛ برای ادامه، سابقه باید به‌صورت امن بایگانی شود.',
-    attemptPrompt: 'این کار یک پیامک واقعی با مقصد و متن نمایش‌داده‌شده می‌فرستد. ادامه می‌دهید؟',
-    unknownPrompt: 'نتیجهٔ یک ارسال قبلی هنوز نامشخص است و پیام آن ممکن است برسد. این ارسال تازه می‌تواند پیامک دیگری ایجاد کند. مقصد و متن را بررسی کرده‌اید و ادامه می‌دهید؟',
     sendFailed: 'ثبت این تلاش قطعی نشد. وضعیت را بررسی کنید و درخواست نامشخص را تکرار نکنید.',
     sessionExpired: 'نشست پایان یافت؛ دوباره وارد شوید.',
   },
@@ -46,12 +42,10 @@ const translations = {
     readiness: 'Before sending, the ESP32 must be powered on with the MQTT test firmware and connected to the broker. SAFE_BOOT does not execute SMS commands.',
     attemptInfo: 'Each send creates a new command with its own identifier. The panel never retries an SMS automatically.',
     unknownWarning: 'A previous attempt has an unknown outcome and its message may arrive later. A new send can create another SMS.',
-    acknowledgeUnknown: 'I understand this risk and approve creating a new send attempt.',
     receipt: 'Modem acceptance does not prove delivery; verify receipt on the phone separately.',
-    deviceCheck: 'I verified from the device log that panel-test firmware is active and the MQTT subscription is acknowledged.',
-    confirmCheck: 'I reviewed the recipient and message and accept sending one real SMS.',
-    phraseLabel: 'Type SEND SMS to confirm', phraseNewLabel: 'Type SEND NEW SMS to confirm',
-    send: 'Send test SMS', disabled: 'The broker must be connected and all confirmations must be complete.',
+    confirmCheck: 'I checked that the device is online, reviewed the destination and message, and confirm sending this real SMS.',
+    confirmUnknownCheck: 'The previous result is unknown and its SMS may still arrive; this new send could create a duplicate. I checked the destination and message and want to continue.',
+    send: 'Send test SMS', disabled: 'Connect the broker and check the confirmation box to send.',
     queued: 'Submitting to broker…', broker_accepted: 'Broker accepted the command; waiting for the device.',
     modem_accepted: 'The modem accepted the SMS. Phone delivery is not verified.',
     modem_rejected: 'The modem rejected the SMS. No automatic retry was made.',
@@ -62,8 +56,6 @@ const translations = {
     history: 'Send history', noHistory: 'No SMS has been sent from this panel yet.',
     journalFull: 'The device replay journal is full of unresolved results. Do not send until a result arrives or the device is inspected.',
     historyFull: 'The send-history limit has been reached. Archive the history safely before continuing.',
-    attemptPrompt: 'This sends one real SMS to the displayed recipient with the displayed text. Continue?',
-    unknownPrompt: 'A previous send still has an unknown outcome and may arrive later. This new send can create another SMS. Have you checked the destination and text and do you want to continue?',
     sendFailed: 'This attempt could not be confirmed. Check its status and do not repeat an uncertain request.',
     sessionExpired: 'Your session expired. Sign in again.',
   },
@@ -199,10 +191,7 @@ function renderDashboard(status) {
       <div id="admin-unknown-warning" class="admin-notice caution" hidden><b>${t('unknownWarning')}</b></div>
       <div class="admin-notice info"><span>${t('receipt')}</span></div>
       <div class="admin-confirm">
-        <label class="admin-check"><input id="admin-device-ready" type="checkbox"><span>${t('deviceCheck')}</span></label>
-        <label id="admin-unknown-check-row" class="admin-check" hidden><input id="admin-unknown-check" type="checkbox"><span>${t('acknowledgeUnknown')}</span></label>
-        <label class="admin-check"><input id="admin-confirm-check" type="checkbox"><span>${t('confirmCheck')}</span></label>
-        <label><span id="admin-phrase-label">${status.hasUnknownAttempts ? t('phraseNewLabel') : t('phraseLabel')}</span><input id="admin-confirm-phrase" dir="ltr" autocomplete="off" spellcheck="false"></label>
+        <label class="admin-check"><input id="admin-send-confirm" type="checkbox"><span id="admin-confirm-label">${status.hasUnknownAttempts ? t('confirmUnknownCheck') : t('confirmCheck')}</span></label>
         <button id="admin-send-test" class="btn" type="button">${t('send')}</button>
       </div>
       <p id="admin-action-status" class="admin-action-status" role="status" aria-live="polite"></p>
@@ -216,16 +205,17 @@ function renderDashboard(status) {
       </section>
     </section>`;
   document.querySelector('#admin-send-test').addEventListener('click', sendTest);
-  document.querySelector('#admin-device-ready').addEventListener('change', updateSendButton);
-  document.querySelector('#admin-unknown-check').addEventListener('change', updateSendButton);
-  document.querySelector('#admin-confirm-check').addEventListener('change', updateSendButton);
-  document.querySelector('#admin-confirm-phrase').addEventListener('input', updateSendButton);
+  document.querySelector('#admin-send-confirm').addEventListener('change', updateSendButton);
   document.querySelector('#admin-message').addEventListener('input', updateSendButton);
   document.querySelector('#admin-logout').addEventListener('click', logout);
   updateDashboardStatus(status);
 }
 
 function updateDashboardStatus(status) {
+  const previousHasUnknown = currentStatus?.hasUnknownAttempts === true;
+  const hasUnknown = status.hasUnknownAttempts === true;
+  const confirmation = document.querySelector('#admin-send-confirm');
+  if (currentStatus && previousHasUnknown !== hasUnknown && confirmation) confirmation.checked = false;
   currentStatus = status;
   csrfToken = status.csrfToken;
   statusAvailable = true;
@@ -240,10 +230,8 @@ function updateDashboardStatus(status) {
   if (lastSeen) lastSeen.textContent = deviceContactText(status.deviceLastSeenAt);
   document.querySelector('#admin-job-status').textContent = status.job
     ? statusText(status.job.status) : t('consumed');
-  const hasUnknown = status.hasUnknownAttempts === true;
   document.querySelector('#admin-unknown-warning').hidden = !hasUnknown;
-  document.querySelector('#admin-unknown-check-row').hidden = !hasUnknown;
-  document.querySelector('#admin-phrase-label').textContent = hasUnknown ? t('phraseNewLabel') : t('phraseLabel');
+  document.querySelector('#admin-confirm-label').textContent = hasUnknown ? t('confirmUnknownCheck') : t('confirmCheck');
   const history = document.querySelector('#admin-attempt-history');
   if (history) history.innerHTML = renderAttemptHistory(status.attempts);
   if (pendingRequestId && status.attempts?.some((attempt) => attempt.requestId === pendingRequestId)) {
@@ -269,31 +257,20 @@ function escapeAttribute(value) { return escapeHtml(value); }
 function updateSendButton() {
   const button = document.querySelector('#admin-send-test');
   if (!button || !currentStatus) return;
-  const deviceReady = document.querySelector('#admin-device-ready')?.checked;
-  const unknownChecked = document.querySelector('#admin-unknown-check')?.checked;
-  const checked = document.querySelector('#admin-confirm-check')?.checked;
-  const phrase = document.querySelector('#admin-confirm-phrase')?.value;
+  const checked = document.querySelector('#admin-send-confirm')?.checked;
   const message = document.querySelector('#admin-message')?.value || '';
   const messageReady = message.trim().length > 0 && message.length <= 512 && ![...message].some((char) => char.codePointAt(0) > 0xFFFF);
   const hasUnknown = currentStatus.hasUnknownAttempts === true;
-  const requiredPhrase = hasUnknown ? 'SEND NEW SMS' : 'SEND SMS';
   button.disabled = sending || submissionUncertain || !statusAvailable || !currentStatus.brokerConnected ||
-    !currentStatus.canSubmit || !deviceReady || (hasUnknown && !unknownChecked) || !checked ||
-    phrase !== requiredPhrase || !messageReady;
+    !currentStatus.canSubmit || !checked || !messageReady;
 }
 
 async function sendTest() {
   const hasUnknown = currentStatus?.hasUnknownAttempts === true;
-  const requiredPhrase = hasUnknown ? 'SEND NEW SMS' : 'SEND SMS';
   if (sending || submissionUncertain || !statusAvailable || !currentStatus?.brokerConnected || !currentStatus.canSubmit ||
-      !document.querySelector('#admin-device-ready')?.checked ||
-      (hasUnknown && !document.querySelector('#admin-unknown-check')?.checked) ||
-      !document.querySelector('#admin-confirm-check')?.checked ||
-      document.querySelector('#admin-confirm-phrase')?.value !== requiredPhrase ||
+      !document.querySelector('#admin-send-confirm')?.checked ||
       !(document.querySelector('#admin-message')?.value || '').trim()) return;
   const message = document.querySelector('#admin-message').value;
-  const prompt = hasUnknown ? t('unknownPrompt') : t('attemptPrompt');
-  if (!window.confirm(prompt)) return;
   sending = true;
   submissionUncertain = true;
   pendingRequestId = crypto.randomUUID();
@@ -303,8 +280,8 @@ async function sendTest() {
   action.textContent = t('queued');
   try {
     const { response, data } = await request('/api/admin/test', {
-      method: 'POST', body: JSON.stringify({ deviceReady: true, confirm: true, phrase: requiredPhrase,
-        acknowledgeUnknown: hasUnknown, requestId: pendingRequestId, message }),
+      method: 'POST', body: JSON.stringify({ confirm: true, acknowledgeUnknown: hasUnknown,
+        requestId: pendingRequestId, message }),
     });
     if (!response.ok) {
       // Only a definitive refusal before publication can unlock the control.

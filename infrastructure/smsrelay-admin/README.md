@@ -132,3 +132,15 @@ during this check. The service is active, `/admin` returns HTTP 200, and
 unauthenticated status still returns 401. No DNS, reverse proxy, TLS listener,
 customer service, firmware, or SMS transmission was changed. A live SMS and
 handset receipt remain untested after this panel repair.
+
+## Single-checkbox send confirmation — 2026-12-13
+
+The admin send form uses one contextual checkbox for operator readiness and
+real-SMS confirmation. If any earlier attempt has an unknown outcome, the same
+checkbox text warns that the earlier SMS may still arrive and that a new attempt
+can create a duplicate. The server requires the matching unknown-outcome
+acknowledgement in that case. Request-ID idempotency, active-attempt exclusion,
+and the no-automatic-retry behavior remain enforced. The checkbox is an
+operator acknowledgement, not a delivery guarantee; modem acceptance and
+handset receipt remain distinct states. This UI change does not send an SMS or
+modify firmware, broker policy, or the customer's device.
