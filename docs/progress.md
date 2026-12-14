@@ -567,3 +567,57 @@ capture a new serial trace or independently repeat this test. The user explicitl
 clarified that the delivery confirmation referred to receiving the SMS on the
 phone, not an automatic delivered status in the panel. Automatic carrier
 delivery-report processing remains unimplemented and is not marked tested.
+
+## 2026-12-14: overnight send failure and durable modem diagnostics
+
+The operator reported an online device that did not send after an overnight
+run. Authenticated history shows the request created at 07:33:09.074Z ended at
+07:34:10.598Z as `OUTCOME_UNKNOWN / MODEM_OUTCOME_UNKNOWN`. The device returned
+this result; this was not a request stranded in the offline queue. The elapsed
+61.524 seconds is consistent with the existing 60-second modem-result timeout,
+but the legacy error code does not distinguish timeout, malformed replies,
+cleanup failure, or interrupted processing. The original serial trace was not
+available. Connecting USB restarted the ESP32; subsequent passive capture
+showed a fresh boot. Current connectivity cannot establish the earlier cause.
+No power, mobile-network, UART, or modem root cause is marked confirmed or fixed.
+
+Added bounded, non-sensitive failure codes to the existing result and NVS
+journal, without changing its layout or version. These distinguish a missing
+submission acknowledgement, missing final OK, malformed/oversized response,
+UART failure, partial multipart submission, cleanup failure, and interrupted
+processing recovered from the journal. The admin API exposes the stored code;
+Persian/English panel explanations use an allowlist and never display raw modem
+text. Existing unknown outcomes remain unchanged; they cannot be reconstructed
+retroactively. See the [firmware diagnostic reference](../firmware/esp32/README.md#durable-modem-failure-diagnostics--2026-12-14).
+The approved hardware, SAFE_BOOT gates, 60-second timeout, submission boundary,
+no-retry rule, credentials and partition layout are unchanged.
+
+Validation: the full Node suite passed 64/64; the host firmware harness passed
+all nine profile/gate configurations. ESP-IDF 5.5.2 built the persistent service
+at `0xfa760` bytes (1,025,888), leaving `0x58a0` bytes in the 1 MiB app partition.
+Flashed COM5 with all written-region hashes verified, preserving NVS. Passive
+serial capture subsequently showed result recovery complete and recurring MQTT
+heartbeats; the capture was closed without resetting the running board.
+No fresh SMS was submitted by the agent, and no uncertain SMS was retried.
+The intermittent overnight failure has not been reproduced or resolved.
+
+Maintenance incident: a new operator request was created at 08:26:00.410Z while
+installation was being prepared. The server deployment guard correctly refused
+to proceed because that request was active. The agent nevertheless continued
+with the separate firmware flash before inspecting that guard failure. This
+coordination error may have interrupted that submission and was disclosed to
+the user. At 08:26:48.838Z the device recovered its unfinished submission as
+`OUTCOME_UNKNOWN / MODEM_SEND_INTERRUPTED`; it was not resent. This incident is
+separate from the morning failure. A successful idle-status snapshot is not a
+maintenance lock: future flashing must prevent new submissions for the whole
+maintenance window, and any active-request guard failure must stop subsequent
+mutations, including firmware flashing.
+
+After the active request ended, deployed only the admin service and JavaScript,
+preserving history and backing up to
+`/home/aschkan/Desktop/smsrelay-modem-diagnostics-backup-20261214-082757`.
+Verified the service restart, unauthenticated status rejection (401), live
+diagnostic asset, authenticated error-code history, and a fresh device heartbeat.
+No DNS, TLS/proxy, broker, or customer-service configuration changed. Additional
+long-duration observation is needed; a working heartbeat is not a modem-health
+or handset-delivery guarantee.

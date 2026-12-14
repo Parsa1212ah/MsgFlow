@@ -67,6 +67,25 @@ const translations = {
   },
 };
 
+// Render only fixed explanations, never raw modem responses or untrusted codes.
+const modemFailureText = {
+  MODEM_OUTCOME_UNKNOWN: ['دستگاه به مرحلهٔ ارسال رسید، اما نتیجهٔ قطعی مودم ثبت نشد. گزارش قدیمی جزئیات بیشتری ندارد.', 'The device reached submission, but no definite modem result was recorded. This older report has no further detail.'],
+  MODEM_TIMEOUT_NO_CMGS: ['در مهلت مقرر، تأیید ارسال از مودم دریافت نشد؛ نتیجه نامشخص است.', 'No modem submission acknowledgement arrived within the timeout; the outcome is unknown.'],
+  MODEM_TIMEOUT_FINAL_OK: ['شناسهٔ ارسال از مودم دریافت شد، ولی پایان پاسخ نرسید؛ نتیجه هنوز قطعی نیست.', 'The modem returned a submission reference, but its final response did not arrive; the outcome remains uncertain.'],
+  MODEM_OK_WITHOUT_CMGS: ['پاسخ مودم ناقص بود؛ شناسهٔ تأیید ارسال دریافت نشد.', 'The modem response was incomplete: no submission reference was received.'],
+  MODEM_RX_OVERFLOW: ['پاسخ مودم از ظرفیت پردازش بیشتر بود؛ نتیجهٔ ارسال مشخص نیست.', 'The modem response exceeded the parser capacity; the submission outcome is unknown.'],
+  MODEM_INVALID_RESPONSE: ['پاسخ مودم با قالب مورد انتظار مطابقت نداشت.', 'The modem response did not match the expected format.'],
+  MODEM_IO_FAILURE: ['ارتباط با مودم پس از شروع ارسال خطا داد؛ نتیجه مشخص نیست.', 'Communication with the modem failed after submission began; the outcome is unknown.'],
+  MODEM_SEND_INTERRUPTED: ['پردازش پس از شروع ارسال قطع شد؛ نتیجه از سابقهٔ دستگاه بازیابی شده و پیام تکرار نشده است.', 'Processing was interrupted after submission began. The device recovered this result from its journal without resending.'],
+  MODEM_PARTIAL_UNKNOWN: ['بخشی از پیام توسط مودم پذیرفته شد، اما نتیجهٔ همهٔ بخش‌ها مشخص نیست.', 'The modem accepted part of the message, but not all segment outcomes are known.'],
+  MODEM_CLEANUP_FAILED: ['تأیید بخش‌ها دریافت شد، ولی بستن ارتباط مودم خطا داد؛ تحویل به گوشی تأیید نشده است.', 'Segment acknowledgements arrived, but modem cleanup failed. Handset delivery is not verified.'],
+  AT_PREFLIGHT_FAILED: ['بررسی آماده‌بودن مودم پیش از ارسال ناموفق بود.', 'The modem readiness check failed before submission.'],
+};
+
+function modemFailureDescription(code) {
+  return Object.hasOwn(modemFailureText, code || '') ? modemFailureText[code][language === 'fa' ? 0 : 1] : '';
+}
+
 let language = localStorage.getItem('smsrelay-admin-lang') === 'en' ? 'en' : 'fa';
 let csrfToken = '';
 let currentStatus = null;
@@ -170,7 +189,8 @@ function renderAttemptHistory(attempts = []) {
     const time = Number.isFinite(Date.parse(attempt.createdAt))
       ? new Intl.DateTimeFormat(language === 'fa' ? 'fa-IR' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(attempt.createdAt))
       : '';
-    return `<li><div><b>${escapeHtml(statusText(attempt.status))}</b><time>${escapeHtml(time)}</time></div><p dir="auto">${escapeHtml(attempt.message)}</p></li>`;
+    const detail = modemFailureDescription(attempt.resultErrorCode);
+    return `<li><div><b>${escapeHtml(statusText(attempt.status))}</b><time>${escapeHtml(time)}</time></div><p dir="auto">${escapeHtml(attempt.message)}</p>${detail ? `<p class="admin-muted">${escapeHtml(detail)}</p>` : ''}</li>`;
   }).join('')}</ol>`;
 }
 
@@ -205,6 +225,7 @@ function renderDashboard(status) {
       <section class="admin-job" aria-live="polite">
         <h2>${t('testTitle')}</h2>
         <p id="admin-job-status">${status.job ? statusText(status.job.status) : t('consumed')}</p>
+        <p id="admin-modem-detail" class="admin-muted" hidden></p>
         <p id="admin-queue-expiry" class="admin-muted" hidden></p>
         <button id="admin-cancel" class="btn btn-small btn-ghost" type="button" hidden>${t('cancel')}</button>
       </section>
@@ -240,6 +261,9 @@ function updateDashboardStatus(status) {
   if (lastSeen) lastSeen.textContent = deviceContactText(status.deviceLastSeenAt);
   document.querySelector('#admin-job-status').textContent = status.job
     ? statusText(status.job.status) : t('consumed');
+  const modemDetail = document.querySelector('#admin-modem-detail');
+  modemDetail.textContent = modemFailureDescription(status.job?.resultErrorCode);
+  modemDetail.hidden = !modemDetail.textContent;
   const waiting = status.job?.status === 'waiting_device';
   const cancel = document.querySelector('#admin-cancel');
   cancel.hidden = !waiting;

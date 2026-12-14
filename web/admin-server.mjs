@@ -539,6 +539,7 @@ export class SmsRelayAdminService {
         createdAt: attempt.createdAt,
         updatedAt: attempt.updatedAt,
         queueExpiresAt: attempt.queueExpiresAt || null,
+        resultErrorCode: attempt.resultErrorCode || null,
         receiptVerified: false,
       })),
       job: latest ? {
@@ -548,6 +549,7 @@ export class SmsRelayAdminService {
         createdAt: latest.createdAt,
         updatedAt: latest.updatedAt,
         queueExpiresAt: latest.queueExpiresAt || null,
+        resultErrorCode: latest.resultErrorCode || null,
         receiptVerified: false,
       } : null,
     };

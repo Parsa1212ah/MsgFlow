@@ -379,3 +379,43 @@ was published and its server acknowledgement journaled. The operator separately
 confirmed complete handset receipt. No failed or uncertain earlier request was
 replayed. This verifies one real panel-to-handset send; it does not establish
 long-duration reliability or retail readiness.
+
+## Durable modem failure diagnostics — 2026-12-14
+
+The persistent service records a fixed failure code in the existing NVS command
+journal and publishes it as `sms.result.error_code`. The server retains it and
+the admin panel displays a Persian/English explanation. Codes contain no phone
+number, message, PDU, Wi-Fi secret, or device credential. The journal layout,
+version and acknowledgement protocol are unchanged; old generic results remain
+generic. Modem acceptance still requires both `+CMGS` and final `OK`, and does
+not establish handset receipt.
+
+| Code | Observed evidence |
+| --- | --- |
+| `MODEM_TIMEOUT_NO_CMGS` | Submission path timed out without a `+CMGS` reference. |
+| `MODEM_TIMEOUT_FINAL_OK` | A `+CMGS` reference arrived, but final `OK` did not arrive before timeout. |
+| `MODEM_OK_WITHOUT_CMGS` | Final `OK` arrived without the required reference. |
+| `MODEM_RX_OVERFLOW` | The response exceeded the bounded parser capacity. |
+| `MODEM_INVALID_RESPONSE` | The response violated the expected protocol. |
+| `MODEM_IO_FAILURE` | An uncertain submission failed at the I/O layer. |
+| `MODEM_PARTIAL_UNKNOWN` | At least one segment was accepted, but not all segment outcomes are confirmed. |
+| `MODEM_CLEANUP_FAILED` | All segments were acknowledged but closing the modem session failed. |
+| `MODEM_SEND_INTERRUPTED` | Recovery found a durable submission boundary without a final result; processing or final-result persistence was interrupted. |
+| `MODEM_OUTCOME_UNKNOWN` | Legacy or otherwise unclassified uncertain outcome; no precise cause can be inferred. |
+
+These are evidence categories, not diagnoses of the power supply, operator
+network, wiring, or modem hardware. All uncertain outcomes retain the existing
+no-resubmission behavior. The result timeout remains 60 seconds; the SIMCom
+[SIM800 Series AT Command Manual V1.10](https://simcom.ee/documents/SIM800/SIM800%20Series_AT%20Command%20Manual_V1.10.pdf),
+section 4.2.5, lists a 60-second maximum response time for `AT+CMGS`.
+
+Verification: 64 Node tests and all nine host firmware configurations passed;
+ESP-IDF 5.5.2 built `build-device-service` at `0xfa760` bytes with `0x58a0`
+bytes remaining. The image was physically flashed to COM5 with hash checks;
+subsequent heartbeats and journal recovery were observed. The partition table
+and 2 MiB image-header configuration were preserved. No new SMS was initiated by
+the agent to validate the diagnostics, and the original overnight fault was not
+reproduced. See the [progress report](../../docs/progress.md#2026-12-14-overnight-send-failure-and-durable-modem-diagnostics)
+for the separate submission interrupted during maintenance. Do not flash during
+an active request; first prevent new submissions throughout the maintenance
+window. An idle-status check alone does not prevent a new request racing a flash.

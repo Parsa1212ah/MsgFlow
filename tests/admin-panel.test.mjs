@@ -565,3 +565,25 @@ test('records an explicit modem rejection without converting it to delivery succ
   assert.equal(service.state.attempts[0].status, 'modem_rejected');
   assert.equal(service.state.attempts[0].receiptVerified, false);
 });
+
+test('modem failure evidence survives restart and is returned without resubmitting the SMS', async (t) => {
+  const { service, url, publishes } = await setup(t);
+  const now = new Date().toISOString();
+  const commandId = randomUUID();
+  service.state.attempts.push({ id: commandId, requestId: randomUUID(), status: 'broker_accepted',
+    destination: '+989••••862', message: 'تست', createdAt: now, updatedAt: now,
+    receiptVerified: false, resultEventId: null });
+  const event = { version: 1, type: 'sms.result', command_id: commandId, event_id: randomUUID(),
+    status: 'OUTCOME_UNKNOWN', error_code: 'MODEM_TIMEOUT_NO_CMGS', receipt_verified: false };
+  await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify(event));
+  await service.handleDeviceMessage(RESULT_TOPIC, JSON.stringify(event));
+  const cookie = await login(url);
+  const { data: status } = await getStatus(url, cookie);
+  assert.equal(status.job.resultErrorCode, 'MODEM_TIMEOUT_NO_CMGS');
+  assert.equal(status.attempts.at(-1).resultErrorCode, 'MODEM_TIMEOUT_NO_CMGS');
+  assert.equal(status.job.status, 'outcome_unknown');
+  const restarted = createAdminServer({ config: service.config });
+  assert.equal(restarted.state.attempts[0].resultErrorCode, 'MODEM_TIMEOUT_NO_CMGS');
+  assert.equal(restarted.state.attempts[0].status, 'outcome_unknown');
+  assert.equal(publishes.filter((p) => p.payload.type === 'sms.send').length, 0);
+});

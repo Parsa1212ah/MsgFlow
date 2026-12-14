@@ -197,6 +197,15 @@ int main(void) {
     submit_response="";
     assert(sim800c_at_submit_pdu("001122",6,50,before_ctrl_z,NULL,&result)==ESP_ERR_TIMEOUT);
     assert(result.submission_started && result.outcome_unknown && ctrl_z_writes==1);
+    assert(!strcmp(sim800c_at_submission_error(ESP_ERR_TIMEOUT,&result),"MODEM_TIMEOUT_NO_CMGS"));
+    assert(sim800c_at_engine_close()==ESP_OK);
+
+    reset(); assert(sim800c_at_engine_open()==ESP_OK);
+    assert(sim800c_at_execute(&cmgs,&result)==ESP_OK);
+    submit_response="+CMGS: 7\r\n";
+    assert(sim800c_at_submit_pdu("001122",6,50,before_ctrl_z,NULL,&result)==ESP_ERR_TIMEOUT);
+    assert(result.cmgs_seen && !result.final_ok && result.outcome_unknown && ctrl_z_writes==1);
+    assert(!strcmp(sim800c_at_submission_error(ESP_ERR_TIMEOUT,&result),"MODEM_TIMEOUT_FINAL_OK"));
     assert(sim800c_at_engine_close()==ESP_OK);
 
     reset(); assert(sim800c_at_engine_open()==ESP_OK);
@@ -204,7 +213,18 @@ int main(void) {
     submit_response="OK\r\n";
     assert(sim800c_at_submit_pdu("001122",6,100,before_ctrl_z,NULL,&result)==ESP_ERR_INVALID_RESPONSE);
     assert(result.outcome_unknown && !result.cmgs_seen);
+    assert(!strcmp(sim800c_at_submission_error(ESP_ERR_INVALID_RESPONSE,&result),"MODEM_OK_WITHOUT_CMGS"));
     assert(sim800c_at_engine_close()==ESP_OK);
+
+    sim800c_at_result_t failure={.submission_started=true,.outcome_unknown=true};
+    const int errors[]={ESP_ERR_INVALID_SIZE,ESP_ERR_INVALID_RESPONSE,ESP_FAIL};
+    const char *codes[]={"MODEM_RX_OVERFLOW","MODEM_INVALID_RESPONSE","MODEM_IO_FAILURE"};
+    for (size_t i=0;i<3;i++) {
+        const char *code=sim800c_at_submission_error(errors[i],&failure);
+        assert(!strcmp(code,codes[i]) && strlen(code)<=24);
+    }
+    failure.submission_started=false;
+    assert(!strcmp(sim800c_at_submission_error(ESP_ERR_TIMEOUT,&failure),"SMS_NOT_SUBMITTED"));
     puts("PASS: diagnostic, UART and AT engine host scenarios (no physical hardware)");
 }
 '''

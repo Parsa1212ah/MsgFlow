@@ -208,3 +208,17 @@ test('offline queue renders in Persian and English and exposes cancellation only
   await ui.elements.get('#admin-cancel').events.click();
   assert.equal(ui.calls.filter((call) => call.path === '/api/admin/cancel').length, 1);
 });
+
+test('modem diagnostics use allowlisted Persian and English explanations and never imply delivery', async () => {
+  const ui = await setup();
+  ui.state.status.job = { id: 'unknown', status: 'outcome_unknown', resultErrorCode: 'MODEM_TIMEOUT_NO_CMGS' };
+  await ui.poll();
+  assert.equal(ui.elements.get('#admin-modem-detail').hidden, false);
+  assert.match(ui.elements.get('#admin-modem-detail').textContent, /نتیجه نامشخص/);
+  await ui.toggleLanguage();
+  assert.match(ui.elements.get('#admin-modem-detail').textContent, /outcome is unknown/);
+  ui.state.status.job.resultErrorCode = '<script>private modem text</script>';
+  await ui.poll();
+  assert.equal(ui.elements.get('#admin-modem-detail').hidden, true);
+  assert.equal(ui.elements.get('#admin-modem-detail').textContent, '');
+});

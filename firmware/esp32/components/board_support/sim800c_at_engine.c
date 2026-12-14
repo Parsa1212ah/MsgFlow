@@ -412,6 +412,18 @@ done:
     return err;
 }
 
+const char *sim800c_at_submission_error(esp_err_t error, const sim800c_at_result_t *result)
+{
+    if (result == NULL || !result->submission_started) return "SMS_NOT_SUBMITTED";
+    if (result->final_ok && !result->cmgs_seen) return "MODEM_OK_WITHOUT_CMGS";
+    if (error == ESP_ERR_TIMEOUT)
+        return result->cmgs_seen ? "MODEM_TIMEOUT_FINAL_OK" : "MODEM_TIMEOUT_NO_CMGS";
+    if (error == ESP_ERR_INVALID_SIZE) return "MODEM_RX_OVERFLOW";
+    if (error == ESP_ERR_INVALID_RESPONSE) return "MODEM_INVALID_RESPONSE";
+    if (result->outcome_unknown) return "MODEM_IO_FAILURE";
+    return "MODEM_OUTCOME_UNKNOWN";
+}
+
 esp_err_t sim800c_at_next_urc(sim800c_at_urc_t *event, uint32_t timeout_ms)
 {
     if (event == NULL || timeout_ms > COMMAND_TIMEOUT_LIMIT_MS) return ESP_ERR_INVALID_ARG;

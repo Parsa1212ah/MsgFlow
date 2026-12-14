@@ -553,6 +553,7 @@ esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char *recip
     bool submission_started = false;
     bool modem_rejected = false;
     size_t accepted_segments = 0;
+    const char *submission_error = NULL;
     if (err == ESP_OK) {
         for (size_t i = 0; i < segment_count; ++i) {
             char cmgs_command[32];
@@ -595,6 +596,12 @@ esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char *recip
                      (unsigned)(i + 1), (unsigned)segment_count,
                      submit_result.outcome_unknown ? "UNKNOWN" :
                      (modem_rejected ? "REJECTED" : "NOT_CONFIRMED"));
+            submission_error = accepted_segments > 0 ? "MODEM_PARTIAL_UNKNOWN" :
+                sim800c_at_submission_error(err, &submit_result);
+            ESP_LOGE(TAG, "failure=%s error=%s cmgs_seen=%d final_ok=%d response_lines=%u accepted_segments=%u",
+                     submission_error, esp_err_to_name(err), submit_result.cmgs_seen,
+                     submit_result.final_ok, (unsigned)submit_result.response_lines,
+                     (unsigned)accepted_segments);
             break;
         }
     }
@@ -616,7 +623,8 @@ esp_err_t board_sim800c_panel_sms_test(const char *command_id, const char *recip
         final_error = "MODEM_REJECTED";
     } else if (submission_started || accepted_segments > 0) {
         final_status = PANEL_STATUS_OUTCOME_UNKNOWN;
-        final_error = "MODEM_OUTCOME_UNKNOWN";
+        final_error = submission_error != NULL ? submission_error :
+            (accepted_segments == segment_count ? "MODEM_CLEANUP_FAILED" : "MODEM_PARTIAL_UNKNOWN");
     } else {
         final_status = PANEL_STATUS_NOT_SUBMITTED;
         final_error = modem_rejected ? "MODEM_REJECTED" : "SMS_NOT_SUBMITTED";
@@ -673,7 +681,7 @@ esp_err_t board_sim800c_panel_results_load(board_panel_result_t *results,
             entry->phase = PANEL_PHASE_FINAL;
             if (previous_phase == PANEL_PHASE_SUBMISSION_STARTED) {
                 entry->status = PANEL_STATUS_OUTCOME_UNKNOWN;
-                strlcpy(entry->error_code, "MODEM_OUTCOME_UNKNOWN", sizeof(entry->error_code));
+                strlcpy(entry->error_code, "MODEM_SEND_INTERRUPTED", sizeof(entry->error_code));
             } else {
                 entry->status = PANEL_STATUS_NOT_SUBMITTED;
                 strlcpy(entry->error_code, "RESET_BEFORE_SUBMISSION", sizeof(entry->error_code));

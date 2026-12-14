@@ -70,3 +70,7 @@ esp_err_t sim800c_at_submit_pdu(const char *pdu_hex, size_t pdu_hex_length,
                                 void *context, sim800c_at_result_t *result);
 
 esp_err_t sim800c_at_next_urc(sim800c_at_urc_t *event, uint32_t timeout_ms);
+
+/* Fixed, non-sensitive codes fit the existing 24-character durable journal.
+ * They describe observed failure evidence, never handset delivery. */
+const char *sim800c_at_submission_error(esp_err_t error, const sim800c_at_result_t *result);

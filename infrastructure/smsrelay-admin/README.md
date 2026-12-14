@@ -191,3 +191,31 @@ and the no-automatic-retry behavior remain enforced. The checkbox is an
 operator acknowledgement, not a delivery guarantee; modem acceptance and
 handset receipt remain distinct states. This UI change does not send an SMS or
 modify firmware, broker policy, or the customer's device.
+
+## Durable modem diagnostic display — 2026-12-14
+
+Authenticated status now includes the stored `resultErrorCode` on both the
+latest job and attempt history. The panel renders only predefined Persian and
+English explanations; unknown codes are hidden and raw modem responses are
+never rendered. The existing result handler persists and acknowledges these
+codes without changing statuses, delivery claims, request idempotency, or the
+offline-queue dispatch policy. `OUTCOME_UNKNOWN` is never automatically retried.
+Older `MODEM_OUTCOME_UNKNOWN` entries cannot gain detail retroactively.
+
+The firmware diagnostic meanings are maintained in the
+[firmware README](../../firmware/esp32/README.md#durable-modem-failure-diagnostics--2026-12-14).
+All 64 Node tests passed, including restart preservation of the detailed code,
+duplicate event handling without a new SMS publish, and bilingual allowlisted
+display. Admin code and assets were deployed with history preserved and backup
+`/home/aschkan/Desktop/smsrelay-modem-diagnostics-backup-20261214-082757`.
+Authenticated history and public assets showed the new diagnostics; the service
+was active and unauthenticated status still returned 401. The deployment did
+not change the broker, DNS, TLS/proxy, or customer-service configuration.
+
+An initial deployment guard refused an active operator request. Firmware was
+nevertheless flashed separately before that refusal was inspected, potentially
+interrupting that request. The recovered result is `MODEM_SEND_INTERRUPTED`,
+with no automatic retry. See the [incident record](../../docs/progress.md#2026-12-14-overnight-send-failure-and-durable-modem-diagnostics).
+For future maintenance, prevent new submissions before checking/draining active
+work, keep that exclusion until flashing and deployment end, and abort the whole
+sequence if any active-request guard fails. A status snapshot is not a lock.
