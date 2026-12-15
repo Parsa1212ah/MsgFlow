@@ -1,7 +1,7 @@
 [Unit]
 Description=SMSRelay admin-only physical SMS test panel
-After=network-online.target mosquitto.service
-Wants=network-online.target
+After=network-online.target mosquitto.service smsrelay-admin-device-manager.socket
+Wants=network-online.target smsrelay-admin-device-manager.socket
 
 [Service]
 Type=simple

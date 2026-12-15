@@ -35,6 +35,9 @@ ACL = Path("/etc/mosquitto/acl-esp32-diagnostic")
 PASSWORD_FILE = Path("/etc/mosquitto/passwd-tls")
 ENV_FILE = Path("/etc/smsrelay-admin.env")
 UNIT_FILE = Path("/etc/systemd/system/smsrelay-admin.service")
+DEVICE_MANAGER_HELPER = Path("/usr/local/sbin/smsrelay-admin-device-manager.py")
+DEVICE_MANAGER_SERVICE = Path("/etc/systemd/system/smsrelay-admin-device-manager.service")
+DEVICE_MANAGER_SOCKET = Path("/etc/systemd/system/smsrelay-admin-device-manager.socket")
 REMOTE_CREDENTIALS = SERVICE_DIR / ".admin-credentials.txt"
 ADMIN_USER = "admin"
 MQTT_USER = "smsrelay-panel-admin"
@@ -237,6 +240,54 @@ def repair_node_runtime() -> None:
     print(f"node_runtime={executable} version={'.'.join(version[:2])}")
 
 
+def install_device_manager() -> None:
+    source_files = {
+        DEVICE_MANAGER_HELPER: (SERVICE_DIR / "device_manager.py", 0o750),
+        DEVICE_MANAGER_SERVICE: (SERVICE_DIR / "smsrelay-admin-device-manager.service", 0o644),
+        DEVICE_MANAGER_SOCKET: (SERVICE_DIR / "smsrelay-admin-device-manager.socket", 0o644),
+    }
+    env = load_environment(ENV_FILE)
+    if "SMSRELAY_TEST_DEVICE_UIDS" not in env:
+        fail("EXPLICIT_FACTORY_ALLOWLIST_REQUIRED")
+    if not UNIT_FILE.is_file():
+        fail("ADMIN_SERVICE_UNIT_MISSING")
+    if not all(source.is_file() and not source.is_symlink() for source, _ in source_files.values()):
+        fail("DEVICE_MANAGER_DEPLOYMENT_FILES_MISSING")
+
+    unit_before = UNIT_FILE.read_text(encoding="utf-8")
+    unit_after = unit_before
+    for directive in ("After", "Wants"):
+        match = re.search(rf"(?m)^{directive}=([^\r\n]*)$", unit_after)
+        if not match:
+            fail(f"ADMIN_SERVICE_{directive.upper()}_MISSING")
+        dependencies = match.group(1).split()
+        if "smsrelay-admin-device-manager.socket" not in dependencies:
+            dependencies.append("smsrelay-admin-device-manager.socket")
+            unit_after = unit_after[:match.start(1)] + " ".join(dependencies) + unit_after[match.end(1):]
+
+    backup_dir = Path("/root") / f"smsrelay-admin-device-manager-install-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
+    backup_dir.mkdir(mode=0o700, exist_ok=False)
+    for index, target in enumerate(source_files):
+        if target.exists():
+            shutil.copy2(target, backup_dir / f"target-{index}")
+            os.chmod(backup_dir / f"target-{index}", 0o600)
+    shutil.copy2(UNIT_FILE, backup_dir / "admin-service-unit")
+    os.chmod(backup_dir / "admin-service-unit", 0o600)
+
+    for target, (source, mode) in source_files.items():
+        atomic_write(target, source.read_bytes(), mode, 0, 0)
+    unit_stat = UNIT_FILE.stat()
+    atomic_write(UNIT_FILE, unit_after.encode("utf-8"), stat.S_IMODE(unit_stat.st_mode),
+                 unit_stat.st_uid, unit_stat.st_gid)
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    subprocess.run(["systemctl", "enable", "--now", "smsrelay-admin-device-manager.socket"], check=True)
+    if subprocess.run(["systemctl", "is-active", "--quiet", "smsrelay-admin-device-manager.socket"], check=False).returncode:
+        fail("DEVICE_MANAGER_SOCKET_NOT_ACTIVE")
+    if not Path("/run/smsrelay-admin-device-manager.sock").is_socket():
+        fail("DEVICE_MANAGER_SOCKET_MISSING")
+    print("device_manager=installed socket=active root_owned=true exact_acl=true")
+
+
 def main() -> None:
     if os.geteuid() != 0:
         fail("RUN_AS_ROOT_REQUIRED")
@@ -248,6 +299,9 @@ def main() -> None:
         return
     if sys.argv[1:] == ["--repair-node-runtime"]:
         repair_node_runtime()
+        return
+    if sys.argv[1:] == ["--install-device-manager"]:
+        install_device_manager()
         return
     if ENV_FILE.exists() or UNIT_FILE.exists():
         fail("ADMIN_SERVICE_ALREADY_INSTALLED; inspect existing installation before retry")
@@ -267,7 +321,9 @@ def main() -> None:
             fail("UPSTREAM_8102_ALREADY_IN_USE")
 
     assets = ["index.html", "app.html", "app.js", "styles.css", "admin.html", "admin.js", "admin.css"]
-    for name in assets + ["admin-server.mjs", "mqtt-wss-client.mjs", "mqtt-probe.mjs"]:
+    service_files = ["admin-server.mjs", "mqtt-wss-client.mjs", "mqtt-probe.mjs", "device_manager.py",
+                     "smsrelay-admin-device-manager.service", "smsrelay-admin-device-manager.socket"]
+    for name in assets + service_files:
         path = SERVICE_DIR / name
         if not path.is_file() or path.is_symlink():
             fail(f"DEPLOYMENT_ASSET_INVALID_{name.replace('.', '_').upper()}")
@@ -317,10 +373,11 @@ def main() -> None:
         shutil.copyfile(SERVICE_DIR / name, target)
         os.chown(target, RUN_UID, RUN_GID)
         os.chmod(target, 0o644)
-    for name in ["admin-server.mjs", "mqtt-wss-client.mjs", "mqtt-probe.mjs"]:
+    for name in service_files:
         path = SERVICE_DIR / name
         os.chown(path, RUN_UID, RUN_GID)
         os.chmod(path, 0o644)
+    os.chmod(SERVICE_DIR / "device_manager.py", 0o600)
 
     env_values = {
         "SMSRELAY_PUBLIC_ORIGIN": "https://smsrelay.ir",
@@ -336,6 +393,7 @@ def main() -> None:
         "SMSRELAY_TEST_MESSAGE": TEST_MESSAGE,
         "SMSRELAY_ADMIN_BIND": "127.0.0.1",
         "SMSRELAY_ADMIN_PORT": "8102",
+        "SMSRELAY_DEVICE_MANAGER_SOCKET": "/run/smsrelay-admin-device-manager.sock",
         "SMSRELAY_WEB_ROOT": str(SITE_DIR),
         "SMSRELAY_STATE_FILE": "/var/lib/smsrelay-admin/test-state.json",
     }
@@ -383,6 +441,7 @@ WantedBy=multi-user.target
 
     subprocess.run(["systemctl", "kill", "--signal=HUP", "--kill-who=main", "mosquitto.service"], check=True)
     subprocess.run(["systemctl", "daemon-reload"], check=True)
+    install_device_manager()
     subprocess.run(["systemctl", "enable", "--now", "smsrelay-admin.service"], check=True)
 
     # Verify the HTTPS upstream APIs locally without ever publishing an SMS.

@@ -1,0 +1,13 @@
+[Unit]
+Description=Local socket for SMSRelay factory-device ACL updates
+
+[Socket]
+ListenStream=/run/smsrelay-admin-device-manager.sock
+SocketUser=root
+SocketGroup=aschkan
+SocketMode=0660
+RemoveOnStop=true
+Service=smsrelay-admin-device-manager.service
+
+[Install]
+WantedBy=sockets.target

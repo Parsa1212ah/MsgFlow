@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, openSync, readFileSync, renameSync, closeSync, fsyncSync, writeFileSync, chmodSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { connect as connectSocket } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash, pbkdf2Sync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -18,6 +19,8 @@ const PROBE_TIMEOUT_MS = 15_000;
 const MAX_SMS_MESSAGE_BYTES = 512;
 const MAX_UNRESOLVED_ATTEMPTS = 32;
 const MAX_ATTEMPT_HISTORY = 10_000;
+const MAX_DEVICE_MANAGER_RESPONSE_BYTES = 4096;
+const FACTORY_DEVICE_UID = /^esp32-[0-9a-f]{12}$/;
 const CUSTOMER_API_ORIGIN = process.env.SMSRELAY_CUSTOMER_API_ORIGIN || 'http://127.0.0.1:8110';
 const CUSTOMER_API_MAX_BODY_BYTES = 32 * 1024;
 // Legacy `queued` means publication may have begun. Never replay it on restart.
@@ -138,6 +141,7 @@ export function configFromEnv(env = process.env) {
     mqttPassword,
     deviceUid,
     testDeviceUids,
+    deviceManagerSocket: env.SMSRELAY_DEVICE_MANAGER_SOCKET || '/run/smsrelay-admin-device-manager.sock',
     destination,
     message,
     webRoot: resolve(required(env, 'SMSRELAY_WEB_ROOT')),
@@ -326,6 +330,40 @@ function equalText(left, right) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+function requestDeviceManager(socketPath, payload) {
+  return new Promise((resolveManager, rejectManager) => {
+    const client = connectSocket(socketPath);
+    let response = '';
+    const timeout = setTimeout(() => {
+      client.destroy();
+      rejectManager(new Error('DEVICE_MANAGER_UNAVAILABLE'));
+    }, 15000);
+    const fail = () => {
+      clearTimeout(timeout);
+      rejectManager(new Error('DEVICE_MANAGER_UNAVAILABLE'));
+    };
+    client.once('error', fail);
+    client.once('connect', () => client.write(`${JSON.stringify(payload)}\n`));
+    client.on('data', (chunk) => {
+      response += chunk.toString('utf8');
+      if (Buffer.byteLength(response) > MAX_DEVICE_MANAGER_RESPONSE_BYTES) {
+        client.destroy();
+        fail();
+        return;
+      }
+      const newline = response.indexOf('\n');
+      if (newline < 0) return;
+      clearTimeout(timeout);
+      client.end();
+      try { resolveManager(JSON.parse(response.slice(0, newline))); }
+      catch { rejectManager(new Error('DEVICE_MANAGER_RESPONSE_INVALID')); }
+    });
+    client.once('end', () => {
+      if (!response.includes('\n')) fail();
+    });
+  });
+}
+
 function maskPhone(phone) {
   return `${phone.slice(0, 4)}••••${phone.slice(-3)}`;
 }
@@ -372,9 +410,17 @@ async function serveAsset(request, response, webRoot, asset) {
 }
 
 export class SmsRelayAdminService {
-  constructor({ config, getMqttState = () => ({ ready: false, client: null }) }) {
+  constructor({
+    config,
+    getMqttState = () => ({ ready: false, client: null }),
+    manageFactoryDevice = null,
+    reconfigureBroker = async () => {},
+  }) {
     this.config = { ...config, testDeviceUids: config.testDeviceUids || [config.deviceUid] };
     this.getMqttState = getMqttState;
+    this.manageFactoryDevice = manageFactoryDevice;
+    this.reconfigureBroker = reconfigureBroker;
+    this.deviceManagementBusy = false;
     this.state = readState(config.stateFile);
     this.state.deviceLastSeenAtByUid ||= {};
     if (this.state.deviceLastSeenAt && !this.state.deviceLastSeenAtByUid[config.deviceUid]) {
@@ -601,6 +647,42 @@ export class SmsRelayAdminService {
     };
   }
 
+  async updateFactoryDevice(action, deviceUid) {
+    if (!this.manageFactoryDevice) return { status: 503, error: 'DEVICE_MANAGER_UNAVAILABLE' };
+    if (this.deviceManagementBusy) return { status: 409, error: 'DEVICE_CHANGE_IN_PROGRESS' };
+    if (!FACTORY_DEVICE_UID.test(deviceUid)) return { status: 400, error: 'INVALID_DEVICE_UID' };
+    if (deviceUid === this.config.deviceUid) return { status: 400, error: 'CUSTOMER_DEVICE_CANNOT_BE_FACTORY_TESTED' };
+    if (this.state.attempts.some((attempt) => ACTIVE_STATUSES.has(attempt.status))) {
+      return { status: 409, error: 'ACTIVE_TEST_IN_PROGRESS' };
+    }
+    this.deviceManagementBusy = true;
+    try {
+      const managed = await this.manageFactoryDevice({
+        action,
+        deviceUid,
+        expectedUids: [...this.config.testDeviceUids],
+      });
+      if (!managed || managed.ok !== true || !Array.isArray(managed.testDeviceUids) ||
+          managed.testDeviceUids.length > 32 || managed.testDeviceUids.some((uid) => !FACTORY_DEVICE_UID.test(uid))) {
+        const code = typeof managed?.error === 'string' ? managed.error : 'DEVICE_MANAGER_FAILED';
+        const conflict = ['DEVICE_ALREADY_ALLOWED', 'DEVICE_NOT_ALLOWED', 'DEVICE_LIST_CHANGED_RELOAD_PANEL',
+          'DEVICE_ALLOWLIST_FULL', 'CUSTOMER_DEVICE_CANNOT_BE_FACTORY_TESTED'].includes(code);
+        const badRequest = ['DEVICE_CREDENTIALS_NOT_READY', 'DEVICE_ACL_NOT_READY', 'DEVICE_UID_INVALID'].includes(code);
+        return { status: conflict ? 409 : badRequest ? 400 : 503, error: code };
+      }
+      this.config.testDeviceUids = [...managed.testDeviceUids];
+      this.probe = null;
+      await this.reconfigureBroker();
+      return { status: 200, testDeviceUids: [...this.config.testDeviceUids] };
+    } catch (error) {
+      const code = ['DEVICE_MANAGER_UNAVAILABLE', 'DEVICE_MANAGER_RESPONSE_INVALID'].includes(error?.message)
+        ? 'DEVICE_MANAGER_UNAVAILABLE' : 'DEVICE_MANAGER_FAILED';
+      return { status: 503, error: code };
+    } finally {
+      this.deviceManagementBusy = false;
+    }
+  }
+
   async handle(request, response) {
     let url;
     try { url = new URL(request.url, this.config.publicOrigin); }
@@ -674,6 +756,27 @@ export class SmsRelayAdminService {
       return;
     }
 
+    if (path === '/api/admin/test-devices' && request.method === 'POST') {
+      if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
+      if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {
+        json(response, 403, { error: 'CSRF_REJECTED' }); return;
+      }
+      if (!request.headers['content-type']?.startsWith('application/json')) {
+        json(response, 415, { error: 'JSON_REQUIRED' }); return;
+      }
+      let body;
+      try { body = await readJson(request); }
+      catch { json(response, 400, { error: 'INVALID_JSON' }); return; }
+      if (!['add', 'remove'].includes(body?.action) || typeof body.deviceUid !== 'string') {
+        json(response, 400, { error: 'INVALID_DEVICE_REQUEST' }); return;
+      }
+      const result = await this.updateFactoryDevice(body.action, body.deviceUid);
+      json(response, result.status, result.status === 200
+        ? { ok: true, testDeviceUids: result.testDeviceUids }
+        : { error: result.error });
+      return;
+    }
+
     if (path === '/api/admin/logout' && request.method === 'POST') {
       if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
       if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {
@@ -702,6 +805,9 @@ export class SmsRelayAdminService {
       }
       if (!UUID.test(String(body?.requestId || ''))) {
         json(response, 400, { error: 'INVALID_REQUEST_ID' }); return;
+      }
+      if (this.deviceManagementBusy) {
+        json(response, 409, { error: 'DEVICE_CHANGE_IN_PROGRESS' }); return;
       }
       const deviceUid = typeof body.deviceUid === 'string' ? body.deviceUid : this.config.deviceUid;
       if (!this.config.testDeviceUids.includes(deviceUid)) {
@@ -883,7 +989,13 @@ export function createAdminServer(options) {
 export async function startProductionService(env = process.env) {
   const config = configFromEnv(env);
   let mqtt = { client: null, ready: false };
-  const admin = new SmsRelayAdminService({ config, getMqttState: () => mqtt });
+  let reconfigureBroker = async () => {};
+  const admin = new SmsRelayAdminService({
+    config,
+    getMqttState: () => mqtt,
+    manageFactoryDevice: (request) => requestDeviceManager(config.deviceManagerSocket, request),
+    reconfigureBroker: () => reconfigureBroker(),
+  });
   const queueTimer = setInterval(() => {
     void admin.pumpQueue().catch(() => console.error('[smsrelay-admin] queue_tick=failed'));
   }, 5000);
@@ -948,6 +1060,19 @@ export async function startProductionService(env = process.env) {
       console.warn(`[smsrelay-admin] broker=connection_failed code=${code} retry_scheduled=true`);
       scheduleReconnect();
     }
+  };
+
+  reconfigureBroker = async () => {
+    if (stopping) throw new Error('SERVICE_STOPPING');
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    const previous = mqtt.client;
+    mqtt = { client: null, ready: false };
+    if (previous) {
+      previous.close();
+      previous.socket?.close();
+    }
+    await connectMqtt();
   };
 
   const server = admin.server;

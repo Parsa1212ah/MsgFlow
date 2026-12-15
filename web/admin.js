@@ -7,7 +7,18 @@ const translations = {
     adminOnly: 'این بخش فقط برای مدیر فنی است و پیامک واقعی از سیم‌کارت دستگاه ارسال می‌کند.',
     broker: 'اتصال MQTT/TLS', connected: 'متصل', disconnected: 'قطع',
     device: 'وضعیت دستگاه', unknown: 'هنوز پیامی از دستگاه نرسیده است.', deviceOnline: 'آنلاین و متصل به سرور', deviceOffline: 'آفلاین یا ارتباط قطع است',
-    testDevice: 'دستگاه برای آزمون', noTestDevices: 'هنوز دستگاهی برای آزمون فنی در سرور مجاز نشده است.', deviceContact: 'آخرین ارتباط', deviceNeverSeen: 'هنوز ارتباطی ثبت نشده', targetDevice: 'دستگاه انتخاب‌شده', deviceStatusNote: 'فقط دستگاه‌های آزمایشیِ مجاز در سرور اینجا دیده می‌شوند. هر پیامک از سیم‌کارت دستگاه انتخاب‌شده فرستاده می‌شود.',
+    testDevice: 'دستگاه برای آزمون', noTestDevices: 'هنوز دستگاهی برای آزمون فنی مجاز نشده است. شناسهٔ دستگاه جدید را در بخش افزودن وارد کنید.', deviceContact: 'آخرین ارتباط', deviceNeverSeen: 'هنوز ارتباطی ثبت نشده', targetDevice: 'دستگاه انتخاب‌شده', deviceStatusNote: 'فقط دستگاه‌های آزمایشیِ مجاز در سرور اینجا دیده می‌شوند. هر پیامک از سیم‌کارت دستگاه انتخاب‌شده فرستاده می‌شود.',
+    manageDevices: 'مدیریت دستگاه‌های آزمون', factoryDeviceNote: 'فقط دستگاهی را اضافه کنید که اعتبارنامه و دسترسی MQTT اختصاصی آن از قبل روی سرور تنظیم شده باشد. این کار مالکیت مشتری را تغییر نمی‌دهد.',
+    deviceUidLabel: 'شناسهٔ دستگاه (UID)', deviceUidPlaceholder: 'esp32-0123456789ab', addDevice: 'افزودن دستگاه', removeDevice: 'حذف از آزمون',
+    deviceAddSuccess: 'دستگاه به فهرست آزمون اضافه شد.', deviceRemoveSuccess: 'دستگاه از دسترسی آزمون حذف شد.',
+    deviceCredentialsNotReady: 'اعتبارنامهٔ اختصاصی این دستگاه هنوز روی سرور ثبت نشده است.',
+    deviceAclNotReady: 'دسترسی MQTT این دستگاه کامل نیست. ابتدا دستگاه را برای اتصال به سرور آماده کنید.',
+    customerDeviceProtected: 'دستگاه مشتری را نمی‌توان به فهرست آزمون کارخانه اضافه کرد.',
+    deviceAlreadyAllowed: 'این دستگاه از قبل در فهرست آزمون است.', deviceNotAllowed: 'این دستگاه در فهرست آزمون نیست.',
+    deviceListFull: 'ظرفیت فهرست آزمون پر شده است.', deviceChangeBusy: 'در حال به‌روزرسانی فهرست دستگاه‌هاست؛ کمی صبر کنید.',
+    activeTestBlocksDeviceChange: 'تا پایان آزمون فعال، فهرست دستگاه‌ها تغییر نمی‌کند.', deviceManagerUnavailable: 'مدیریت دستگاه‌ها موقتاً در دسترس نیست. دوباره وضعیت را بررسی کنید.',
+    invalidDeviceUid: 'شناسه باید به شکل esp32- و ۱۲ رقم کوچک انگلیسی باشد.', deviceOperationFailed: 'تغییر دستگاه انجام نشد. وضعیت فهرست را دوباره بررسی کنید.',
+    confirmRemoveDevice: 'این دستگاه از آزمون کارخانه‌ای حذف شود؟ حساب مشتری و مالکیت دستگاه تغییر نمی‌کند.',
     recipient: 'مقصد ثابت تست', message: 'متن پیامک',
     readiness: 'اگر دستگاه قطع باشد، درخواست تا ۲۴ ساعت در صف می‌ماند و پس از اتصال ارسال می‌شود. تا پیش از تحویل فرمان می‌توانید آن را لغو کنید.',
     attemptInfo: 'هر بار ارسال، فرمان تازه‌ای با شناسهٔ مستقل می‌سازد. پنل هیچ پیامکی را خودکار تکرار نمی‌کند.',
@@ -40,7 +51,18 @@ const translations = {
     adminOnly: 'This area is for the technical administrator. It sends a real SMS through the device SIM.',
     broker: 'MQTT/TLS connection', connected: 'Connected', disconnected: 'Disconnected',
     device: 'Device status', unknown: 'No device event has been received yet.', deviceOnline: 'Online and connected', deviceOffline: 'Offline or connection lost',
-    testDevice: 'Device to test', noTestDevices: 'No device is currently approved for factory testing.', deviceContact: 'Last contact', deviceNeverSeen: 'No contact recorded yet', targetDevice: 'Selected device', deviceStatusNote: 'Only pre-customer test devices explicitly approved by the server appear here. Each SMS is sent through the selected device SIM.',
+    testDevice: 'Device to test', noTestDevices: 'No device is approved for factory testing yet. Enter a new device UID in the add section.', deviceContact: 'Last contact', deviceNeverSeen: 'No contact recorded yet', targetDevice: 'Selected device', deviceStatusNote: 'Only pre-customer test devices explicitly approved by the server appear here. Each SMS is sent through the selected device SIM.',
+    manageDevices: 'Manage test devices', factoryDeviceNote: 'Add only a device whose unique MQTT credential and device ACL are already configured on the server. This does not change customer ownership.',
+    deviceUidLabel: 'Device ID (UID)', deviceUidPlaceholder: 'esp32-0123456789ab', addDevice: 'Add device', removeDevice: 'Remove from testing',
+    deviceAddSuccess: 'Device added to the test list.', deviceRemoveSuccess: 'Device removed from factory-test access.',
+    deviceCredentialsNotReady: 'This device does not yet have its own MQTT credential on the server.',
+    deviceAclNotReady: 'This device’s MQTT access is incomplete. Prepare the device for server connection first.',
+    customerDeviceProtected: 'A customer-owned device cannot be added to the factory-test list.',
+    deviceAlreadyAllowed: 'This device is already on the test list.', deviceNotAllowed: 'This device is not on the test list.',
+    deviceListFull: 'The factory-test list is full.', deviceChangeBusy: 'The device list is updating. Please wait.',
+    activeTestBlocksDeviceChange: 'The device list cannot change while a test is active.', deviceManagerUnavailable: 'Device management is temporarily unavailable. Refresh and try again.',
+    invalidDeviceUid: 'Use esp32- followed by 12 lowercase hexadecimal characters.', deviceOperationFailed: 'The device list could not be updated. Refresh and check its current state.',
+    confirmRemoveDevice: 'Remove this device from factory testing? Its customer account and ownership will not change.',
     recipient: 'Fixed test recipient', message: 'SMS message',
     readiness: 'If the device is disconnected, the request waits for up to 24 hours and sends after reconnection. You can cancel it before dispatch.',
     attemptInfo: 'Each send creates a new command with its own identifier. The panel never retries an SMS automatically.',
@@ -103,6 +125,7 @@ const t = (key) => translations[language][key] || key;
 document.addEventListener('click', (event) => {
   if (!event.target.closest('[data-lang-toggle]')) return;
   const draft = document.querySelector('#admin-message')?.value;
+  const deviceUidDraft = document.querySelector('#admin-add-device-uid')?.value;
   language = language === 'fa' ? 'en' : 'fa';
   localStorage.setItem('smsrelay-admin-lang', language);
   document.documentElement.lang = language;
@@ -110,6 +133,8 @@ document.addEventListener('click', (event) => {
   void render().then(() => {
     const message = document.querySelector('#admin-message');
     if (message && draft !== undefined) message.value = draft;
+    const deviceUid = document.querySelector('#admin-add-device-uid');
+    if (deviceUid && deviceUidDraft !== undefined) deviceUid.value = deviceUidDraft;
     updateSendButton();
   });
 });
@@ -215,6 +240,16 @@ function renderDashboard(status) {
         <label>${t('recipient')}<input value="${escapeAttribute(status.destination)}" readonly></label>
         <label>${t('message')}<textarea id="admin-message" rows="4" maxlength="512" required>${escapeHtml(status.message)}</textarea></label>
       </div>
+      <section class="admin-device-management" aria-labelledby="admin-device-management-title">
+        <h2 id="admin-device-management-title">${t('manageDevices')}</h2>
+        <p class="admin-muted">${t('factoryDeviceNote')}</p>
+        <ul id="admin-factory-device-list" class="admin-factory-device-list"></ul>
+        <form id="admin-add-device-form" class="admin-device-add-form">
+          <label>${t('deviceUidLabel')}<input id="admin-add-device-uid" name="deviceUid" type="text" dir="ltr" placeholder="${t('deviceUidPlaceholder')}" pattern="esp32-[0-9a-f]{12}" minlength="18" maxlength="18" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+          <button id="admin-add-device" class="btn" type="submit">${t('addDevice')}</button>
+        </form>
+        <p id="admin-device-management-status" class="admin-action-status" role="status" aria-live="polite"></p>
+      </section>
       <div class="admin-notice warning"><b>${t('readiness')}</b></div>
       <div class="admin-notice caution"><b>${t('attemptInfo')}</b></div>
       <div id="admin-unknown-warning" class="admin-notice caution" hidden><b>${t('unknownWarning')}</b></div>
@@ -242,6 +277,11 @@ function renderDashboard(status) {
   document.querySelector('#admin-device-select').addEventListener('change', (event) => {
     localStorage.setItem('smsrelay-admin-device-uid', event.currentTarget.value);
     updateDashboardStatus(currentStatus);
+  });
+  document.querySelector('#admin-add-device-form').addEventListener('submit', addFactoryDevice);
+  document.querySelector('#admin-factory-device-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-remove-device]');
+    if (button) void removeFactoryDevice(button.dataset.removeDevice);
   });
   document.querySelector('#admin-message').addEventListener('input', updateSendButton);
   document.querySelector('#admin-logout').addEventListener('click', logout);
@@ -273,7 +313,14 @@ function updateDashboardStatus(status) {
     const selected = devices.find((item) => item.uid === priorSelection) ||
       devices.find((item) => item.uid === status.selectedDeviceUid) || devices[0];
     selector.value = selected?.uid || '';
+    selector.disabled = devices.length === 0;
     localStorage.setItem('smsrelay-admin-device-uid', selector.value);
+  }
+  const factoryList = document.querySelector('#admin-factory-device-list');
+  if (factoryList) {
+    factoryList.innerHTML = devices.length
+      ? devices.map((item) => `<li><div><code dir="ltr">${escapeHtml(item.uid)}</code><span>${escapeHtml(deviceText(item.reachability))}</span></div><button class="btn btn-small btn-ghost" type="button" data-remove-device="${escapeAttribute(item.uid)}">${t('removeDevice')}</button></li>`).join('')
+      : `<li class="admin-empty">${t('noTestDevices')}</li>`;
   }
   const noTestDevices = document.querySelector('#admin-no-test-devices');
   if (noTestDevices) noTestDevices.hidden = devices.length > 0;
@@ -313,6 +360,63 @@ function updateDashboardStatus(status) {
 function scheduleStatusRefresh() {
   clearTimeout(pollTimer);
   if (currentStatus) pollTimer = setTimeout(() => { void refreshStatus(); }, 2500);
+}
+
+function deviceManagementDescription(code) {
+  const keys = {
+    DEVICE_CREDENTIALS_NOT_READY: 'deviceCredentialsNotReady',
+    DEVICE_ACL_NOT_READY: 'deviceAclNotReady',
+    CUSTOMER_DEVICE_CANNOT_BE_FACTORY_TESTED: 'customerDeviceProtected',
+    DEVICE_ALREADY_ALLOWED: 'deviceAlreadyAllowed',
+    DEVICE_NOT_ALLOWED: 'deviceNotAllowed',
+    DEVICE_ALLOWLIST_FULL: 'deviceListFull',
+    DEVICE_CHANGE_IN_PROGRESS: 'deviceChangeBusy',
+    ACTIVE_TEST_IN_PROGRESS: 'activeTestBlocksDeviceChange',
+    DEVICE_MANAGER_UNAVAILABLE: 'deviceManagerUnavailable',
+    DEVICE_OWNERSHIP_CHECK_UNAVAILABLE: 'deviceManagerUnavailable',
+    INVALID_DEVICE_UID: 'invalidDeviceUid',
+    DEVICE_UID_INVALID: 'invalidDeviceUid',
+  };
+  return t(keys[code] || 'deviceOperationFailed');
+}
+
+async function changeFactoryDevice(action, deviceUid) {
+  const status = document.querySelector('#admin-device-management-status');
+  const form = document.querySelector('#admin-add-device-form');
+  const addButton = document.querySelector('#admin-add-device');
+  if (!deviceUid || addButton?.disabled) return;
+  if (action === 'remove' && !window.confirm(t('confirmRemoveDevice'))) return;
+  addButton.disabled = true;
+  status.textContent = t('ready');
+  try {
+    const { response, data } = await request('/api/admin/test-devices', {
+      method: 'POST', body: JSON.stringify({ action, deviceUid }),
+    });
+    if (response.status === 401) { renderLogin('sessionExpired'); return; }
+    if (!response.ok) {
+      status.textContent = deviceManagementDescription(data.error);
+      return;
+    }
+    status.textContent = t(action === 'add' ? 'deviceAddSuccess' : 'deviceRemoveSuccess');
+    if (action === 'add') form.elements.deviceUid.value = '';
+    await refreshStatus();
+  } catch {
+    status.textContent = t('deviceManagerUnavailable');
+    await refreshStatus();
+  } finally {
+    if (addButton.isConnected) addButton.disabled = false;
+  }
+}
+
+async function addFactoryDevice(event) {
+  event.preventDefault();
+  const input = document.querySelector('#admin-add-device-uid');
+  if (!input.reportValidity()) return;
+  await changeFactoryDevice('add', input.value.trim());
+}
+
+async function removeFactoryDevice(deviceUid) {
+  await changeFactoryDevice('remove', deviceUid);
 }
 
 function escapeHtml(value) {

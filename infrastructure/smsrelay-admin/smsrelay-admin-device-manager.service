@@ -1,0 +1,29 @@
+[Unit]
+Description=Root-owned exact MQTT ACL manager for SMSRelay factory tests
+After=mosquitto.service
+Requires=mosquitto.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/python3 -I /usr/local/sbin/smsrelay-admin-device-manager.py
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+StateDirectory=smsrelay-admin-device-manager
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/etc/smsrelay-admin.env /etc/mosquitto/acl-esp32-diagnostic
+
+[Install]
+WantedBy=multi-user.target

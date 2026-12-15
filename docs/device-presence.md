@@ -14,9 +14,13 @@ customer UI uses the same tenant boundary as the device list.
 - The customer dashboard lists the customer's devices and shows each device's
   online state and last contact. It refreshes presence every 15 seconds.
 - The administrator panel lists only exact pre-customer factory-test UIDs from
-  `SMSRELAY_TEST_DEVICE_UIDS`. It shows each device's last contact and status,
-  refreshes every 2.5 seconds, and marks it offline after 90 seconds without an
-  event. The selected UID is carried with every queued attempt and MQTT topic.
+  `SMSRELAY_TEST_DEVICE_UIDS`. Its device-management form can add/remove a
+  factory UID after its unique MQTT credential and device-scoped ACL exist; it
+  refuses customer-claimed devices. The form only updates the test allowlist
+  and admin ACL; it does not provision device credentials or claim ownership.
+  The panel shows each device's last contact and status, refreshes every
+  2.5 seconds, and marks it offline after 90 seconds without an event. The
+  selected UID is carried with every queued attempt and MQTT topic.
 - Both panels show an unknown/unavailable state when no event exists or the API
   cannot refresh, rather than inventing a live state from local browser data.
 - Local preview mode does not claim that a device is online.

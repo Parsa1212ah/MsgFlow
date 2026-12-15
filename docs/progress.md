@@ -642,9 +642,20 @@ list is empty. The admin ACL/probe helper supports exact per-device topics and
 never adds topic wildcards. The installer starts with no factory-test UIDs.
 
 The current customer's device is excluded from that factory-test list and ACL.
-New hardware can be tested after per-device MQTT credentials/ACL exist by
-adding its exact UID to the server list, applying the admin ACL repair, and
-removing it again before customer ownership handoff. No new board UID was
-provided, so no other physical device can yet be selected. No SMS, MQTT command,
-customer ownership change, firmware flash or modem action was performed for
-this feature.
+The admin page now has an add/remove form for factory-device UIDs. It calls a
+CSRF-protected endpoint and a root-owned, socket-activated helper; the helper
+checks the per-device MQTT principal and exact device ACL, rejects customer-
+claimed devices through a read-only database check, updates only the admin
+ACL/list, then signals Mosquitto to reload. The admin MQTT client reconnects
+with the new exact topics. Changes are blocked while an SMS test is active.
+The form does not create device credentials, flash firmware, claim ownership,
+or send a device command/SMS. Remove the UID again before customer handoff.
+
+The root helper units and UI are ready in the repository but have not yet been
+installed on the server. Deployment from this workstation is blocked because
+SSH host-key verification for the documented Aschkan endpoint failed; do not
+bypass this by accepting an unverified key. Confirm the expected server
+fingerprint through a trusted channel before deploying. No second board UID or
+credentials were provided, so the new add flow cannot yet be used with a real
+device. No SMS, MQTT command, customer ownership change, firmware flash or
+modem action was performed.
