@@ -10,8 +10,8 @@
 .admin-muted{color:#60738b;line-height:1.9;margin:12px 0 26px}
 .admin-card form,.admin-test-info{display:grid;gap:18px}
 .admin-card label{display:grid;gap:8px;color:#304760;font-size:14px;font-weight:650}
-.admin-card input,.admin-card textarea{width:100%;border:1px solid #d5deea;border-radius:11px;padding:12px 14px;background:#fbfcfe;color:#172c44;font:inherit;line-height:1.8}
-.admin-card input:focus,.admin-card textarea:focus{outline:3px solid #dceeff;border-color:#3391e0}
+.admin-card input,.admin-card textarea,.admin-card select{width:100%;border:1px solid #d5deea;border-radius:11px;padding:12px 14px;background:#fbfcfe;color:#172c44;font:inherit;line-height:1.8}
+.admin-card input:focus,.admin-card textarea:focus,.admin-card select:focus{outline:3px solid #dceeff;border-color:#3391e0}
 .admin-card textarea{resize:vertical;min-height:80px}
 .admin-card button:disabled{opacity:.48;cursor:not-allowed;filter:grayscale(.25)}
 .admin-error{padding:10px 13px;border-radius:10px;background:#fff0ef;color:#a4342a}
@@ -39,7 +39,7 @@
 .admin-history{list-style:none;padding:0;margin:0;display:grid;gap:10px}
 .admin-history li{border:1px solid #e4eaf2;border-radius:12px;padding:12px 14px;background:#fbfcfe;min-width:0}
 .admin-history li>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.admin-history time,.admin-empty{color:#60738b;font-size:13px}
+.admin-history time,.admin-history small,.admin-empty{color:#60738b;font-size:13px}
 .admin-history li p{margin:7px 0 0;line-height:1.8;overflow-wrap:anywhere;white-space:pre-wrap}
 .admin-empty{margin:0;padding:14px 0}
 .admin-loading{padding:24px;color:#60738b;text-align:center}

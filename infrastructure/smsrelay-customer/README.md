@@ -128,3 +128,10 @@ active. The worker reads separate credentials from
 the ignored local device key or private broker passfile into Git. The
 operator-only prototype scripts in this directory require root and should
 not be used as a retail onboarding or credential lifecycle API.
+
+The physical prototype `esp32-ec94cb6d7380` is already claimed under the
+owner's organization, has an active device MQTT credential, and currently
+reports online. The customer API scopes `/api/v1/devices` to that organization,
+so this device is already available in the owner's customer panel; no ownership
+change or new claim code is required. Keep this customer-owned UID out of the
+admin factory-test allowlist and its MQTT ACL.

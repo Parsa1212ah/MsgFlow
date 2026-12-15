@@ -17,6 +17,7 @@ async function setup(language = 'fa') {
   let html = '';
   let confirmCalls = 0;
   const calls = [];
+  const storage = new Map([['smsrelay-admin-lang', language]]);
   const state = {
     status: { csrfToken: 'test-csrf', brokerConnected: false, canSubmit: true, hasUnknownAttempts: false,
       deviceReachability: 'unknown', attempts: [], destination: '+989••••000', message: 'تست', job: null },
@@ -44,7 +45,7 @@ async function setup(language = 'fa') {
     addEventListener(name, handler) { if (name === 'click') click = handler; },
   };
   const context = {
-    document, localStorage: { getItem: () => language, setItem() {} },
+    document, localStorage: { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) },
     crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(calls.length + 1).padStart(12, '0')}` },
     window: { confirm() { confirmCalls++; return true; } }, AbortSignal: { timeout() { return undefined; } },
     setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
@@ -59,7 +60,7 @@ async function setup(language = 'fa') {
         result = await state.submit(options);
         if (result.status === 202 && options?.body) {
           const submitted = JSON.parse(options.body);
-          const attempt = { id: result.data.id, requestId: submitted.requestId,
+          const attempt = { id: result.data.id, requestId: submitted.requestId, deviceUid: submitted.deviceUid,
             status: result.data.status, message: submitted.message, createdAt: new Date().toISOString() };
           state.status.attempts.push(attempt);
           state.status.job = { id: attempt.id, requestId: attempt.requestId, status: attempt.status };
@@ -221,4 +222,31 @@ test('modem diagnostics use allowlisted Persian and English explanations and nev
   await ui.poll();
   assert.equal(ui.elements.get('#admin-modem-detail').hidden, true);
   assert.equal(ui.elements.get('#admin-modem-detail').textContent, '');
+});
+
+test('factory test selector targets the selected allowlisted device and explains an empty list', async () => {
+  const ui = await setup();
+  ui.state.status.brokerConnected = true;
+  ui.state.status.testDevices = [
+    { uid: 'esp32-ec94cb6d7380', reachability: 'offline' },
+    { uid: 'esp32-0123456789ab', reachability: 'online' },
+  ];
+  await ui.poll();
+  const selector = ui.elements.get('#admin-device-select');
+  selector.value = 'esp32-0123456789ab';
+  selector.events.change({ currentTarget: selector });
+  ui.confirm();
+  let submitted;
+  ui.state.submit = async (options) => {
+    submitted = JSON.parse(options.body);
+    return { status: 202, data: { id: 'targeted', status: 'broker_accepted' } };
+  };
+  await ui.elements.get('#admin-send-test').events.click();
+  assert.equal(submitted.deviceUid, 'esp32-0123456789ab');
+
+  ui.state.status.canSubmit = true;
+  ui.state.status.testDevices = [];
+  await ui.poll();
+  assert.equal(ui.elements.get('#admin-no-test-devices').hidden, false);
+  assert.equal(ui.elements.get('#admin-send-test').disabled, true);
 });

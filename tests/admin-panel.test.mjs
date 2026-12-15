@@ -5,14 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { createAdminServer, makePasswordHash, validateSmsMessage } from '../web/admin-server.mjs';
+import { configFromEnv, createAdminServer, makePasswordHash, validateSmsMessage } from '../web/admin-server.mjs';
 import { MqttWssClient } from '../web/mqtt-wss-client.mjs';
 
 const ORIGIN = 'https://smsrelay.ir';
 const DEVICE_UID = 'esp32-ec94cb6d7380';
+const SECOND_DEVICE_UID = 'esp32-0123456789ab';
 const COMMAND_TOPIC = `smsrelay/v1/devices/${DEVICE_UID}/commands`;
 const RESULT_TOPIC = `smsrelay/v1/devices/${DEVICE_UID}/events/message`;
 const DEVICE_TOPIC = `smsrelay/v1/devices/${DEVICE_UID}/events/device`;
+const commandTopic = (uid) => `smsrelay/v1/devices/${uid}/commands`;
+const messageTopic = (uid) => `smsrelay/v1/devices/${uid}/events/message`;
+const deviceTopic = (uid) => `smsrelay/v1/devices/${uid}/events/device`;
 const ADMIN_PASSWORD = 'admin-password-used-only-by-this-test';
 const WEB_ROOT = fileURLToPath(new URL('../web/', import.meta.url));
 
@@ -24,7 +28,33 @@ test('admin SMS message validation follows the ESP32 bounded UCS-2 policy', () =
   assert.throws(() => validateSmsMessage('a'.repeat(513)), /SMS_MESSAGE_TOO_LARGE/);
 });
 
-async function setup(t, brokerReady = true) {
+test('an explicit admin test-device list is authoritative, validates exact IDs, and can be empty', () => {
+  const credentials = makePasswordHash(ADMIN_PASSWORD, Buffer.alloc(16, 17));
+  const env = {
+    SMSRELAY_PUBLIC_ORIGIN: ORIGIN,
+    SMSRELAY_ADMIN_USER: 'admin',
+    SMSRELAY_ADMIN_PASSWORD_SALT: credentials.salt,
+    SMSRELAY_ADMIN_PASSWORD_HASH: credentials.hash,
+    SMSRELAY_MQTT_URI: 'wss://mqtt.smsrelay.ir/mqtt',
+    SMSRELAY_MQTT_USER: 'test-user',
+    SMSRELAY_MQTT_PASSWORD: 'never-return-this-secret',
+    SMSRELAY_TEST_DEVICE_UID: DEVICE_UID,
+    SMSRELAY_TEST_DESTINATION: '+989332926862',
+    SMSRELAY_TEST_MESSAGE: 'تست',
+    SMSRELAY_WEB_ROOT: WEB_ROOT,
+    SMSRELAY_STATE_FILE: join(tmpdir(), 'admin-state-test.json'),
+  };
+  assert.deepEqual(configFromEnv(env).testDeviceUids, [DEVICE_UID]);
+  assert.deepEqual(configFromEnv({ ...env, SMSRELAY_TEST_DEVICE_UIDS: `${SECOND_DEVICE_UID}, ${SECOND_DEVICE_UID}` })
+    .testDeviceUids, [SECOND_DEVICE_UID]);
+  assert.deepEqual(configFromEnv({ ...env, SMSRELAY_TEST_DEVICE_UIDS: '' }).testDeviceUids, []);
+  assert.throws(() => configFromEnv({ ...env, SMSRELAY_TEST_DEVICE_UIDS: undefined }),
+    /CONFIG_INVALID_SMSRELAY_TEST_DEVICE_UIDS/);
+  assert.throws(() => configFromEnv({ ...env, SMSRELAY_TEST_DEVICE_UIDS: 'esp32-valid-device,+' }),
+    /CONFIG_INVALID_SMSRELAY_TEST_DEVICE_UIDS/);
+});
+
+async function setup(t, brokerReady = true, testDeviceUids = [DEVICE_UID]) {
   const directory = mkdtempSync(join(tmpdir(), 'smsrelay-admin-'));
   let service;
   const publishes = [];
@@ -35,14 +65,15 @@ async function setup(t, brokerReady = true) {
     client: {
       async publishQos1(topic, payload) {
         const decoded = JSON.parse(payload);
+        const deviceUid = topic.match(/^smsrelay\/v1\/devices\/([^/]+)\/commands$/)?.[1];
         if (decoded.type === 'device.ping') {
           probes.push(decoded);
-          if (broker.respondToPing) await replyPing(service, decoded.command_id);
+          if (broker.respondToPing && deviceUid) await replyPing(service, decoded.command_id, deviceTopic(deviceUid));
           return;
         }
         publishes.push({ topic, payload: decoded });
-        if (topic === COMMAND_TOPIC && decoded.type === 'sms.send') {
-          await service.handleDeviceMessage(RESULT_TOPIC, Buffer.from(JSON.stringify({
+        if (deviceUid && decoded.type === 'sms.send') {
+          await service.handleDeviceMessage(messageTopic(deviceUid), Buffer.from(JSON.stringify({
             version: 1, type: 'sms.result', event_id: randomUUID(),
             command_id: decoded.command_id, status: 'MODEM_ACCEPTED', receipt_verified: false,
           })));
@@ -60,6 +91,7 @@ async function setup(t, brokerReady = true) {
     mqttUser: 'test-user',
     mqttPassword: 'never-return-this-secret',
     deviceUid: DEVICE_UID,
+    testDeviceUids,
     destination: '+989332926862',
     message: 'سلام! تست پیامک',
     webRoot: WEB_ROOT,
@@ -89,15 +121,16 @@ async function replyPing(service, commandId, topic = DEVICE_TOPIC) {
   }));
 }
 
-async function waitingRequest(t) {
-  const fixture = await setup(t);
+async function waitingRequest(t, deviceUid = DEVICE_UID) {
+  const fixture = await setup(t, true, deviceUid === DEVICE_UID ? [DEVICE_UID] : [DEVICE_UID, deviceUid]);
   fixture.broker.respondToPing = false;
   // Simulate unplugging a device immediately after its last heartbeat.
-  fixture.service.state.deviceLastSeenAt = new Date().toISOString();
+  fixture.service.state.deviceLastSeenAtByUid[deviceUid] = new Date().toISOString();
+  if (deviceUid === DEVICE_UID) fixture.service.state.deviceLastSeenAt = fixture.service.state.deviceLastSeenAtByUid[deviceUid];
   const cookie = await login(fixture.url);
   const { data: status } = await getStatus(fixture.url, cookie);
   const headers = { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' };
-  const body = { requestId: randomUUID(), confirm: true, message: 'در انتظار دستگاه' };
+  const body = { requestId: randomUUID(), confirm: true, deviceUid, message: 'در انتظار دستگاه' };
   const response = await fetch(`${fixture.url}/api/admin/test`, {
     method: 'POST', headers, body: JSON.stringify(body),
   });
@@ -523,6 +556,65 @@ test('device-online events update presence only for the configured device topic'
   await service.handleDeviceMessage(`smsrelay/v1/devices/esp32-other-device/events/device`, JSON.stringify(event));
   assert.equal(service.state.deviceLastSeenAt, online.deviceLastSeenAt);
   assert.equal(status.deviceReachability, 'unknown');
+});
+
+test('multi-device admin testing isolates presence, PONGs, SMS topics, and history by allowlisted UID', async (t) => {
+  const { service, url, publishes } = await setup(t, true, [SECOND_DEVICE_UID]);
+  const cookie = await login(url);
+  const { data: before } = await getStatus(url, cookie);
+  assert.deepEqual(before.testDevices.map((device) => device.uid), [SECOND_DEVICE_UID]);
+  assert.equal(before.selectedDeviceUid, SECOND_DEVICE_UID);
+
+  await service.handleDeviceMessage(deviceTopic(DEVICE_UID), JSON.stringify({
+    version: 1, type: 'device.online', event_id: randomUUID(),
+  }));
+  await service.handleDeviceMessage(deviceTopic(SECOND_DEVICE_UID), JSON.stringify({
+    version: 1, type: 'device.online', event_id: randomUUID(),
+  }));
+  const { data: online } = await getStatus(url, cookie);
+  assert.equal(online.testDevices[0].reachability, 'online');
+  assert.equal(online.testDevices[0].uid, SECOND_DEVICE_UID);
+
+  const body = { requestId: randomUUID(), confirm: true, deviceUid: SECOND_DEVICE_UID,
+    message: 'آزمون دستگاه پیش از واگذاری' };
+  const response = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': online.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).status, 'modem_accepted');
+  const sms = publishes.find((item) => item.payload.type === 'sms.send');
+  assert.equal(sms.topic, commandTopic(SECOND_DEVICE_UID));
+  assert.equal(service.state.attempts[0].deviceUid, SECOND_DEVICE_UID);
+  const { data: after } = await getStatus(url, cookie);
+  assert.equal(after.attempts[0].deviceUid, SECOND_DEVICE_UID);
+  assert.equal(after.job.deviceUid, SECOND_DEVICE_UID);
+
+  const refused = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': after.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ ...body, requestId: randomUUID(), deviceUid: DEVICE_UID }),
+  });
+  assert.equal(refused.status, 400);
+  assert.equal((await refused.json()).error, 'TEST_DEVICE_NOT_CONFIGURED');
+  assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 1);
+});
+
+test('an empty factory-test allowlist exposes no device and refuses SMS commands', async (t) => {
+  const { service, url, publishes } = await setup(t, true, []);
+  const cookie = await login(url);
+  const { data: status } = await getStatus(url, cookie);
+  assert.deepEqual(status.testDevices, []);
+  assert.equal(status.deviceUid, '');
+  const response = await fetch(`${url}/api/admin/test`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ requestId: randomUUID(), confirm: true, deviceUid: DEVICE_UID, message: 'تست' }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'TEST_DEVICE_NOT_CONFIGURED');
+  assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 0);
 });
 
 test('a late duplicate from a prior attempt cannot cancel the active attempt timeout', async (t) => {

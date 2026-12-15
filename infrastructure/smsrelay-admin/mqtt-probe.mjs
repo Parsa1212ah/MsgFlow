@@ -20,11 +20,18 @@ client.on('error', () => {});
 
 try {
   await client.connect();
-  const deviceUid = env.SMSRELAY_TEST_DEVICE_UID || '';
-  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(deviceUid)) throw new Error('DEVICE_UID_INVALID');
-  await client.subscribe(`smsrelay/v1/devices/${deviceUid}/events/message`);
-  await client.subscribe(`smsrelay/v1/devices/${deviceUid}/events/device`);
-  console.log('mqtt_authentication=pass device_event_subscriptions=pass publish=not_attempted');
+  const deviceUids = Object.hasOwn(env, 'SMSRELAY_TEST_DEVICE_UIDS')
+    ? env.SMSRELAY_TEST_DEVICE_UIDS.split(',').map((uid) => uid.trim()).filter(Boolean)
+    : [env.SMSRELAY_TEST_DEVICE_UID || ''];
+  if (deviceUids.length > 32 || new Set(deviceUids).size !== deviceUids.length ||
+      deviceUids.some((uid) => !/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(uid) || /[+#/]/.test(uid))) {
+    throw new Error('DEVICE_UIDS_INVALID');
+  }
+  for (const deviceUid of deviceUids) {
+    await client.subscribe(`smsrelay/v1/devices/${deviceUid}/events/message`);
+    await client.subscribe(`smsrelay/v1/devices/${deviceUid}/events/device`);
+  }
+  console.log(`mqtt_authentication=pass device_event_subscriptions=${deviceUids.length} publish=not_attempted`);
 } catch (error) {
   const code = String(error?.message || 'UNKNOWN').replace(/[^A-Z0-9_]/gi, '').slice(0, 48);
   console.error(`mqtt_authentication=fail code=${code || 'UNKNOWN'}`);

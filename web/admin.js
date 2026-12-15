@@ -7,7 +7,7 @@ const translations = {
     adminOnly: 'این بخش فقط برای مدیر فنی است و پیامک واقعی از سیم‌کارت دستگاه ارسال می‌کند.',
     broker: 'اتصال MQTT/TLS', connected: 'متصل', disconnected: 'قطع',
     device: 'وضعیت دستگاه', unknown: 'هنوز پیامی از دستگاه نرسیده است.', deviceOnline: 'آنلاین و متصل به سرور', deviceOffline: 'آفلاین یا ارتباط قطع است',
-    deviceContact: 'آخرین ارتباط', deviceNeverSeen: 'هنوز ارتباطی ثبت نشده', targetDevice: 'دستگاه تحت پایش', deviceStatusNote: 'آنلاین یعنی دستگاه در ۹۰ ثانیهٔ اخیر پیام وضعیت فرستاده است. آفلاین بودن می‌تواند ناشی از قطع Wi-Fi یا اینترنت باشد و خاموشی را به‌تنهایی ثابت نمی‌کند.',
+    testDevice: 'دستگاه برای آزمون', noTestDevices: 'هنوز دستگاهی برای آزمون فنی در سرور مجاز نشده است.', deviceContact: 'آخرین ارتباط', deviceNeverSeen: 'هنوز ارتباطی ثبت نشده', targetDevice: 'دستگاه انتخاب‌شده', deviceStatusNote: 'فقط دستگاه‌های آزمایشیِ مجاز در سرور اینجا دیده می‌شوند. هر پیامک از سیم‌کارت دستگاه انتخاب‌شده فرستاده می‌شود.',
     recipient: 'مقصد ثابت تست', message: 'متن پیامک',
     readiness: 'اگر دستگاه قطع باشد، درخواست تا ۲۴ ساعت در صف می‌ماند و پس از اتصال ارسال می‌شود. تا پیش از تحویل فرمان می‌توانید آن را لغو کنید.',
     attemptInfo: 'هر بار ارسال، فرمان تازه‌ای با شناسهٔ مستقل می‌سازد. پنل هیچ پیامکی را خودکار تکرار نمی‌کند.',
@@ -40,7 +40,7 @@ const translations = {
     adminOnly: 'This area is for the technical administrator. It sends a real SMS through the device SIM.',
     broker: 'MQTT/TLS connection', connected: 'Connected', disconnected: 'Disconnected',
     device: 'Device status', unknown: 'No device event has been received yet.', deviceOnline: 'Online and connected', deviceOffline: 'Offline or connection lost',
-    deviceContact: 'Last contact', deviceNeverSeen: 'No contact recorded yet', targetDevice: 'Monitored device', deviceStatusNote: 'Online means a device status event arrived in the last 90 seconds. Offline may mean Wi-Fi or internet loss; it does not prove the device is powered off.',
+    testDevice: 'Device to test', noTestDevices: 'No device is currently approved for factory testing.', deviceContact: 'Last contact', deviceNeverSeen: 'No contact recorded yet', targetDevice: 'Selected device', deviceStatusNote: 'Only pre-customer test devices explicitly approved by the server appear here. Each SMS is sent through the selected device SIM.',
     recipient: 'Fixed test recipient', message: 'SMS message',
     readiness: 'If the device is disconnected, the request waits for up to 24 hours and sends after reconnection. You can cancel it before dispatch.',
     attemptInfo: 'Each send creates a new command with its own identifier. The panel never retries an SMS automatically.',
@@ -190,7 +190,7 @@ function renderAttemptHistory(attempts = []) {
       ? new Intl.DateTimeFormat(language === 'fa' ? 'fa-IR' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(attempt.createdAt))
       : '';
     const detail = modemFailureDescription(attempt.resultErrorCode);
-    return `<li><div><b>${escapeHtml(statusText(attempt.status))}</b><time>${escapeHtml(time)}</time></div><p dir="auto">${escapeHtml(attempt.message)}</p>${detail ? `<p class="admin-muted">${escapeHtml(detail)}</p>` : ''}</li>`;
+    return `<li><div><b>${escapeHtml(statusText(attempt.status))}</b><time>${escapeHtml(time)}</time></div><small dir="ltr">${escapeHtml(attempt.deviceUid || '')}</small><p dir="auto">${escapeHtml(attempt.message)}</p>${detail ? `<p class="admin-muted">${escapeHtml(detail)}</p>` : ''}</li>`;
   }).join('')}</ol>`;
 }
 
@@ -206,10 +206,12 @@ function renderDashboard(status) {
       <p class="admin-muted">${t('adminOnly')}</p>
       <div class="admin-status-grid">
         <div class="admin-status-item"><span>${t('broker')}</span><b id="admin-broker-status"></b></div>
-        <div class="admin-status-item"><span>${t('device')}</span><div class="admin-device-presence"><b id="admin-device-status" class="is-unknown">${deviceText(status.deviceReachability)}</b><small id="admin-device-last-seen">${escapeHtml(deviceContactText(status.deviceLastSeenAt))}</small><small>${t('targetDevice')}: <code dir="ltr">${escapeHtml(status.deviceUid || '')}</code></small></div></div>
+        <div class="admin-status-item"><span>${t('device')}</span><div class="admin-device-presence"><b id="admin-device-status" class="is-unknown">${deviceText(status.deviceReachability)}</b><small id="admin-device-last-seen">${escapeHtml(deviceContactText(status.deviceLastSeenAt))}</small><small>${t('targetDevice')}: <code id="admin-device-uid" dir="ltr">${escapeHtml(status.deviceUid || '')}</code></small></div></div>
       </div>
       <p class="admin-device-status-note">${t('deviceStatusNote')}</p>
       <div class="admin-test-info">
+        <label>${t('testDevice')}<select id="admin-device-select">${(status.testDevices || [{ uid: status.deviceUid, reachability: status.deviceReachability }]).map((device) => `<option value="${escapeAttribute(device.uid)}">${escapeHtml(device.uid)} · ${escapeHtml(deviceText(device.reachability))}</option>`).join('')}</select></label>
+        <p id="admin-no-test-devices" class="admin-muted" role="status" hidden>${t('noTestDevices')}</p>
         <label>${t('recipient')}<input value="${escapeAttribute(status.destination)}" readonly></label>
         <label>${t('message')}<textarea id="admin-message" rows="4" maxlength="512" required>${escapeHtml(status.message)}</textarea></label>
       </div>
@@ -237,6 +239,10 @@ function renderDashboard(status) {
   document.querySelector('#admin-send-test').addEventListener('click', sendTest);
   document.querySelector('#admin-cancel').addEventListener('click', cancelQueued);
   document.querySelector('#admin-send-confirm').addEventListener('change', updateSendButton);
+  document.querySelector('#admin-device-select').addEventListener('change', (event) => {
+    localStorage.setItem('smsrelay-admin-device-uid', event.currentTarget.value);
+    updateDashboardStatus(currentStatus);
+  });
   document.querySelector('#admin-message').addEventListener('input', updateSendButton);
   document.querySelector('#admin-logout').addEventListener('click', logout);
   updateDashboardStatus(status);
@@ -258,7 +264,28 @@ function updateDashboardStatus(status) {
   device.className = status.deviceReachability === 'online' ? 'is-online'
     : status.deviceReachability === 'offline' ? 'is-offline' : 'is-unknown';
   const lastSeen = document.querySelector('#admin-device-last-seen');
-  if (lastSeen) lastSeen.textContent = deviceContactText(status.deviceLastSeenAt);
+  const selector = document.querySelector('#admin-device-select');
+  const devices = status.testDevices || [{ uid: status.deviceUid, reachability: status.deviceReachability,
+    lastSeenAt: status.deviceLastSeenAt }];
+  const priorSelection = localStorage.getItem('smsrelay-admin-device-uid') || selector?.value || '';
+  if (selector) {
+    selector.innerHTML = devices.map((item) => `<option value="${escapeAttribute(item.uid)}">${escapeHtml(item.uid)} · ${escapeHtml(deviceText(item.reachability))}</option>`).join('');
+    const selected = devices.find((item) => item.uid === priorSelection) ||
+      devices.find((item) => item.uid === status.selectedDeviceUid) || devices[0];
+    selector.value = selected?.uid || '';
+    localStorage.setItem('smsrelay-admin-device-uid', selector.value);
+  }
+  const noTestDevices = document.querySelector('#admin-no-test-devices');
+  if (noTestDevices) noTestDevices.hidden = devices.length > 0;
+  const selectedUid = selector?.value || status.selectedDeviceUid || status.deviceUid;
+  const selectedDevice = devices.find((item) => item.uid === selectedUid);
+  const currentDeviceStatus = selectedDevice?.reachability || 'unknown';
+  device.textContent = deviceText(currentDeviceStatus);
+  device.className = currentDeviceStatus === 'online' ? 'is-online'
+    : currentDeviceStatus === 'offline' ? 'is-offline' : 'is-unknown';
+  if (lastSeen) lastSeen.textContent = deviceContactText(selectedDevice?.lastSeenAt);
+  const selectedUidNode = document.querySelector('#admin-device-uid');
+  if (selectedUidNode) selectedUidNode.textContent = selectedUid || '';
   document.querySelector('#admin-job-status').textContent = status.job
     ? statusText(status.job.status) : t('consumed');
   const modemDetail = document.querySelector('#admin-modem-detail');
@@ -303,13 +330,18 @@ function updateSendButton() {
   const message = document.querySelector('#admin-message')?.value || '';
   const messageReady = message.trim().length > 0 && message.length <= 512 && ![...message].some((char) => char.codePointAt(0) > 0xFFFF);
   const hasUnknown = currentStatus.hasUnknownAttempts === true;
+  const devices = currentStatus.testDevices;
+  const selectedUid = document.querySelector('#admin-device-select')?.value || currentStatus.deviceUid || '';
   button.disabled = sending || cancelling || submissionUncertain || !statusAvailable ||
-    !currentStatus.canSubmit || !checked || !messageReady;
+    !currentStatus.canSubmit || (devices && !devices.some((device) => device.uid === selectedUid)) ||
+    !checked || !messageReady;
 }
 
 async function sendTest() {
   const hasUnknown = currentStatus?.hasUnknownAttempts === true;
+  const selectedUid = document.querySelector('#admin-device-select')?.value || currentStatus?.deviceUid || '';
   if (sending || cancelling || submissionUncertain || !statusAvailable || !currentStatus?.canSubmit ||
+      (currentStatus.testDevices && !currentStatus.testDevices.some((device) => device.uid === selectedUid)) ||
       !document.querySelector('#admin-send-confirm')?.checked ||
       !(document.querySelector('#admin-message')?.value || '').trim()) return;
   const message = document.querySelector('#admin-message').value;
@@ -323,7 +355,7 @@ async function sendTest() {
   try {
     const { response, data } = await request('/api/admin/test', {
       method: 'POST', body: JSON.stringify({ confirm: true, acknowledgeUnknown: hasUnknown,
-        requestId: pendingRequestId, message }),
+        requestId: pendingRequestId, deviceUid: selectedUid, message }),
     });
     if (!response.ok) {
       // Only a definitive refusal before publication can unlock the control.

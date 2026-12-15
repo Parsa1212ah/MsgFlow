@@ -621,3 +621,30 @@ diagnostic asset, authenticated error-code history, and a fresh device heartbeat
 No DNS, TLS/proxy, broker, or customer-service configuration changed. Additional
 long-duration observation is needed; a working heartbeat is not a modem-health
 or handset-delivery guarantee.
+
+## 2026-12-15: separate factory-device testing from customer devices
+
+The physical prototype `esp32-ec94cb6d7380` is already claimed by the owner's
+organization in the production customer database, has one active device MQTT
+credential, and reports online. The customer API lists devices by the signed-in
+organization, so no additional claim or database mutation is needed for the
+customer panel.
+
+The admin panel had a single fixed UID, and its MQTT ACL still granted command
+access to this customer-owned prototype. Existing uncommitted changes added a
+multi-device selector; they were completed rather than replaced. The admin
+server now treats `SMSRELAY_TEST_DEVICE_UIDS` as the authoritative exact
+factory-test allowlist, including an explicit empty list. Each queued attempt
+stores its chosen UID; freshness, ping/PONG correlation, command publication,
+result validation and result acknowledgement are scoped to that UID. UI shows
+each allowed device's connection state and clearly disables testing when the
+list is empty. The admin ACL/probe helper supports exact per-device topics and
+never adds topic wildcards. The installer starts with no factory-test UIDs.
+
+The current customer's device is excluded from that factory-test list and ACL.
+New hardware can be tested after per-device MQTT credentials/ACL exist by
+adding its exact UID to the server list, applying the admin ACL repair, and
+removing it again before customer ownership handoff. No new board UID was
+provided, so no other physical device can yet be selected. No SMS, MQTT command,
+customer ownership change, firmware flash or modem action was performed for
+this feature.

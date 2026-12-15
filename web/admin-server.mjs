@@ -103,6 +103,19 @@ export function configFromEnv(env = process.env) {
   if (!DEVICE_UID.test(deviceUid) || deviceUid.includes('+') || deviceUid.includes('/')) {
     throw new Error('CONFIG_INVALID_SMSRELAY_TEST_DEVICE_UID');
   }
+  if (Object.hasOwn(env, 'SMSRELAY_TEST_DEVICE_UIDS') &&
+      typeof env.SMSRELAY_TEST_DEVICE_UIDS !== 'string') {
+    throw new Error('CONFIG_INVALID_SMSRELAY_TEST_DEVICE_UIDS');
+  }
+  // When present, the test list is authoritative, including an explicit empty
+  // value. This lets a customer-owned prototype leave the factory-test ACL.
+  const testDeviceUids = Object.hasOwn(env, 'SMSRELAY_TEST_DEVICE_UIDS')
+    ? [...new Set(env.SMSRELAY_TEST_DEVICE_UIDS.split(',').map((uid) => uid.trim()).filter(Boolean))]
+    : [deviceUid];
+  if (testDeviceUids.length > 32 || testDeviceUids.some((uid) =>
+    !DEVICE_UID.test(uid) || uid.includes('+') || uid.includes('/'))) {
+    throw new Error('CONFIG_INVALID_SMSRELAY_TEST_DEVICE_UIDS');
+  }
   try { validateSmsMessage(message); }
   catch { throw new Error('CONFIG_INVALID_SMSRELAY_TEST_MESSAGE'); }
 
@@ -124,6 +137,7 @@ export function configFromEnv(env = process.env) {
     mqttUser,
     mqttPassword,
     deviceUid,
+    testDeviceUids,
     destination,
     message,
     webRoot: resolve(required(env, 'SMSRELAY_WEB_ROOT')),
@@ -204,7 +218,7 @@ async function proxyCustomerApi(request, response, url) {
 }
 
 function initialState() {
-  return { version: 2, attempts: [], deviceLastSeenAt: null };
+  return { version: 2, attempts: [], deviceLastSeenAt: null, deviceLastSeenAtByUid: {} };
 }
 
 function persistState(path, state) {
@@ -250,7 +264,11 @@ function readState(path) {
   }
   if (state?.version !== 2 || !Array.isArray(state.attempts) ||
       state.attempts.length > MAX_ATTEMPT_HISTORY ||
-      !(state.deviceLastSeenAt === null || Number.isFinite(Date.parse(state.deviceLastSeenAt)))) {
+      !(state.deviceLastSeenAt === null || Number.isFinite(Date.parse(state.deviceLastSeenAt))) ||
+      !(state.deviceLastSeenAtByUid === undefined || (state.deviceLastSeenAtByUid &&
+        typeof state.deviceLastSeenAtByUid === 'object' && !Array.isArray(state.deviceLastSeenAtByUid) &&
+        Object.entries(state.deviceLastSeenAtByUid).every(([uid, seenAt]) =>
+          DEVICE_UID.test(uid) && Number.isFinite(Date.parse(seenAt)))))) {
     throw new Error('STATE_FILE_INVALID');
   }
   const ids = new Set();
@@ -259,6 +277,7 @@ function readState(path) {
     if (!attempt || !UUID.test(attempt.id) || !UUID.test(attempt.requestId) ||
         ids.has(attempt.id) || requestIds.has(attempt.requestId) ||
         !STORED_STATUSES.has(attempt.status) ||
+        !(attempt.deviceUid === undefined || DEVICE_UID.test(attempt.deviceUid)) ||
         typeof attempt.destination !== 'string' || typeof attempt.message !== 'string' ||
         !Number.isFinite(Date.parse(attempt.createdAt)) || !Number.isFinite(Date.parse(attempt.updatedAt)) ||
         attempt.receiptVerified !== false ||
@@ -354,9 +373,14 @@ async function serveAsset(request, response, webRoot, asset) {
 
 export class SmsRelayAdminService {
   constructor({ config, getMqttState = () => ({ ready: false, client: null }) }) {
-    this.config = config;
+    this.config = { ...config, testDeviceUids: config.testDeviceUids || [config.deviceUid] };
     this.getMqttState = getMqttState;
     this.state = readState(config.stateFile);
+    this.state.deviceLastSeenAtByUid ||= {};
+    if (this.state.deviceLastSeenAt && !this.state.deviceLastSeenAtByUid[config.deviceUid]) {
+      this.state.deviceLastSeenAtByUid[config.deviceUid] = this.state.deviceLastSeenAt;
+    }
+    for (const attempt of this.state.attempts) attempt.deviceUid ||= config.deviceUid;
     this.sessions = new Map();
     this.loginFailures = new Map();
     this.timeout = null;
@@ -386,14 +410,15 @@ export class SmsRelayAdminService {
     persistState(this.config.stateFile, this.state);
   }
 
-  targetHash() {
-    return createHash('sha256').update(`${this.config.deviceUid}\n${this.config.destination}`).digest('hex');
+  targetHash(deviceUid) {
+    return createHash('sha256').update(`${deviceUid}\n${this.config.destination}`).digest('hex');
   }
 
   expireWaiting(attempt) {
     if (attempt.status !== 'waiting_device') return true;
     const expired = Date.parse(attempt.queueExpiresAt) <= Date.now();
-    const changedTarget = attempt.targetHash !== this.targetHash();
+    const changedTarget = attempt.targetHash !== this.targetHash(attempt.deviceUid || this.config.deviceUid) ||
+      !this.config.testDeviceUids.includes(attempt.deviceUid || this.config.deviceUid);
     if (!expired && !changedTarget) return false;
     attempt.status = expired ? 'expired' : 'cancelled';
     attempt.updatedAt = new Date().toISOString();
@@ -405,16 +430,17 @@ export class SmsRelayAdminService {
   async pumpQueue() {
     const attempt = this.state.attempts.find((item) => item.status === 'waiting_device');
     if (!attempt || this.expireWaiting(attempt)) return;
+    const deviceUid = attempt.deviceUid || this.config.deviceUid;
     const mqtt = this.getMqttState();
     if (!mqtt.ready || !mqtt.client) return;
     if (this.probe && this.probe.deadline > Date.now() && this.probe.client === mqtt.client) return;
     // A recent heartbeat can be stale immediately after a power cut. Only a
     // fresh, correlated PONG can release this never-dispatched SMS.
-    const probe = { id: randomUUID(), attemptId: attempt.id,
+    const probe = { id: randomUUID(), attemptId: attempt.id, deviceUid,
       deadline: Date.now() + PROBE_TIMEOUT_MS, client: mqtt.client };
     this.probe = probe;
     try {
-      await mqtt.client.publishQos1(commandTopic(this.config.deviceUid), JSON.stringify({
+      await mqtt.client.publishQos1(commandTopic(deviceUid), JSON.stringify({
         version: 1, type: 'device.ping', command_id: probe.id,
         expires_at: Math.ceil(probe.deadline / 1000),
       }));
@@ -427,6 +453,8 @@ export class SmsRelayAdminService {
   async dispatchWaiting(probe) {
     const attempt = this.state.attempts.find((item) => item.id === probe.attemptId);
     if (!attempt || this.expireWaiting(attempt)) return;
+    const deviceUid = attempt.deviceUid || this.config.deviceUid;
+    if (probe.deviceUid !== deviceUid || !this.config.testDeviceUids.includes(deviceUid)) return;
     const mqtt = this.getMqttState();
     if (!mqtt.ready || mqtt.client !== probe.client || probe.deadline <= Date.now()) return;
     // Persist the uncertainty boundary BEFORE publication. A crash or lost
@@ -451,7 +479,7 @@ export class SmsRelayAdminService {
     }, JOB_TIMEOUT_MS);
     this.timeout.unref();
     try {
-      await mqtt.client.publishQos1(commandTopic(this.config.deviceUid), JSON.stringify({
+      await mqtt.client.publishQos1(commandTopic(deviceUid), JSON.stringify({
         version: 1, command_id: attempt.id, type: 'sms.send',
         to: this.config.destination, text: attempt.message,
         expires_at: Math.floor(Date.now() / 1000) + 240,
@@ -514,15 +542,31 @@ export class SmsRelayAdminService {
     const mqtt = this.getMqttState();
     const now = Date.now();
     const latest = currentJob(this.state);
-    const deviceLastSeen = this.state.deviceLastSeenAt ? Date.parse(this.state.deviceLastSeenAt) : NaN;
+    const selectedDeviceUid = latest?.deviceUid || this.config.deviceUid;
+    const deviceLastSeenAt = (uid) => this.state.deviceLastSeenAtByUid?.[uid] ||
+      (uid === this.config.deviceUid ? this.state.deviceLastSeenAt : null);
+    const testDevices = this.config.testDeviceUids.map((uid) => {
+      const lastSeenAt = deviceLastSeenAt(uid);
+      const deviceLastSeen = lastSeenAt ? Date.parse(lastSeenAt) : NaN;
+      return {
+        uid,
+        lastSeenAt,
+        reachability: Number.isFinite(deviceLastSeen)
+          ? (now - deviceLastSeen <= DEVICE_ONLINE_WINDOW_MS ? 'online' : 'offline') : 'unknown',
+      };
+    });
+    const selectedDevice = testDevices.find((device) => device.uid === selectedDeviceUid) || testDevices[0];
+    const deviceLastSeen = selectedDevice?.lastSeenAt ? Date.parse(selectedDevice.lastSeenAt) : NaN;
     const deviceReachability = Number.isFinite(deviceLastSeen)
       ? (now - deviceLastSeen <= DEVICE_ONLINE_WINDOW_MS ? 'online' : 'offline') : 'unknown';
     return {
       csrfToken: session.csrf,
       brokerConnected: mqtt.ready === true,
-      deviceUid: this.config.deviceUid,
+      deviceUid: selectedDevice?.uid || '',
+      selectedDeviceUid: selectedDevice?.uid || '',
+      testDevices,
       deviceReachability,
-      deviceLastSeenAt: this.state.deviceLastSeenAt,
+      deviceLastSeenAt: selectedDevice?.lastSeenAt || null,
       destination: maskPhone(this.config.destination),
       message: latest?.message || this.config.message,
       canSubmit: !this.state.attempts.some((attempt) => ACTIVE_STATUSES.has(attempt.status)) &&
@@ -534,6 +578,7 @@ export class SmsRelayAdminService {
       attempts: this.state.attempts.slice(-50).map((attempt) => ({
         id: attempt.id,
         requestId: attempt.requestId,
+        deviceUid: attempt.deviceUid || this.config.deviceUid,
         status: attempt.status,
         message: attempt.message,
         createdAt: attempt.createdAt,
@@ -545,6 +590,7 @@ export class SmsRelayAdminService {
       job: latest ? {
         id: latest.id,
         requestId: latest.requestId,
+        deviceUid: latest.deviceUid || this.config.deviceUid,
         status: latest.status,
         createdAt: latest.createdAt,
         updatedAt: latest.updatedAt,
@@ -657,6 +703,10 @@ export class SmsRelayAdminService {
       if (!UUID.test(String(body?.requestId || ''))) {
         json(response, 400, { error: 'INVALID_REQUEST_ID' }); return;
       }
+      const deviceUid = typeof body.deviceUid === 'string' ? body.deviceUid : this.config.deviceUid;
+      if (!this.config.testDeviceUids.includes(deviceUid)) {
+        json(response, 400, { error: 'TEST_DEVICE_NOT_CONFIGURED' }); return;
+      }
       let message;
       try { message = validateSmsMessage(body?.message); }
       catch (error) {
@@ -666,7 +716,8 @@ export class SmsRelayAdminService {
       }
       const repeatedRequest = this.state.attempts.find((attempt) => attempt.requestId === body.requestId);
       if (repeatedRequest) {
-        if (repeatedRequest.message !== message) {
+        if (repeatedRequest.message !== message ||
+            (repeatedRequest.deviceUid || this.config.deviceUid) !== deviceUid) {
           json(response, 409, { error: 'REQUEST_ID_CONFLICT' }); return;
         }
         json(response, 202, { id: repeatedRequest.id, status: repeatedRequest.status, idempotent: true });
@@ -689,11 +740,11 @@ export class SmsRelayAdminService {
       }
       const now = new Date().toISOString();
       const attempt = {
-        id: randomUUID(), requestId: body.requestId, status: 'waiting_device',
+        id: randomUUID(), requestId: body.requestId, deviceUid, status: 'waiting_device',
         destination: maskPhone(this.config.destination), message,
         createdAt: now, updatedAt: now, receiptVerified: false, resultEventId: null,
         queueExpiresAt: new Date(Date.now() + QUEUE_TTL_MS).toISOString(),
-        targetHash: this.targetHash(),
+        targetHash: this.targetHash(deviceUid),
       };
       this.state.attempts.push(attempt);
       try { this.save(); }
@@ -738,25 +789,28 @@ export class SmsRelayAdminService {
     let event;
     try { event = JSON.parse(Buffer.from(payload).toString('utf8')); }
     catch { return; }
-    if (topic === deviceEventTopic(this.config.deviceUid)) {
+    const deviceEventUid = this.config.testDeviceUids.find((uid) => topic === deviceEventTopic(uid));
+    if (deviceEventUid) {
       if (event?.version === 1 && event.type === 'device.ping.result' && event.status === 'PONG' &&
           UUID.test(String(event.event_id || '')) &&
           Object.keys(event).sort().join(',') === 'command_id,event_id,status,type,version') {
         const probe = this.probe;
-        if (!probe || event.command_id !== probe.id || probe.deadline <= Date.now()) return;
+        if (!probe || probe.deviceUid !== deviceEventUid || event.command_id !== probe.id ||
+            probe.deadline <= Date.now()) return;
         this.probe = null; // consume before any await; duplicate PONGs cannot dispatch twice
-        this.state.deviceLastSeenAt = new Date().toISOString();
+        this.recordDeviceSeen(deviceEventUid);
         await this.dispatchWaiting(probe);
         return;
       }
       if (event?.version !== 1 || event.type !== 'device.online' || !UUID.test(String(event.event_id || '')) ||
           Object.keys(event).sort().join(',') !== 'event_id,type,version') return;
-      this.state.deviceLastSeenAt = new Date().toISOString();
+      this.recordDeviceSeen(deviceEventUid);
       this.save();
       await this.pumpQueue();
       return;
     }
-    if (topic !== messageEventTopic(this.config.deviceUid) || event?.version !== 1 ||
+    const messageEventUid = this.config.testDeviceUids.find((uid) => topic === messageEventTopic(uid));
+    if (!messageEventUid || event?.version !== 1 ||
         event.type !== 'sms.result' || !UUID.test(String(event.command_id || '')) ||
         !UUID.test(String(event.event_id || '')) || !DEVICE_STATUSES.has(event.status) ||
         event.receipt_verified !== false ||
@@ -764,10 +818,10 @@ export class SmsRelayAdminService {
           'command_id,error_code,event_id,receipt_verified,status,type,version'].includes(Object.keys(event).sort().join(',')) ||
         (event.error_code !== undefined && (typeof event.error_code !== 'string' || !/^[A-Z0-9_-]{1,48}$/.test(event.error_code)))) return;
     const attempt = this.state.attempts.find((candidate) => candidate.id === event.command_id);
-    if (!attempt) return;
+    if (!attempt || (attempt.deviceUid || this.config.deviceUid) !== messageEventUid) return;
     if (attempt.resultEventId) {
       if (attempt.resultEventId === event.event_id && attempt.resultStatus === event.status) {
-        await this.acknowledgeDeviceResult(attempt.id, event.event_id);
+        await this.acknowledgeDeviceResult(attempt, event.event_id);
       }
       return;
     }
@@ -778,22 +832,29 @@ export class SmsRelayAdminService {
     attempt.resultEventId = event.event_id;
     attempt.resultStatus = event.status;
     attempt.resultErrorCode = event.error_code || null;
-    this.state.deviceLastSeenAt = attempt.updatedAt;
+    this.state.deviceLastSeenAtByUid[messageEventUid] = attempt.updatedAt;
+    if (messageEventUid === this.config.deviceUid) this.state.deviceLastSeenAt = attempt.updatedAt;
     if (this.timeoutAttemptId === attempt.id) {
       clearTimeout(this.timeout);
       this.timeout = null;
       this.timeoutAttemptId = null;
     }
     this.save();
-    await this.acknowledgeDeviceResult(attempt.id, event.event_id);
+    await this.acknowledgeDeviceResult(attempt, event.event_id);
   }
 
-  async acknowledgeDeviceResult(commandId, eventId) {
+  recordDeviceSeen(deviceUid) {
+    const seenAt = new Date().toISOString();
+    this.state.deviceLastSeenAtByUid[deviceUid] = seenAt;
+    if (deviceUid === this.config.deviceUid) this.state.deviceLastSeenAt = seenAt;
+  }
+
+  async acknowledgeDeviceResult(attempt, eventId) {
     const mqtt = this.getMqttState();
     if (mqtt.ready !== true || !mqtt.client) return;
     try {
-      await mqtt.client.publishQos1(commandTopic(this.config.deviceUid), JSON.stringify({
-        version: 1, type: 'sms.result.ack', command_id: commandId, event_id: eventId,
+      await mqtt.client.publishQos1(commandTopic(attempt.deviceUid || this.config.deviceUid), JSON.stringify({
+        version: 1, type: 'sms.result.ack', command_id: attempt.id, event_id: eventId,
       }));
     } catch {
       console.warn('[smsrelay-admin] result_ack=unconfirmed retry_on_device_replay=true');
@@ -867,8 +928,10 @@ export async function startProductionService(env = process.env) {
     client.on('error', () => { if (mqtt.client === client) mqtt.ready = false; });
     try {
       await client.connect();
-      await client.subscribe(messageEventTopic(config.deviceUid));
-      await client.subscribe(deviceEventTopic(config.deviceUid));
+      for (const deviceUid of admin.config.testDeviceUids) {
+        await client.subscribe(messageEventTopic(deviceUid));
+        await client.subscribe(deviceEventTopic(deviceUid));
+      }
       if (mqtt.client !== client || stopping) { client.close(); return; }
       mqtt.ready = true;
       await admin.pumpQueue();

@@ -13,9 +13,10 @@ customer UI uses the same tenant boundary as the device list.
 
 - The customer dashboard lists the customer's devices and shows each device's
   online state and last contact. It refreshes presence every 15 seconds.
-- The administrator panel shows the configured prototype device UID, its last
-  contact, and its status. The existing admin service refreshes that status
-  every 2.5 seconds and marks it offline after 90 seconds without an event.
+- The administrator panel lists only exact pre-customer factory-test UIDs from
+  `SMSRELAY_TEST_DEVICE_UIDS`. It shows each device's last contact and status,
+  refreshes every 2.5 seconds, and marks it offline after 90 seconds without an
+  event. The selected UID is carried with every queued attempt and MQTT topic.
 - Both panels show an unknown/unavailable state when no event exists or the API
   cannot refresh, rather than inventing a live state from local browser data.
 - Local preview mode does not claim that a device is online.
@@ -32,10 +33,13 @@ after 90 seconds without an event. The previous five-minute panel-test profile
 was replaced after it caused the recurring offline status. Long-duration soak
 and forced network-interruption recovery still need verification.
 
-The administrator page currently monitors the one device selected by
-`SMSRELAY_TEST_DEVICE_UID`; it is not a fleet-wide administrator inventory.
-No firmware behavior, heartbeat interval, MQTT topic, or database schema was
-changed for this display feature.
+The legacy `SMSRELAY_TEST_DEVICE_UID` remains only to associate older history
+entries that predate per-attempt device IDs. If `SMSRELAY_TEST_DEVICE_UIDS` is
+present, it is the authoritative list; an empty value means no factory device
+is approved. The MQTT admin ACL grants exact command and event topics only for
+that list. Customer-owned devices must be removed from this list and ACL after
+handoff. The customer's panel continues to show devices through the tenant-
+scoped customer API, independently of the factory-test list.
 
 ## Current implementation state
 

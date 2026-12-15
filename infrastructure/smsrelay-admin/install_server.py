@@ -46,13 +46,29 @@ TEST_MESSAGE = "سلام! این یک پیام آزمایشی از دستگاه 
 TEST_DEVICE_UID = "esp32-ec94cb6d7380"
 
 
-def admin_acl(device_uid: str) -> str:
-    return (
-        f"user {MQTT_USER}\n"
-        f"topic write smsrelay/v1/devices/{device_uid}/commands\n"
-        f"topic read smsrelay/v1/devices/{device_uid}/events/message\n"
-        f"topic read smsrelay/v1/devices/{device_uid}/events/device"
-    )
+def admin_acl(device_uids: list[str]) -> str:
+    lines = [f"user {MQTT_USER}"]
+    for device_uid in device_uids:
+        lines.extend((
+            f"topic write smsrelay/v1/devices/{device_uid}/commands",
+            f"topic read smsrelay/v1/devices/{device_uid}/events/message",
+            f"topic read smsrelay/v1/devices/{device_uid}/events/device",
+        ))
+    return "\n".join(lines)
+
+
+def admin_test_device_uids(env: dict[str, str], legacy_uid: str) -> list[str]:
+    raw = env.get("SMSRELAY_TEST_DEVICE_UIDS")
+    if raw is None:
+        return [legacy_uid]
+    uids = [value.strip() for value in raw.split(",") if value.strip()]
+    if len(uids) > 32 or len(set(uids)) != len(uids) or any(
+        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,127}", uid) or
+        "+" in uid or "/" in uid or "#" in uid
+        for uid in uids
+    ):
+        fail("ADMIN_TEST_DEVICE_UIDS_INVALID")
+    return uids
 
 
 def fail(message: str) -> None:
@@ -167,6 +183,7 @@ def repair_mqtt_permissions_and_reload() -> None:
     device_uid = env.get("SMSRELAY_TEST_DEVICE_UID", TEST_DEVICE_UID)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,127}", device_uid):
         fail("ADMIN_TEST_DEVICE_UID_INVALID")
+    device_uids = admin_test_device_uids(env, device_uid)
     backup_dir = Path("/root") / f"smsrelay-admin-backup-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
     backup_dir.mkdir(mode=0o700, exist_ok=False)
     for source, name in ((ENV_FILE, "admin-env-before-device-topic-upgrade"),
@@ -181,7 +198,7 @@ def repair_mqtt_permissions_and_reload() -> None:
         atomic_write(ENV_FILE, current_env + f"\nSMSRELAY_TEST_DEVICE_UID={device_uid}\n".encode(),
                      stat.S_IMODE(env_stat.st_mode), env_stat.st_uid, env_stat.st_gid)
     content = ACL.read_text(encoding="utf-8")
-    expected = admin_acl(device_uid)
+    expected = admin_acl(device_uids)
     updated_acl = replace_user_acl(content, expected, MQTT_USER)
     acl_stat = ACL.stat()
     atomic_write(ACL, updated_acl.encode("utf-8"), stat.S_IMODE(acl_stat.st_mode), acl_stat.st_uid, acl_stat.st_gid)
@@ -201,7 +218,7 @@ def repair_mqtt_permissions_and_reload() -> None:
     if probe.returncode:
         fail("MQTT_AUTHENTICATION_PROBE_FAILED")
     print("mqtt_password_file=mosquitto_owned_0600 acl=mosquitto_owned_0600")
-    print("mqtt_authentication_and_result_subscription=pass publish=not_attempted")
+    print(f"mqtt_authentication_and_device_subscriptions=pass devices={len(device_uids)} publish=not_attempted")
     subprocess.run(["systemctl", "restart", "smsrelay-admin.service"], check=True)
     print("admin_service=restart_requested")
 
@@ -275,7 +292,7 @@ def main() -> None:
     password_hash = hashlib.pbkdf2_hmac("sha256", admin_password.encode(), salt, 600_000, 32)
 
     new_acl = existing_acl.rstrip(b"\n") + (
-        f"\n\n{admin_acl(TEST_DEVICE_UID)}\n"
+        f"\n\n{admin_acl([])}\n"
     ).encode("utf-8")
     atomic_write(ACL, new_acl, stat.S_IMODE(acl_stat.st_mode), acl_stat.st_uid, acl_stat.st_gid)
     try:
@@ -314,6 +331,7 @@ def main() -> None:
         "SMSRELAY_MQTT_USER": MQTT_USER,
         "SMSRELAY_MQTT_PASSWORD": mqtt_password,
         "SMSRELAY_TEST_DEVICE_UID": TEST_DEVICE_UID,
+        "SMSRELAY_TEST_DEVICE_UIDS": "",
         "SMSRELAY_TEST_DESTINATION": "+989332926862",
         "SMSRELAY_TEST_MESSAGE": TEST_MESSAGE,
         "SMSRELAY_ADMIN_BIND": "127.0.0.1",

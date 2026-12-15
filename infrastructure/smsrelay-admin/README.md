@@ -1,5 +1,37 @@
 # SMSRelay admin-only physical SMS test
 
+## Factory test devices and customer ownership
+
+The admin selector is backed by the server-only `SMSRELAY_TEST_DEVICE_UIDS`
+comma-separated allowlist. A present but empty value deliberately exposes no
+device and prevents SMS commands. Each ID must be an exact ESP32 device UID;
+the admin service subscribes only to that UID's event topics and publishes only
+to its command topic. The MQTT ACL repair script rebuilds the same exact topic
+set, with no `+` or `#` wildcards. The form shows status beside each UID and
+stores the selected UID with every queued attempt, so changing the selection
+cannot redirect a waiting request.
+
+Use this list for devices under factory testing before customer handoff. Each
+device must already have its own MQTT credential and device-scoped ACL. Add
+its UID to `SMSRELAY_TEST_DEVICE_UIDS`, then run the installed
+`install_server.py --repair-mqtt` helper to back up and apply the admin ACL,
+reload Mosquitto and restart the panel. This check subscribes without sending
+an MQTT command or SMS. Confirm the new UID appears online in `/admin`, then
+perform only an explicitly approved real SMS test. Before ownership handoff,
+remove the UID from the list and run the same ACL repair. Do not leave a
+customer-owned device in the factory-test allowlist.
+
+The older `SMSRELAY_TEST_DEVICE_UID` setting remains required for mapping
+legacy history entries that have no stored UID. It is not automatically added
+to an explicit `SMSRELAY_TEST_DEVICE_UIDS` list. The installer initializes the
+new list empty. This prevents a customer-owned prototype from silently
+remaining commandable from the factory panel.
+
+The current physical prototype is already associated with the owner's
+organization in the production customer database and reports `online`. No new
+claim or ownership transfer is needed. It belongs in the customer site's
+device list; the factory admin allowlist and ACL are being cleared for it.
+
 ## Durable offline queue — 2026-12-13
 
 The current admin route accepts a confirmed request while the ESP32 or broker
