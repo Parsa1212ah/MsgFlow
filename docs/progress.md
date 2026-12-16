@@ -651,11 +651,10 @@ with the new exact topics. Changes are blocked while an SMS test is active.
 The form does not create device credentials, flash firmware, claim ownership,
 or send a device command/SMS. Remove the UID again before customer handoff.
 
-The root helper units and UI are ready in the repository but have not yet been
-installed on the server. Deployment from this workstation is blocked because
-SSH host-key verification for the documented Aschkan endpoint failed; do not
-bypass this by accepting an unverified key. Confirm the expected server
-fingerprint through a trusted channel before deploying. No second board UID or
-credentials were provided, so the new add flow cannot yet be used with a real
-device. No SMS, MQTT command, customer ownership change, firmware flash or
-modem action was performed.
+The root helper units and UI were deployed on 2026-12-16 using the existing
+trusted SSH identity and host key in the Srv project. The prior files and unit
+were backed up under `/root/smsrelay-admin-7c2467f-bzv7jx13`. The public admin
+page and new assets returned HTTP 200, authenticated status was available, the
+MQTT session was connected, and unauthenticated status returned 401. The
+factory list remains empty; no second board was registered. No SMS, MQTT
+command, customer ownership change, firmware flash or modem action was performed.
