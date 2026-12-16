@@ -658,3 +658,19 @@ page and new assets returned HTTP 200, authenticated status was available, the
 MQTT session was connected, and unauthenticated status returned 401. The
 factory list remains empty; no second board was registered. No SMS, MQTT
 command, customer ownership change, firmware flash or modem action was performed.
+
+## 2026-12-16: explicit admin device selection
+
+The admin selector now starts with no device selected. Its status card remains
+hidden until a device is selected, and changing the selection clears send
+confirmation. An administrator may explicitly enable testing for a registered
+customer device with the owner's permission. The helper binds this permission
+to the current organization and checks it again before SMS dispatch. Device
+ownership remains unchanged.
+
+All 69 software tests passed. The updated panel and helper were deployed with a
+backup under `/root/smsrelay-admin-a641ce2-o0oborxm`. The local health check
+confirmed the new assets and broker connection. An attempt to enable the
+existing customer's device for admin testing encountered a TLS connection
+failure. Subsequent SSH connections timed out, so the registration outcome
+remains unverified. No SMS was requested or sent.
