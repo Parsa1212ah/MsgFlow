@@ -1,9 +1,9 @@
 # SMSRelay admin-only physical SMS test
 
-## Factory test devices and customer ownership
+## Test devices and customer ownership
 
 The `/admin` page has a **Manage test devices** form for adding and removing
-factory devices. It updates the server-only `SMSRELAY_TEST_DEVICE_UIDS`
+test devices. It updates the server-only `SMSRELAY_TEST_DEVICE_UIDS`
 allowlist and the broker's exact admin ACL. Each ID must be an ESP32 UID in
 `esp32-` plus twelve lowercase hexadecimal characters. The admin service
 subscribes only to that UID's event topics and publishes only to its command
@@ -12,24 +12,24 @@ each attempt, so a later selection change cannot redirect a waiting request.
 
 Before a device can be added, it must already have its own MQTT principal and
 the exact device ACL (read its command topic; write its message and device
-event topics). The form changes only factory-test access; it does not create
-the device credential, write firmware, claim the device, or send an MQTT
-command/SMS. The root-owned socket service checks that the device credential
-and ACL exist and rejects any device already claimed by a customer. It then
-updates only the admin ACL and allowlist. Adding or removing is blocked while
-an SMS test is active; the panel reconnects with the updated subscriptions.
+event topics). The form does not create credentials, write firmware, claim a
+device, or send an SMS. For a registered customer device, the administrator
+must explicitly confirm the owner's permission. The root-owned service binds
+that test access to the device's current organization in
+`SMSRELAY_ADMIN_CUSTOMER_TEST_BINDINGS`. It checks the binding again before
+SMS dispatch. A changed or revoked ownership blocks dispatch. Factory devices
+must be unclaimed. Adding or removing is blocked while an SMS test is active.
+The panel reconnects with the updated subscriptions.
 
-After adding, the device must connect using its own credential before its
-presence appears online. Before customer handoff, remove the UID from `/admin`;
-this revokes the admin panel's exact topic access without changing the device's
-customer ownership or its separate device ACL. Retail device claiming remains
-a separate onboarding step.
+Select a device in the test dropdown to see its status and enable testing.
+The status card stays hidden until a device is selected. Removing a UID from
+`/admin` revokes the admin panel's topic access and leaves customer ownership
+and the device's separate ACL unchanged.
 
 The older `SMSRELAY_TEST_DEVICE_UID` setting remains required for mapping
 legacy history entries that have no stored UID. It is not automatically added
 to an explicit `SMSRELAY_TEST_DEVICE_UIDS` list. The installer initializes the
-new list empty. This prevents a customer-owned prototype from silently
-remaining commandable from the factory panel.
+new list empty. Customer test access requires the explicit permission step.
 
 `install_server.py --install-device-manager` installs the root-owned
 socket-activated ACL service used by the form. It listens only on
@@ -37,10 +37,8 @@ socket-activated ACL service used by the form. It listens only on
 account, and its systemd unit grants write access only to the admin environment
 and Mosquitto ACL files. No `sudoers` rule is used.
 
-The current physical prototype is already associated with the owner's
-organization in the production customer database and reports `online`. No new
-claim or ownership transfer is needed. It belongs in the customer site's
-device list; the factory admin allowlist and ACL are being cleared for it.
+The current physical prototype is associated with the owner's organization.
+It can be explicitly enabled for an administrative test with owner permission.
 
 ## Durable offline queue — 2026-12-13
 

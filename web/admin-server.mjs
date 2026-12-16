@@ -119,6 +119,16 @@ export function configFromEnv(env = process.env) {
     !DEVICE_UID.test(uid) || uid.includes('+') || uid.includes('/'))) {
     throw new Error('CONFIG_INVALID_SMSRELAY_TEST_DEVICE_UIDS');
   }
+  const customerTestDeviceUids = (env.SMSRELAY_ADMIN_CUSTOMER_TEST_BINDINGS || '').split(',')
+    .filter(Boolean).map((entry) => {
+      const [uid, organization, extra] = entry.split('=');
+      if (!FACTORY_DEVICE_UID.test(uid) || !UUID.test(organization || '') || extra !== undefined ||
+          !testDeviceUids.includes(uid)) throw new Error('CONFIG_INVALID_CUSTOMER_TEST_BINDINGS');
+      return uid;
+    });
+  if (new Set(customerTestDeviceUids).size !== customerTestDeviceUids.length) {
+    throw new Error('CONFIG_INVALID_CUSTOMER_TEST_BINDINGS');
+  }
   try { validateSmsMessage(message); }
   catch { throw new Error('CONFIG_INVALID_SMSRELAY_TEST_MESSAGE'); }
 
@@ -141,6 +151,7 @@ export function configFromEnv(env = process.env) {
     mqttPassword,
     deviceUid,
     testDeviceUids,
+    customerTestDeviceUids,
     deviceManagerSocket: env.SMSRELAY_DEVICE_MANAGER_SOCKET || '/run/smsrelay-admin-device-manager.sock',
     destination,
     message,
@@ -501,6 +512,20 @@ export class SmsRelayAdminService {
     if (!attempt || this.expireWaiting(attempt)) return;
     const deviceUid = attempt.deviceUid || this.config.deviceUid;
     if (probe.deviceUid !== deviceUid || !this.config.testDeviceUids.includes(deviceUid)) return;
+    if (!this.manageFactoryDevice) return;
+    let authorization;
+    try { authorization = await this.manageFactoryDevice({ action: 'authorize', deviceUid }); }
+    catch { return; }
+    if (!authorization?.ok) {
+      if (authorization?.error === 'DEVICE_AUTHORIZATION_CHANGED' && attempt.status === 'waiting_device') {
+        attempt.status = 'not_submitted';
+        attempt.resultErrorCode = 'DEVICE_AUTHORIZATION_CHANGED';
+        attempt.updatedAt = new Date().toISOString();
+        this.save();
+      }
+      return;
+    }
+    if (this.expireWaiting(attempt) || !this.config.testDeviceUids.includes(deviceUid)) return;
     const mqtt = this.getMqttState();
     if (!mqtt.ready || mqtt.client !== probe.client || probe.deadline <= Date.now()) return;
     // Persist the uncertainty boundary BEFORE publication. A crash or lost
@@ -588,7 +613,6 @@ export class SmsRelayAdminService {
     const mqtt = this.getMqttState();
     const now = Date.now();
     const latest = currentJob(this.state);
-    const selectedDeviceUid = latest?.deviceUid || this.config.deviceUid;
     const deviceLastSeenAt = (uid) => this.state.deviceLastSeenAtByUid?.[uid] ||
       (uid === this.config.deviceUid ? this.state.deviceLastSeenAt : null);
     const testDevices = this.config.testDeviceUids.map((uid) => {
@@ -596,23 +620,20 @@ export class SmsRelayAdminService {
       const deviceLastSeen = lastSeenAt ? Date.parse(lastSeenAt) : NaN;
       return {
         uid,
+        customerTest: (this.config.customerTestDeviceUids || []).includes(uid),
         lastSeenAt,
         reachability: Number.isFinite(deviceLastSeen)
           ? (now - deviceLastSeen <= DEVICE_ONLINE_WINDOW_MS ? 'online' : 'offline') : 'unknown',
       };
     });
-    const selectedDevice = testDevices.find((device) => device.uid === selectedDeviceUid) || testDevices[0];
-    const deviceLastSeen = selectedDevice?.lastSeenAt ? Date.parse(selectedDevice.lastSeenAt) : NaN;
-    const deviceReachability = Number.isFinite(deviceLastSeen)
-      ? (now - deviceLastSeen <= DEVICE_ONLINE_WINDOW_MS ? 'online' : 'offline') : 'unknown';
     return {
       csrfToken: session.csrf,
       brokerConnected: mqtt.ready === true,
-      deviceUid: selectedDevice?.uid || '',
-      selectedDeviceUid: selectedDevice?.uid || '',
+      deviceUid: '',
+      selectedDeviceUid: '',
       testDevices,
-      deviceReachability,
-      deviceLastSeenAt: selectedDevice?.lastSeenAt || null,
+      deviceReachability: null,
+      deviceLastSeenAt: null,
       destination: maskPhone(this.config.destination),
       message: latest?.message || this.config.message,
       canSubmit: !this.state.attempts.some((attempt) => ACTIVE_STATUSES.has(attempt.status)) &&
@@ -651,7 +672,6 @@ export class SmsRelayAdminService {
     if (!this.manageFactoryDevice) return { status: 503, error: 'DEVICE_MANAGER_UNAVAILABLE' };
     if (this.deviceManagementBusy) return { status: 409, error: 'DEVICE_CHANGE_IN_PROGRESS' };
     if (!FACTORY_DEVICE_UID.test(deviceUid)) return { status: 400, error: 'INVALID_DEVICE_UID' };
-    if (deviceUid === this.config.deviceUid) return { status: 400, error: 'CUSTOMER_DEVICE_CANNOT_BE_FACTORY_TESTED' };
     if (this.state.attempts.some((attempt) => ACTIVE_STATUSES.has(attempt.status))) {
       return { status: 409, error: 'ACTIVE_TEST_IN_PROGRESS' };
     }
@@ -663,14 +683,18 @@ export class SmsRelayAdminService {
         expectedUids: [...this.config.testDeviceUids],
       });
       if (!managed || managed.ok !== true || !Array.isArray(managed.testDeviceUids) ||
-          managed.testDeviceUids.length > 32 || managed.testDeviceUids.some((uid) => !FACTORY_DEVICE_UID.test(uid))) {
+          managed.testDeviceUids.length > 32 || managed.testDeviceUids.some((uid) => !FACTORY_DEVICE_UID.test(uid)) ||
+          !Array.isArray(managed.customerTestDeviceUids) ||
+          managed.customerTestDeviceUids.some((uid) => !managed.testDeviceUids.includes(uid))) {
         const code = typeof managed?.error === 'string' ? managed.error : 'DEVICE_MANAGER_FAILED';
         const conflict = ['DEVICE_ALREADY_ALLOWED', 'DEVICE_NOT_ALLOWED', 'DEVICE_LIST_CHANGED_RELOAD_PANEL',
-          'DEVICE_ALLOWLIST_FULL', 'CUSTOMER_DEVICE_CANNOT_BE_FACTORY_TESTED'].includes(code);
-        const badRequest = ['DEVICE_CREDENTIALS_NOT_READY', 'DEVICE_ACL_NOT_READY', 'DEVICE_UID_INVALID'].includes(code);
+          'DEVICE_ALLOWLIST_FULL', 'DEVICE_AUTHORIZATION_CHANGED'].includes(code);
+        const badRequest = ['DEVICE_CREDENTIALS_NOT_READY', 'DEVICE_ACL_NOT_READY', 'DEVICE_UID_INVALID',
+          'CUSTOMER_DEVICE_NOT_AVAILABLE'].includes(code);
         return { status: conflict ? 409 : badRequest ? 400 : 503, error: code };
       }
       this.config.testDeviceUids = [...managed.testDeviceUids];
+      this.config.customerTestDeviceUids = [...managed.customerTestDeviceUids];
       this.probe = null;
       await this.reconfigureBroker();
       return { status: 200, testDeviceUids: [...this.config.testDeviceUids] };
@@ -767,7 +791,7 @@ export class SmsRelayAdminService {
       let body;
       try { body = await readJson(request); }
       catch { json(response, 400, { error: 'INVALID_JSON' }); return; }
-      if (!['add', 'remove'].includes(body?.action) || typeof body.deviceUid !== 'string') {
+      if (!['add', 'add_customer', 'remove'].includes(body?.action) || typeof body.deviceUid !== 'string') {
         json(response, 400, { error: 'INVALID_DEVICE_REQUEST' }); return;
       }
       const result = await this.updateFactoryDevice(body.action, body.deviceUid);

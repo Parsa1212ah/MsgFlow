@@ -20,7 +20,8 @@ async function setup(language = 'fa') {
   const storage = new Map([['smsrelay-admin-lang', language]]);
   const state = {
     status: { csrfToken: 'test-csrf', brokerConnected: false, canSubmit: true, hasUnknownAttempts: false,
-      deviceReachability: 'unknown', attempts: [], destination: '+989••••000', message: 'تست', job: null },
+      deviceReachability: null, testDevices: [{ uid: 'esp32-ec94cb6d7380', reachability: 'unknown' }],
+      attempts: [], destination: '+989••••000', message: 'تست', job: null },
     statusError: false,
     statusCode: 200,
     submit: async () => ({ status: 202, data: { id: 'test', status: 'broker_accepted' } }),
@@ -92,6 +93,11 @@ async function setup(language = 'fa') {
       await settle();
     },
     confirm() {
+      const selector = elements.get('#admin-device-select');
+      if (selector && !selector.value && state.status.testDevices?.length) {
+        selector.value = state.status.testDevices[0].uid;
+        selector.events.change({ currentTarget: selector });
+      }
       elements.get('#admin-send-confirm').checked = true;
       elements.get('#admin-message').value = state.status.message;
       elements.get('#admin-send-confirm').events.change();
@@ -111,7 +117,7 @@ test('admin polls idle broker changes without discarding its single checkbox; Pe
   assert.equal(button.disabled, false);
   assert.equal(ui.renders, 1);
   assert.equal(ui.elements.get('#admin-send-confirm').checked, true);
-  assert.equal((ui.html.match(/type="checkbox"/g) || []).length, 1);
+  assert.equal((ui.html.match(/id="admin-send-confirm" type="checkbox"/g) || []).length, 1);
   ui.state.status.brokerConnected = false;
   await ui.poll();
   assert.equal(button.disabled, false);
@@ -174,7 +180,7 @@ test('unknown outcome requires explicit acknowledgement before a distinct comman
   ui.confirm();
   const button = ui.elements.get('#admin-send-test');
   assert.equal(button.disabled, false);
-  assert.equal((ui.html.match(/type="checkbox"/g) || []).length, 1);
+  assert.equal((ui.html.match(/id="admin-send-confirm" type="checkbox"/g) || []).length, 1);
   let submitted;
   ui.state.submit = async (options) => {
     submitted = JSON.parse(options.body);
@@ -233,8 +239,11 @@ test('factory test selector targets the selected allowlisted device and explains
   ];
   await ui.poll();
   const selector = ui.elements.get('#admin-device-select');
+  assert.equal(ui.elements.get('#admin-device-status-card').hidden, true);
+  assert.equal(ui.elements.get('#admin-send-test').disabled, true);
   selector.value = 'esp32-0123456789ab';
   selector.events.change({ currentTarget: selector });
+  assert.equal(ui.elements.get('#admin-device-status-card').hidden, false);
   ui.confirm();
   let submitted;
   ui.state.submit = async (options) => {

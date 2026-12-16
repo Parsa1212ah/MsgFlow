@@ -41,9 +41,11 @@ The legacy `SMSRELAY_TEST_DEVICE_UID` remains only to associate older history
 entries that predate per-attempt device IDs. If `SMSRELAY_TEST_DEVICE_UIDS` is
 present, it is the authoritative list; an empty value means no factory device
 is approved. The MQTT admin ACL grants exact command and event topics only for
-that list. Customer-owned devices must be removed from this list and ACL after
-handoff. The customer's panel continues to show devices through the tenant-
-scoped customer API, independently of the factory-test list.
+that list. An administrator can explicitly enable a customer device with the
+owner's permission. Its authorization is bound to the current organization
+and checked again before SMS dispatch. Removing it revokes admin access while
+preserving customer ownership. The customer panel uses the tenant-scoped API.
+The admin status card appears only after a device is selected.
 
 ## Current implementation state
 

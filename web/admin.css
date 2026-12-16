@@ -58,4 +58,6 @@
 .admin-factory-device-list code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere;font-size:13px}
 .admin-factory-device-list li span{color:#60738b;font-size:12px}
 .admin-device-management .admin-action-status{margin:8px 0 0}
+.admin-card [hidden]{display:none!important}
+.admin-device-add-form .admin-customer-consent{grid-column:1/-1;grid-row:2;align-items:start;line-height:1.8}
 @media(max-width:600px){.admin-device-add-form{grid-template-columns:1fr}.admin-factory-device-list li{align-items:flex-start;flex-direction:column}}

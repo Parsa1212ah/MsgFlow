@@ -99,7 +99,8 @@ async function setup(t, brokerReady = true, testDeviceUids = [DEVICE_UID]) {
     port: 8102,
     bind: '127.0.0.1',
   };
-  service = createAdminServer({ config, getMqttState: () => broker });
+  service = createAdminServer({ config, getMqttState: () => broker,
+    manageFactoryDevice: async ({ action }) => ({ ok: action === 'authorize' }) });
   await new Promise((resolveListen, rejectListen) => {
     service.server.once('error', rejectListen);
     service.server.listen(0, '127.0.0.1', resolveListen);
@@ -149,7 +150,8 @@ test('fresh ping is required even with an online heartbeat; waiting survives res
   assert.equal(service.state.attempts.length, 1);
   service.markBrokerUnavailable();
   assert.equal(attempt.status, 'waiting_device');
-  const restarted = createAdminServer({ config: service.config, getMqttState: () => broker });
+  const restarted = createAdminServer({ config: service.config, getMqttState: () => broker,
+    manageFactoryDevice: async () => ({ ok: true }) });
   t.after(() => clearTimeout(restarted.timeout));
   assert.equal(restarted.state.attempts[0].status, 'waiting_device');
   await restarted.pumpQueue();
@@ -197,6 +199,17 @@ test('expired readiness replies cannot dispatch, while a new matching reply rele
   broker.ready = true;
   await service.pumpQueue();
   assert.equal(publishes.filter((p) => p.payload.type === 'sms.send').length, 1);
+});
+
+test('changed device authorization stops a waiting SMS before publication', async (t) => {
+  const { service, publishes, attempt } = await waitingRequest(t);
+  service.manageFactoryDevice = async () => ({ ok: false, error: 'DEVICE_AUTHORIZATION_CHANGED' });
+  await replyPing(service, service.probe.id);
+  assert.equal(attempt.status, 'not_submitted');
+  assert.equal(attempt.resultErrorCode, 'DEVICE_AUTHORIZATION_CHANGED');
+  assert.equal(publishes.length, 0);
+  await service.pumpQueue();
+  assert.equal(publishes.length, 0);
 });
 
 test('offline cancellation requires authentication and CSRF, and late PONG cannot revive it', async (t) => {
@@ -264,7 +277,7 @@ test('admin test endpoint authenticates and creates distinct firmware-compatible
   assert.equal(statusResponse.status, 200);
   assert.equal(status.destination, '+989••••862');
   assert.equal(status.brokerConnected, true);
-  assert.equal(status.deviceReachability, 'unknown');
+  assert.equal(status.deviceReachability, null);
   assert.equal(status.canSubmit, true);
   assert.equal(JSON.stringify(status).includes('never-return-this-secret'), false);
   const firstRequestId = randomUUID();
@@ -551,11 +564,11 @@ test('device-online events update presence only for the configured device topic'
   const event = { version: 1, type: 'device.online', event_id: randomUUID() };
   await service.handleDeviceMessage(DEVICE_TOPIC, JSON.stringify(event));
   const { data: online } = await getStatus(url, cookie);
-  assert.equal(online.deviceReachability, 'online');
-  assert.ok(online.deviceLastSeenAt);
+  assert.equal(online.testDevices[0].reachability, 'online');
+  assert.ok(online.testDevices[0].lastSeenAt);
   await service.handleDeviceMessage(`smsrelay/v1/devices/esp32-other-device/events/device`, JSON.stringify(event));
-  assert.equal(service.state.deviceLastSeenAt, online.deviceLastSeenAt);
-  assert.equal(status.deviceReachability, 'unknown');
+  assert.equal(service.state.deviceLastSeenAt, online.testDevices[0].lastSeenAt);
+  assert.equal(status.deviceReachability, null);
 });
 
 test('multi-device admin testing isolates presence, PONGs, SMS topics, and history by allowlisted UID', async (t) => {
@@ -563,7 +576,7 @@ test('multi-device admin testing isolates presence, PONGs, SMS topics, and histo
   const cookie = await login(url);
   const { data: before } = await getStatus(url, cookie);
   assert.deepEqual(before.testDevices.map((device) => device.uid), [SECOND_DEVICE_UID]);
-  assert.equal(before.selectedDeviceUid, SECOND_DEVICE_UID);
+  assert.equal(before.selectedDeviceUid, '');
 
   await service.handleDeviceMessage(deviceTopic(DEVICE_UID), JSON.stringify({
     version: 1, type: 'device.online', event_id: randomUUID(),

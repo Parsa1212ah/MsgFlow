@@ -21,6 +21,8 @@ PASSWORD_FILE = Path("/etc/mosquitto/passwd-tls")
 BACKUP_DIR = Path("/var/lib/smsrelay-admin-device-manager")
 ADMIN_USER = "smsrelay-panel-admin"
 DEVICE_UID = re.compile(r"esp32-[0-9a-f]{12}")
+ORG_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+BINDINGS_KEY = "SMSRELAY_ADMIN_CUSTOMER_TEST_BINDINGS"
 MAX_DEVICES = 32
 MAX_REQUEST_BYTES = 4096
 RUN_UID = pwd.getpwnam("aschkan").pw_uid
@@ -71,20 +73,38 @@ def verify_device_principal(uid: str, password_text: str, acl_lines: list[str]) 
         raise ManagerError("DEVICE_ACL_NOT_READY")
 
 
-def reject_customer_owned(uids: list[str]) -> None:
-    if not uids:
-        return
-    query = "SELECT device_uid FROM app.devices WHERE device_uid = ANY(string_to_array(:'device_uids', ',')) AND organization_id IS NOT NULL AND revoked_at IS NULL"
+def parse_bindings(raw: str) -> dict[str, str]:
+    bindings = {}
+    for entry in filter(None, raw.split(",")):
+        uid, separator, organization = entry.partition("=")
+        if not separator or not DEVICE_UID.fullmatch(uid) or not ORG_ID.fullmatch(organization) or uid in bindings:
+            raise ManagerError("DEVICE_BINDINGS_INVALID")
+        bindings[uid] = organization
+    return bindings
+
+
+def device_record(uid: str) -> dict[str, object] | None:
+    query = ("SELECT json_build_object('organization',organization_id,'status',status,"
+             "'revoked',revoked_at IS NOT NULL)::text FROM app.devices WHERE device_uid=:'device_uid'")
     try:
         result = subprocess.run(
             ["runuser", "-u", "postgres", "--", "psql", "-d", "smsrelay", "-v", "ON_ERROR_STOP=1",
-             "-v", f"device_uids={','.join(uids)}", "-Atqc", query],
-            check=True, capture_output=True, text=True, timeout=5,
+             "-v", f"device_uid={uid}", "-Atq"],
+            input=query + ";\n", check=True, capture_output=True, text=True, timeout=5,
         )
+        return json.loads(result.stdout) if result.stdout.strip() else None
     except Exception as error:
         raise ManagerError("DEVICE_OWNERSHIP_CHECK_UNAVAILABLE") from error
-    if result.stdout.strip():
-        raise ManagerError("CUSTOMER_DEVICE_CANNOT_BE_FACTORY_TESTED")
+
+
+def check_binding(uid: str, bindings: dict[str, str]) -> None:
+    record = device_record(uid)
+    if uid in bindings:
+        if not record or record["organization"] != bindings[uid] or record["revoked"] or \
+                record["status"] not in {"online", "offline"}:
+            raise ManagerError("DEVICE_AUTHORIZATION_CHANGED")
+    elif record and (record["organization"] or record["revoked"] or record["status"] in {"revoked", "quarantined"}):
+        raise ManagerError("DEVICE_AUTHORIZATION_CHANGED")
 
 
 def admin_acl(uids: list[str]) -> str:
@@ -128,12 +148,21 @@ def backup_files(env_bytes: bytes, acl_bytes: bytes) -> Path:
 
 
 def apply_request(request: dict[str, object]) -> dict[str, object]:
+    if set(request) == {"action", "deviceUid"} and request.get("action") == "authorize":
+        uid = request.get("deviceUid")
+        if not isinstance(uid, str) or not DEVICE_UID.fullmatch(uid):
+            raise ManagerError("REQUEST_INVALID")
+        env = load_env()
+        if uid not in parse_uids(env.get("SMSRELAY_TEST_DEVICE_UIDS", "")):
+            raise ManagerError("DEVICE_AUTHORIZATION_CHANGED")
+        check_binding(uid, parse_bindings(env.get(BINDINGS_KEY, "")))
+        return {"ok": True}
     if set(request) != {"action", "deviceUid", "expectedUids"}:
         raise ManagerError("REQUEST_INVALID")
     action = request.get("action")
     uid = request.get("deviceUid")
     expected_uids = request.get("expectedUids")
-    if not isinstance(action, str) or action not in {"add", "remove"} or \
+    if not isinstance(action, str) or action not in {"add", "add_customer", "remove"} or \
         not isinstance(uid, str) or not DEVICE_UID.fullmatch(uid):
         raise ManagerError("REQUEST_INVALID")
     if not isinstance(expected_uids, list) or any(not isinstance(value, str) for value in expected_uids):
@@ -146,23 +175,30 @@ def apply_request(request: dict[str, object]) -> dict[str, object]:
     expected = parse_uids(",".join(expected_uids))
     if current != expected:
         raise ManagerError("DEVICE_LIST_CHANGED_RELOAD_PANEL")
-    legacy_uid = env_values.get("SMSRELAY_TEST_DEVICE_UID", "")
-    if action == "add":
-        if uid == legacy_uid:
-            raise ManagerError("CUSTOMER_DEVICE_CANNOT_BE_FACTORY_TESTED")
+    bindings = parse_bindings(env_values.get(BINDINGS_KEY, ""))
+    if not set(bindings).issubset(current):
+        raise ManagerError("DEVICE_BINDINGS_INVALID")
+    if action in {"add", "add_customer"}:
         if uid in current:
             raise ManagerError("DEVICE_ALREADY_ALLOWED")
         if len(current) >= MAX_DEVICES:
             raise ManagerError("DEVICE_ALLOWLIST_FULL")
+        if action == "add_customer":
+            record = device_record(uid)
+            if not record or not record["organization"] or record["revoked"] or record["status"] not in {"online", "offline"}:
+                raise ManagerError("CUSTOMER_DEVICE_NOT_AVAILABLE")
+            bindings[uid] = str(record["organization"])
+        else:
+            check_binding(uid, {})
         current.append(uid)
     else:
         if uid not in current:
             raise ManagerError("DEVICE_NOT_ALLOWED")
         current.remove(uid)
+        bindings.pop(uid, None)
 
     acl_lines = ACL_FILE.read_text(encoding="utf-8").splitlines()
     password_text = PASSWORD_FILE.read_text(encoding="utf-8")
-    reject_customer_owned(current)
     for factory_uid in current:
         verify_device_principal(factory_uid, password_text, acl_lines)
 
@@ -174,6 +210,14 @@ def apply_request(request: dict[str, object]) -> dict[str, object]:
     if len(matches) != 1:
         raise ManagerError("ALLOWLIST_SETTING_NOT_UNIQUE")
     env_lines[matches[0]] = f"SMSRELAY_TEST_DEVICE_UIDS={','.join(current)}"
+    binding_lines = [index for index, line in enumerate(env_lines) if line.startswith(BINDINGS_KEY + "=")]
+    if len(binding_lines) > 1:
+        raise ManagerError("DEVICE_BINDINGS_INVALID")
+    binding_value = BINDINGS_KEY + "=" + ",".join(f"{key}={value}" for key, value in bindings.items())
+    if binding_lines:
+        env_lines[binding_lines[0]] = binding_value
+    else:
+        env_lines.append(binding_value)
     new_acl = replace_user_block(ACL_FILE.read_text(encoding="utf-8"), ADMIN_USER, admin_acl(current))
     try:
         write_existing(ACL_FILE, new_acl.encode("utf-8"))
@@ -190,7 +234,7 @@ def apply_request(request: dict[str, object]) -> dict[str, object]:
             check=False, timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         raise ManagerError("DEVICE_ACL_UPDATE_FAILED") from error
-    return {"ok": True, "testDeviceUids": current}
+    return {"ok": True, "testDeviceUids": current, "customerTestDeviceUids": list(bindings)}
 
 
 def respond(connection: socket.socket, payload: dict[str, object]) -> None:
