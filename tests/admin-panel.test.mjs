@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { configFromEnv, createAdminServer, makePasswordHash, validateSmsMessage } from '../web/admin-server.mjs';
+import { configFromEnv, createAdminServer, makePasswordHash, normalizeTestDestination, validateSmsMessage } from '../web/admin-server.mjs';
 import { MqttWssClient } from '../web/mqtt-wss-client.mjs';
 
 const ORIGIN = 'https://smsrelay.ir';
@@ -26,6 +26,15 @@ test('admin SMS message validation follows the ESP32 bounded UCS-2 policy', () =
   assert.throws(() => validateSmsMessage('😀'), /SMS_MESSAGE_UNSUPPORTED_CHARACTER/);
   assert.throws(() => validateSmsMessage('\u0000'), /SMS_MESSAGE_INVALID_CONTROL/);
   assert.throws(() => validateSmsMessage('a'.repeat(513)), /SMS_MESSAGE_TOO_LARGE/);
+});
+
+test('test destination accepts supported Iranian mobile forms only', () => {
+  for (const number of ['09332926862', '989332926862', '+989332926862', '00989332926862', '۰۹۳۳۲۹۲۶۸۶۲']) {
+    assert.equal(normalizeTestDestination(number), '+989332926862');
+  }
+  for (const number of ['', '+12025550123', '0933292686', '09332926862;AT', null]) {
+    assert.equal(normalizeTestDestination(number), null);
+  }
 });
 
 test('an explicit admin test-device list is authoritative, validates exact IDs, and can be empty', () => {
@@ -235,7 +244,12 @@ test('queue expiry and changed device/recipient prevent delayed sends', async (t
   assert.equal(publishes.length, 0);
   attempt.status = 'waiting_device';
   attempt.queueExpiresAt = new Date(Date.now() + 60_000).toISOString();
+  // The target is bound to the queued request. A later edit to the default
+  // cannot redirect it, while a changed persisted target invalidates it.
   service.config = { ...service.config, destination: '+989123456789' };
+  await service.pumpQueue();
+  assert.equal(attempt.status, 'waiting_device');
+  attempt.destination = '+989123456789';
   await service.pumpQueue();
   assert.equal(attempt.status, 'cancelled');
   assert.equal(publishes.length, 0);
@@ -265,6 +279,28 @@ async function getStatus(url, cookie) {
   const response = await fetch(`${url}/api/admin/status`, { headers: { cookie } });
   return { response, data: await response.json() };
 }
+
+test('site device setting persists and a queued test keeps its own destination', async (t) => {
+  const { service, url, publishes } = await setup(t);
+  const cookie = await login(url);
+  const { data: status } = await getStatus(url, cookie);
+  const headers = { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' };
+  const save = await fetch(`${url}/api/admin/site-device`, { method: 'POST', headers,
+    body: JSON.stringify({ deviceUid: DEVICE_UID }) });
+  assert.equal(save.status, 200);
+  assert.equal((await getStatus(url, cookie)).data.siteDeviceUid, DEVICE_UID);
+  assert.equal(createAdminServer({ config: service.config }).state.siteDeviceUid, DEVICE_UID);
+  const requestId = randomUUID();
+  const send = await fetch(`${url}/api/admin/test`, { method: 'POST', headers,
+    body: JSON.stringify({ requestId, deviceUid: DEVICE_UID, to: '09123456789', message: 'آزمون', confirm: true }) });
+  assert.equal(send.status, 202);
+  assert.equal(publishes.find((item) => item.payload.type === 'sms.send').payload.to, '+989123456789');
+  const conflict = await fetch(`${url}/api/admin/test`, { method: 'POST', headers,
+    body: JSON.stringify({ requestId, deviceUid: DEVICE_UID, to: '09332926862', message: 'آزمون', confirm: true }) });
+  assert.equal(conflict.status, 409);
+  assert.equal(publishes.filter((item) => item.payload.type === 'sms.send').length, 1);
+  assert.equal((await getStatus(url, cookie)).data.attempts.at(-1).destination, undefined);
+});
 
 test('admin test endpoint authenticates and creates distinct firmware-compatible attempts', async (t) => {
   const { service, url, publishes } = await setup(t);

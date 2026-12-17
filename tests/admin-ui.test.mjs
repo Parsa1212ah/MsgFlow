@@ -21,7 +21,7 @@ async function setup(language = 'fa') {
   const state = {
     status: { csrfToken: 'test-csrf', brokerConnected: false, canSubmit: true, hasUnknownAttempts: false,
       deviceReachability: null, testDevices: [{ uid: 'esp32-ec94cb6d7380', reachability: 'unknown' }],
-      attempts: [], destination: '+989••••000', message: 'تست', job: null },
+      attempts: [], destination: '+989••••000', testDestination: '+989332926862', message: 'تست', job: null },
     statusError: false,
     statusCode: 200,
     submit: async () => ({ status: 202, data: { id: 'test', status: 'broker_accepted' } }),
@@ -100,6 +100,7 @@ async function setup(language = 'fa') {
       }
       elements.get('#admin-send-confirm').checked = true;
       elements.get('#admin-message').value = state.status.message;
+      elements.get('#admin-recipient').value = state.status.testDestination;
       elements.get('#admin-send-confirm').events.change();
     },
     async toggleLanguage() { click({ target: { closest: () => toggle } }); await settle(); },

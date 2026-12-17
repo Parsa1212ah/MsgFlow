@@ -26,6 +26,25 @@ The status card stays hidden until a device is selected. Removing a UID from
 `/admin` revokes the admin panel's topic access and leaves customer ownership
 and the device's separate ACL unchanged.
 
+The **Site SMS device** selector persists an administrator-selected UID in the
+private admin state file. It accepts an authorized test device and verifies its
+current ownership binding. Removing that device clears the selection. This is
+the stored default for a future site-originated SMS workflow. No automatic
+site notifications are currently dispatched through this setting.
+
+The test form accepts an editable Iranian mobile number in `09`, `98`, `+98`,
+or `0098` form and normalizes it to E.164. Each request stores its exact
+destination privately with its device UID and message. A queued request keeps
+that destination through reconnects. A request ID reused with a different
+destination is rejected. Public status does not expose attempt recipients.
+
+The admin server and browser files were updated on 2026-12-17 with a backup at
+`/root/smsrelay-admin-ui-backup-1797533802`. The running service returned 401
+for unauthenticated status and 200 for the admin page. Authenticated checks
+confirmed one test device, rejection of an invalid site UID, and persistence
+of `esp32-ec94cb6d7380` as the site default. The send attempt count did not
+change. The 71 Node tests passed locally. No live SMS was sent in this update.
+
 The older `SMSRELAY_TEST_DEVICE_UID` setting remains required for mapping
 legacy history entries that have no stored UID. It is not automatically added
 to an explicit `SMSRELAY_TEST_DEVICE_UIDS` list. The installer initializes the
@@ -107,9 +126,8 @@ change DNS, the reverse proxy, TLS termination, or the ESP32's WSS connection.
 - The server connects to the broker over `ws://127.0.0.1:9001/mqtt`, a listener
   bound to loopback on this same host. The ESP32 continues to use
   `wss://mqtt.smsrelay.ir/mqtt` with TLS.
-- The admin tool keeps a durable history of unique send attempts. The recipient
-  remains fixed in server configuration; an authenticated administrator may
-  edit the SMS message in the form. The message is validated to 512 UTF-8 bytes
+- The admin tool keeps a durable history of unique send attempts. An authenticated
+  administrator may edit the recipient and SMS message in the form. The message is validated to 512 UTF-8 bytes
   and the ESP32 PDU encoder's BMP/UCS-2 limits before publication. A repeated
   HTTP request ID returns its saved attempt without another MQTT publish. An
   uncertain result is never automatically retried; a new attempt requires a

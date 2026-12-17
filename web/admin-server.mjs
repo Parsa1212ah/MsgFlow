@@ -70,6 +70,17 @@ export function validateSmsMessage(message) {
   return message;
 }
 
+export function normalizeTestDestination(value) {
+  if (typeof value !== 'string') return null;
+  const digits = value.trim().replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  if (/^09\d{9}$/.test(digits)) return `+98${digits.slice(1)}`;
+  if (/^989\d{9}$/.test(digits)) return `+${digits}`;
+  if (/^\+989\d{9}$/.test(digits)) return digits;
+  if (/^00989\d{9}$/.test(digits)) return `+${digits.slice(2)}`;
+  return null;
+}
+
 function decodeFixedBase64(value, bytes, key) {
   const decoded = Buffer.from(value, 'base64');
   if (decoded.length !== bytes || decoded.toString('base64') !== value) {
@@ -233,7 +244,7 @@ async function proxyCustomerApi(request, response, url) {
 }
 
 function initialState() {
-  return { version: 2, attempts: [], deviceLastSeenAt: null, deviceLastSeenAtByUid: {} };
+  return { version: 2, attempts: [], deviceLastSeenAt: null, deviceLastSeenAtByUid: {}, siteDeviceUid: '' };
 }
 
 function persistState(path, state) {
@@ -279,6 +290,8 @@ function readState(path) {
   }
   if (state?.version !== 2 || !Array.isArray(state.attempts) ||
       state.attempts.length > MAX_ATTEMPT_HISTORY ||
+      !(state.siteDeviceUid === undefined || state.siteDeviceUid === '' ||
+        (typeof state.siteDeviceUid === 'string' && FACTORY_DEVICE_UID.test(state.siteDeviceUid))) ||
       !(state.deviceLastSeenAt === null || Number.isFinite(Date.parse(state.deviceLastSeenAt))) ||
       !(state.deviceLastSeenAtByUid === undefined || (state.deviceLastSeenAtByUid &&
         typeof state.deviceLastSeenAtByUid === 'object' && !Array.isArray(state.deviceLastSeenAtByUid) &&
@@ -467,14 +480,15 @@ export class SmsRelayAdminService {
     persistState(this.config.stateFile, this.state);
   }
 
-  targetHash(deviceUid) {
-    return createHash('sha256').update(`${deviceUid}\n${this.config.destination}`).digest('hex');
+  targetHash(deviceUid, destination = this.config.destination) {
+    return createHash('sha256').update(`${deviceUid}\n${destination}`).digest('hex');
   }
 
   expireWaiting(attempt) {
     if (attempt.status !== 'waiting_device') return true;
     const expired = Date.parse(attempt.queueExpiresAt) <= Date.now();
-    const changedTarget = attempt.targetHash !== this.targetHash(attempt.deviceUid || this.config.deviceUid) ||
+    const destination = /^\+989\d{9}$/.test(attempt.destination) ? attempt.destination : this.config.destination;
+    const changedTarget = attempt.targetHash !== this.targetHash(attempt.deviceUid || this.config.deviceUid, destination) ||
       !this.config.testDeviceUids.includes(attempt.deviceUid || this.config.deviceUid);
     if (!expired && !changedTarget) return false;
     attempt.status = expired ? 'expired' : 'cancelled';
@@ -552,7 +566,8 @@ export class SmsRelayAdminService {
     try {
       await mqtt.client.publishQos1(commandTopic(deviceUid), JSON.stringify({
         version: 1, command_id: attempt.id, type: 'sms.send',
-        to: this.config.destination, text: attempt.message,
+        to: /^\+989\d{9}$/.test(attempt.destination) ? attempt.destination : this.config.destination,
+        text: attempt.message,
         expires_at: Math.floor(Date.now() / 1000) + 240,
       }));
       if (attempt.status === 'queued') {
@@ -631,10 +646,12 @@ export class SmsRelayAdminService {
       brokerConnected: mqtt.ready === true,
       deviceUid: '',
       selectedDeviceUid: '',
+      siteDeviceUid: this.state.siteDeviceUid || '',
       testDevices,
       deviceReachability: null,
       deviceLastSeenAt: null,
       destination: maskPhone(this.config.destination),
+      testDestination: this.config.destination,
       message: latest?.message || this.config.message,
       canSubmit: !this.state.attempts.some((attempt) => ACTIVE_STATUSES.has(attempt.status)) &&
         unresolvedAttempts(this.state).length < MAX_UNRESOLVED_ATTEMPTS &&
@@ -695,6 +712,10 @@ export class SmsRelayAdminService {
       }
       this.config.testDeviceUids = [...managed.testDeviceUids];
       this.config.customerTestDeviceUids = [...managed.customerTestDeviceUids];
+      if (this.state.siteDeviceUid && !this.config.testDeviceUids.includes(this.state.siteDeviceUid)) {
+        this.state.siteDeviceUid = '';
+        this.save();
+      }
       this.probe = null;
       await this.reconfigureBroker();
       return { status: 200, testDeviceUids: [...this.config.testDeviceUids] };
@@ -780,6 +801,34 @@ export class SmsRelayAdminService {
       return;
     }
 
+    if (path === '/api/admin/site-device' && request.method === 'POST') {
+      if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
+      if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {
+        json(response, 403, { error: 'CSRF_REJECTED' }); return;
+      }
+      if (!request.headers['content-type']?.startsWith('application/json')) {
+        json(response, 415, { error: 'JSON_REQUIRED' }); return;
+      }
+      let body;
+      try { body = await readJson(request); }
+      catch { json(response, 400, { error: 'INVALID_JSON' }); return; }
+      if (!body || Object.keys(body).length !== 1 || typeof body.deviceUid !== 'string' ||
+          (body.deviceUid && (!FACTORY_DEVICE_UID.test(body.deviceUid) ||
+            !this.config.testDeviceUids.includes(body.deviceUid)))) {
+        json(response, 400, { error: 'SITE_DEVICE_NOT_AVAILABLE' }); return;
+      }
+      if (body.deviceUid) {
+        const authorization = await this.manageFactoryDevice?.({ action: 'authorize', deviceUid: body.deviceUid });
+        if (!authorization?.ok) { json(response, 409, { error: 'DEVICE_AUTHORIZATION_CHANGED' }); return; }
+      }
+      const previous = this.state.siteDeviceUid || '';
+      this.state.siteDeviceUid = body.deviceUid;
+      try { this.save(); }
+      catch { this.state.siteDeviceUid = previous; json(response, 503, { error: 'SITE_DEVICE_SAVE_FAILED' }); return; }
+      json(response, 200, { ok: true, siteDeviceUid: body.deviceUid });
+      return;
+    }
+
     if (path === '/api/admin/test-devices' && request.method === 'POST') {
       if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
       if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {
@@ -844,10 +893,13 @@ export class SmsRelayAdminService {
         json(response, status, { error: error.message });
         return;
       }
+      const destination = body?.to === undefined ? this.config.destination : normalizeTestDestination(body.to);
+      if (!destination) { json(response, 400, { error: 'INVALID_TEST_DESTINATION' }); return; }
       const repeatedRequest = this.state.attempts.find((attempt) => attempt.requestId === body.requestId);
       if (repeatedRequest) {
         if (repeatedRequest.message !== message ||
-            (repeatedRequest.deviceUid || this.config.deviceUid) !== deviceUid) {
+            (repeatedRequest.deviceUid || this.config.deviceUid) !== deviceUid ||
+            (/^\+989\d{9}$/.test(repeatedRequest.destination) ? repeatedRequest.destination : this.config.destination) !== destination) {
           json(response, 409, { error: 'REQUEST_ID_CONFLICT' }); return;
         }
         json(response, 202, { id: repeatedRequest.id, status: repeatedRequest.status, idempotent: true });
@@ -871,10 +923,10 @@ export class SmsRelayAdminService {
       const now = new Date().toISOString();
       const attempt = {
         id: randomUUID(), requestId: body.requestId, deviceUid, status: 'waiting_device',
-        destination: maskPhone(this.config.destination), message,
+        destination, message,
         createdAt: now, updatedAt: now, receiptVerified: false, resultEventId: null,
         queueExpiresAt: new Date(Date.now() + QUEUE_TTL_MS).toISOString(),
-        targetHash: this.targetHash(deviceUid),
+        targetHash: this.targetHash(deviceUid, destination),
       };
       this.state.attempts.push(attempt);
       try { this.save(); }
