@@ -259,3 +259,18 @@ with no automatic retry. See the [incident record](../../docs/progress.md#2026-1
 For future maintenance, prevent new submissions before checking/draining active
 work, keep that exclusion until flashing and deployment end, and abort the whole
 sequence if any active-request guard fails. A status snapshot is not a lock.
+## Device ownership check service fix — 2026-12-17
+
+On the deployed host, the explicitly configured root service identity left the
+manager without `CAP_SETUID` under `NoNewPrivileges`. Customer-device ownership
+checks consequently returned `DEVICE_OWNERSHIP_CHECK_UNAVAILABLE`. The system
+unit now uses the default root identity and retains its other restrictions.
+The read-only PostgreSQL query runs directly as `postgres` with cleared
+supplementary groups, a minimal environment, and a five-second timeout.
+Failures log only a bounded category and exit code.
+
+The authenticated admin add-customer operation and subsequent authorization
+check were verified for the existing customer device. Ownership was retained.
+The panel reported the device offline based on its last heartbeat. No SMS
+command was issued during this verification. Run the isolated lookup tests with
+`python -m unittest discover -s tests -p test_device_manager.py` from the root.

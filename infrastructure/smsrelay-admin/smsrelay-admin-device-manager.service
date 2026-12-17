@@ -5,8 +5,8 @@ Requires=mosquitto.service
 
 [Service]
 Type=simple
-User=root
-Group=root
+# The system service runs as root by default. Keep the default identity so
+# the sandbox retains the ability to drop to postgres for the read-only check.
 ExecStart=/usr/bin/python3 -I /usr/local/sbin/smsrelay-admin-device-manager.py
 Restart=on-failure
 RestartSec=2

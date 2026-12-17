@@ -11,6 +11,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -84,16 +85,30 @@ def parse_bindings(raw: str) -> dict[str, str]:
 
 
 def device_record(uid: str) -> dict[str, object] | None:
+    if not DEVICE_UID.fullmatch(uid):
+        raise ManagerError("DEVICE_UID_INVALID")
     query = ("SELECT json_build_object('organization',organization_id,'status',status,"
              "'revoked',revoked_at IS NOT NULL)::text FROM app.devices WHERE device_uid=:'device_uid'")
     try:
+        postgres = pwd.getpwnam("postgres")
         result = subprocess.run(
-            ["runuser", "-u", "postgres", "--", "psql", "-d", "smsrelay", "-v", "ON_ERROR_STOP=1",
+            ["/usr/bin/psql", "-X", "-d", "smsrelay", "-v", "ON_ERROR_STOP=1",
              "-v", f"device_uid={uid}", "-Atq"],
-            input=query + ";\n", check=True, capture_output=True, text=True, timeout=5,
+            input=query + ";\n", check=True, capture_output=True, text=True, timeout=5, cwd="/",
+            user=postgres.pw_uid, group=postgres.pw_gid, extra_groups=[],
+            env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/var/lib/postgresql"},
         )
         return json.loads(result.stdout) if result.stdout.strip() else None
     except Exception as error:
+        # Never log SQL, process output, device identities or credentials.
+        detail = ""
+        if isinstance(error, subprocess.CalledProcessError):
+            stderr = (error.stderr or "").lower()
+            categories = ("permission denied", "peer authentication failed", "no such file or directory",
+                          "connection refused", "syntax error", "could not connect", "does not exist")
+            category = next((name.replace(" ", "_") for name in categories if name in stderr), "other")
+            detail = f" exit={error.returncode} category={category}"
+        print(f"device_ownership_check_failed type={type(error).__name__}{detail}", file=sys.stderr, flush=True)
         raise ManagerError("DEVICE_OWNERSHIP_CHECK_UNAVAILABLE") from error
 
 

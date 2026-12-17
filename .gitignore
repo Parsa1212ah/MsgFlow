@@ -38,3 +38,5 @@ web/.admin-credentials.txt
 web/.local-customer-data.json
 web/.local-customer-data.json.*
 firmware/esp32/managed_components/
+__pycache__/
+*.py[cod]
