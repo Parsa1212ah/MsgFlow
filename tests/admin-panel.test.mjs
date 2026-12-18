@@ -280,6 +280,26 @@ async function getStatus(url, cookie) {
   return { response, data: await response.json() };
 }
 
+test('admin device name is validated, persisted, editable and separate from UID', async (t) => {
+  const { service, url } = await setup(t);
+  const cookie = await login(url);
+  const status = (await getStatus(url, cookie)).data;
+  const headers = { origin: ORIGIN, cookie, 'x-csrf-token': status.csrfToken, 'content-type': 'application/json' };
+  const save = (deviceUid, name) => fetch(`${url}/api/admin/device-name`, {
+    method: 'POST', headers, body: JSON.stringify({ deviceUid, name }),
+  });
+  assert.equal((await save(DEVICE_UID, 'دستگاه دفتر')).status, 200);
+  assert.equal((await getStatus(url, cookie)).data.testDevices[0].name, 'دستگاه دفتر');
+  assert.equal(createAdminServer({ config: service.config }).state.deviceNames[DEVICE_UID], 'دستگاه دفتر');
+  assert.equal((await save(DEVICE_UID, 'دستگاه خانه')).status, 200);
+  assert.equal((await getStatus(url, cookie)).data.testDevices[0].name, 'دستگاه خانه');
+  assert.equal((await save(DEVICE_UID, '<script>')).status, 400);
+  assert.equal((await save('esp32-000000000000', 'غیرمجاز')).status, 400);
+  assert.equal((await getStatus(url, cookie)).data.testDevices[0].uid, DEVICE_UID);
+  assert.equal((await save(DEVICE_UID, '')).status, 200);
+  assert.equal((await getStatus(url, cookie)).data.testDevices[0].name, '');
+});
+
 test('site device setting persists and a queued test keeps its own destination', async (t) => {
   const { service, url, publishes } = await setup(t);
   const cookie = await login(url);

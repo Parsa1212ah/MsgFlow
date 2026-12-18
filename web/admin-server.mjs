@@ -244,7 +244,12 @@ async function proxyCustomerApi(request, response, url) {
 }
 
 function initialState() {
-  return { version: 2, attempts: [], deviceLastSeenAt: null, deviceLastSeenAtByUid: {}, siteDeviceUid: '' };
+  return { version: 2, attempts: [], deviceLastSeenAt: null, deviceLastSeenAtByUid: {}, siteDeviceUid: '', deviceNames: {} };
+}
+
+function validDeviceName(name) {
+  return typeof name === 'string' && name.trim() === name && name.length >= 1 &&
+    [...name].length <= 48 && !/[\u0000-\u001f\u007f<>]/u.test(name);
 }
 
 function persistState(path, state) {
@@ -292,6 +297,10 @@ function readState(path) {
       state.attempts.length > MAX_ATTEMPT_HISTORY ||
       !(state.siteDeviceUid === undefined || state.siteDeviceUid === '' ||
         (typeof state.siteDeviceUid === 'string' && FACTORY_DEVICE_UID.test(state.siteDeviceUid))) ||
+      !(state.deviceNames === undefined || (state.deviceNames &&
+        typeof state.deviceNames === 'object' && !Array.isArray(state.deviceNames) &&
+        Object.keys(state.deviceNames).length <= 32 &&
+        Object.entries(state.deviceNames).every(([uid, name]) => FACTORY_DEVICE_UID.test(uid) && validDeviceName(name)))) ||
       !(state.deviceLastSeenAt === null || Number.isFinite(Date.parse(state.deviceLastSeenAt))) ||
       !(state.deviceLastSeenAtByUid === undefined || (state.deviceLastSeenAtByUid &&
         typeof state.deviceLastSeenAtByUid === 'object' && !Array.isArray(state.deviceLastSeenAtByUid) &&
@@ -635,6 +644,7 @@ export class SmsRelayAdminService {
       const deviceLastSeen = lastSeenAt ? Date.parse(lastSeenAt) : NaN;
       return {
         uid,
+        name: this.state.deviceNames?.[uid] || '',
         customerTest: (this.config.customerTestDeviceUids || []).includes(uid),
         lastSeenAt,
         reachability: Number.isFinite(deviceLastSeen)
@@ -712,6 +722,10 @@ export class SmsRelayAdminService {
       }
       this.config.testDeviceUids = [...managed.testDeviceUids];
       this.config.customerTestDeviceUids = [...managed.customerTestDeviceUids];
+      if (action === 'remove' && this.state.deviceNames?.[deviceUid]) {
+        delete this.state.deviceNames[deviceUid];
+        this.save();
+      }
       if (this.state.siteDeviceUid && !this.config.testDeviceUids.includes(this.state.siteDeviceUid)) {
         this.state.siteDeviceUid = '';
         this.save();
@@ -826,6 +840,32 @@ export class SmsRelayAdminService {
       try { this.save(); }
       catch { this.state.siteDeviceUid = previous; json(response, 503, { error: 'SITE_DEVICE_SAVE_FAILED' }); return; }
       json(response, 200, { ok: true, siteDeviceUid: body.deviceUid });
+      return;
+    }
+
+    if (path === '/api/admin/device-name' && request.method === 'POST') {
+      if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
+      if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {
+        json(response, 403, { error: 'CSRF_REJECTED' }); return;
+      }
+      if (!request.headers['content-type']?.startsWith('application/json')) {
+        json(response, 415, { error: 'JSON_REQUIRED' }); return;
+      }
+      let body;
+      try { body = await readJson(request); }
+      catch { json(response, 400, { error: 'INVALID_JSON' }); return; }
+      if (!body || Object.keys(body).length !== 2 || typeof body.deviceUid !== 'string' ||
+          !this.config.testDeviceUids.includes(body.deviceUid) || typeof body.name !== 'string' ||
+          (body.name !== '' && !validDeviceName(body.name))) {
+        json(response, 400, { error: 'INVALID_DEVICE_NAME' }); return;
+      }
+      const previous = { ...(this.state.deviceNames || {}) };
+      this.state.deviceNames = { ...previous };
+      if (body.name) this.state.deviceNames[body.deviceUid] = body.name;
+      else delete this.state.deviceNames[body.deviceUid];
+      try { this.save(); }
+      catch { this.state.deviceNames = previous; json(response, 503, { error: 'DEVICE_NAME_SAVE_FAILED' }); return; }
+      json(response, 200, { ok: true, deviceUid: body.deviceUid, name: body.name });
       return;
     }
 

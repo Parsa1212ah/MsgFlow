@@ -2,6 +2,15 @@
 
 ## Admin workspace redesign
 
+Each authorized test device can now have an optional display name. Enter it
+while adding the device, or edit and save it from the Devices section later.
+Names are stored in the private admin state file, returned only by the
+authenticated admin status API, and shown beside the immutable UID in the
+device selectors and list. Changing a name does not change ownership, MQTT
+identity, ACLs, or SMS routing. Removing a test device removes its saved name.
+Names are limited to 48 characters and exclude control characters and HTML
+angle brackets. An empty name clears the label and falls back to the UID.
+
 The local admin UI now separates sending, authorized devices, history, and site
 settings. History has text search, status filtering, and pagination over the
 latest 50 attempts. The send form validates the recipient and UTF-8 message

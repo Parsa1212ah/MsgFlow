@@ -21,6 +21,7 @@ const translations = {
     testDevice: 'دستگاه فرستنده', noTestDevices: 'هنوز دستگاهی برای آزمون مجاز نشده است. شناسه را در بخش افزودن وارد کنید.', deviceContact: 'آخرین ارتباط', deviceNeverSeen: 'هنوز ارتباطی ثبت نشده', targetDevice: 'دستگاه انتخاب‌شده', deviceStatusNote: 'برای دیدن وضعیت و آزمون، یک دستگاه انتخاب کنید. پیامک از سیم‌کارت همان دستگاه فرستاده می‌شود.',
     manageDevices: 'دستگاه‌های مجاز', factoryDeviceNote: 'دستگاه باید اعتبارنامه و دسترسی MQTT اختصاصی داشته باشد. برای دستگاه مشتری، اجازهٔ مالک را علامت بزنید. مالکیت دستگاه حفظ می‌شود.',
     deviceUidLabel: 'شناسهٔ دستگاه (UID)', deviceUidPlaceholder: 'esp32-0123456789ab', addDevice: 'افزودن دستگاه', removeDevice: 'حذف از آزمون',
+    deviceName: 'نام دستگاه', deviceNamePlaceholder: 'مثلاً دستگاه دفتر', saveDeviceName: 'ذخیره نام', deviceNameSaved: 'نام دستگاه ذخیره شد.', invalidDeviceName: 'نام باید بین ۱ تا ۴۸ نویسه باشد و نویسهٔ کنترلی نداشته باشد.',
     deviceAddSuccess: 'دستگاه اضافه شد. برای آزمون آن را از فهرست دستگاه‌ها انتخاب کنید.', deviceRemoveSuccess: 'دستگاه از دسترسی آزمون حذف شد.',
     selectDevice: 'یک دستگاه انتخاب کنید', customerTest: 'آزمون دستگاه مشتری',
     customerTestConsent: 'با اجازهٔ مالک، آزمون مدیریتی این دستگاه ثبت‌شده را فعال می‌کنم.',
@@ -83,6 +84,7 @@ const translations = {
     testDevice: 'Sending device', noTestDevices: 'No device is approved for testing yet. Enter its UID in the add section.', deviceContact: 'Last contact', deviceNeverSeen: 'No contact recorded yet', targetDevice: 'Selected device', deviceStatusNote: 'Select a device to see its status and test it. Each SMS uses the selected device SIM.',
     manageDevices: 'Authorized devices', factoryDeviceNote: 'The device needs its own MQTT credential and access rules. For a customer device, confirm the owner’s permission. Ownership remains unchanged.',
     deviceUidLabel: 'Device ID (UID)', deviceUidPlaceholder: 'esp32-0123456789ab', addDevice: 'Add device', removeDevice: 'Remove from testing',
+    deviceName: 'Device name', deviceNamePlaceholder: 'For example, Office device', saveDeviceName: 'Save name', deviceNameSaved: 'Device name saved.', invalidDeviceName: 'Use 1 to 48 characters without control characters.',
     deviceAddSuccess: 'Device added. Select it from the device list to test it.', deviceRemoveSuccess: 'Device removed from test access.',
     selectDevice: 'Select a device', customerTest: 'Customer device test',
     customerTestConsent: 'I have the owner’s permission to enable administrative testing for this registered device.',
@@ -171,6 +173,7 @@ document.addEventListener('click', (event) => {
   const draft = document.querySelector('#admin-message')?.value;
   const recipientDraft = document.querySelector('#admin-recipient')?.value;
   const deviceUidDraft = document.querySelector('#admin-add-device-uid')?.value;
+  const deviceNameDraft = document.querySelector('#admin-add-device-name')?.value;
   language = language === 'fa' ? 'en' : 'fa';
   localStorage.setItem('smsrelay-admin-lang', language);
   document.documentElement.lang = language;
@@ -182,6 +185,8 @@ document.addEventListener('click', (event) => {
     if (recipient && recipientDraft !== undefined) recipient.value = recipientDraft;
     const deviceUid = document.querySelector('#admin-add-device-uid');
     if (deviceUid && deviceUidDraft !== undefined) deviceUid.value = deviceUidDraft;
+    const deviceName = document.querySelector('#admin-add-device-name');
+    if (deviceName && deviceNameDraft !== undefined) deviceName.value = deviceNameDraft;
     updateSendButton();
   });
 });
@@ -362,7 +367,7 @@ function renderDashboard(status) {
         </section>
         <section id="admin-panel-devices" hidden aria-labelledby="admin-nav-devices">
           <div class="admin-card admin-device-management"><h2>${t('manageDevices')}</h2><ul id="admin-factory-device-list" class="admin-factory-device-list"></ul></div>
-          <section class="admin-card admin-device-management" aria-labelledby="admin-device-management-title"><h2 id="admin-device-management-title">${t('addDevice')}</h2><p class="admin-muted">${t('addDeviceNote')}</p><form id="admin-add-device-form" class="admin-device-add-form"><label>${t('deviceUidLabel')}<input id="admin-add-device-uid" name="deviceUid" type="text" dir="ltr" placeholder="${t('deviceUidPlaceholder')}" pattern="esp32-[0-9a-f]{12}" minlength="18" maxlength="18" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><label class="admin-check admin-customer-consent"><input name="customerTest" type="checkbox"><span>${t('customerTestConsent')}</span></label><button id="admin-add-device" class="btn" type="submit">${t('addDevice')}</button></form><p id="admin-device-management-status" class="admin-action-status" role="status" aria-live="polite"></p></section>
+          <section class="admin-card admin-device-management" aria-labelledby="admin-device-management-title"><h2 id="admin-device-management-title">${t('addDevice')}</h2><p class="admin-muted">${t('addDeviceNote')}</p><form id="admin-add-device-form" class="admin-device-add-form"><label>${t('deviceUidLabel')}<input id="admin-add-device-uid" name="deviceUid" type="text" dir="ltr" placeholder="${t('deviceUidPlaceholder')}" pattern="esp32-[0-9a-f]{12}" minlength="18" maxlength="18" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><label>${t('deviceName')}<input id="admin-add-device-name" name="deviceName" type="text" maxlength="48" placeholder="${t('deviceNamePlaceholder')}" autocomplete="off"></label><label class="admin-check admin-customer-consent"><input name="customerTest" type="checkbox"><span>${t('customerTestConsent')}</span></label><button id="admin-add-device" class="btn" type="submit">${t('addDevice')}</button></form><p id="admin-device-management-status" class="admin-action-status" role="status" aria-live="polite"></p></section>
         </section>
         <section id="admin-panel-settings" hidden aria-labelledby="admin-nav-settings">
           <section class="admin-card admin-device-management" aria-labelledby="admin-site-device-title"><h2 id="admin-site-device-title">${t('siteDeviceTitle')}</h2><p class="admin-muted">${t('settingsNote')}</p><form id="admin-site-device-form" class="admin-device-add-form"><label>${t('deviceUidLabel')}<select id="admin-site-device-select"><option value="">${t('noSiteDevice')}</option></select></label><button class="btn" type="submit">${t('siteDeviceSave')}</button></form><p id="admin-site-device-status" class="admin-action-status" role="status" aria-live="polite"></p><div class="admin-settings-note"><span>${t('savedDevice')}</span><code id="admin-saved-site-device" dir="ltr"></code><small>${t('automaticPending')}</small></div></section>
@@ -390,6 +395,8 @@ function renderDashboard(status) {
   document.querySelector('#admin-add-device-form').addEventListener('submit', addFactoryDevice);
   document.querySelector('#admin-site-device-form').addEventListener('submit', saveSiteDevice);
   document.querySelector('#admin-factory-device-list').addEventListener('click', (event) => {
+    const save = event.target.closest('[data-save-device-name]');
+    if (save) { void saveDeviceName(save.dataset.saveDeviceName); return; }
     const button = event.target.closest('[data-remove-device]');
     if (button) void removeFactoryDevice(button.dataset.removeDevice);
   });
@@ -416,6 +423,7 @@ function updateDashboardStatus(status) {
   const lastSeen = document.querySelector('#admin-device-last-seen');
   const selector = document.querySelector('#admin-device-select');
   const devices = status.testDevices || [];
+  const displayName = (item) => item.name ? `${item.name} · ${item.uid}` : item.uid;
   document.querySelector('#admin-metric-devices').textContent = new Intl.NumberFormat(language).format(devices.length);
   document.querySelector('#admin-metric-online').textContent = new Intl.NumberFormat(language).format(devices.filter((item) => item.reachability === 'online').length);
   document.querySelector('#admin-metric-attempts').textContent = new Intl.NumberFormat(language).format(status.attemptCount ?? status.attempts?.length ?? 0);
@@ -423,21 +431,21 @@ function updateDashboardStatus(status) {
   const siteSelector = document.querySelector('#admin-site-device-select');
   if (siteSelector) {
     const options = `<option value="">${escapeHtml(t('noSiteDevice'))}</option>` +
-      devices.map((item) => `<option value="${escapeAttribute(item.uid)}">${escapeHtml(item.uid)}</option>`).join('');
+      devices.map((item) => `<option value="${escapeAttribute(item.uid)}">${escapeHtml(displayName(item))}</option>`).join('');
     if (siteSelector.innerHTML !== options) siteSelector.innerHTML = options;
     siteSelector.value = siteDeviceDraft ?? status.siteDeviceUid ?? '';
   }
   if (!devices.some((item) => item.uid === selectedTestDeviceUid)) selectedTestDeviceUid = '';
   if (selector) {
-    const options = `<option value="">${escapeHtml(t('selectDevice'))}</option>` + devices.map((item) => `<option value="${escapeAttribute(item.uid)}">${escapeHtml(item.uid)}${item.customerTest ? ' · ' + escapeHtml(t('customerTest')) : ''}</option>`).join('');
+    const options = `<option value="">${escapeHtml(t('selectDevice'))}</option>` + devices.map((item) => `<option value="${escapeAttribute(item.uid)}">${escapeHtml(displayName(item))}${item.customerTest ? ' · ' + escapeHtml(t('customerTest')) : ''}</option>`).join('');
     if (selector.innerHTML !== options) selector.innerHTML = options;
     selector.value = selectedTestDeviceUid;
     selector.disabled = devices.length === 0;
   }
   const factoryList = document.querySelector('#admin-factory-device-list');
-  if (factoryList) {
+  if (factoryList && !(document.activeElement && factoryList.contains?.(document.activeElement))) {
     factoryList.innerHTML = devices.length
-      ? devices.map((item) => `<li><div><code dir="ltr">${escapeHtml(item.uid)}</code><small>${escapeHtml(deviceContactText(item.lastSeenAt))}</small>${item.customerTest ? `<span>${escapeHtml(t('customerTest'))}</span>` : ''}</div><span class="admin-status-badge ${item.reachability === 'online' ? 'tone-success' : 'tone-neutral'}">${escapeHtml(deviceText(item.reachability))}</span><button class="btn btn-small btn-ghost admin-danger" type="button" data-remove-device="${escapeAttribute(item.uid)}">${t('removeDevice')}</button></li>`).join('')
+      ? devices.map((item) => `<li><div><strong>${escapeHtml(item.name || item.uid)}</strong><code dir="ltr">${escapeHtml(item.uid)}</code><small>${escapeHtml(deviceContactText(item.lastSeenAt))}</small>${item.customerTest ? `<span>${escapeHtml(t('customerTest'))}</span>` : ''}<label class="admin-device-name-edit">${t('deviceName')}<input data-device-name="${escapeAttribute(item.uid)}" value="${escapeAttribute(item.name || '')}" maxlength="48" placeholder="${escapeAttribute(t('deviceNamePlaceholder'))}"></label></div><span class="admin-status-badge ${item.reachability === 'online' ? 'tone-success' : 'tone-neutral'}">${escapeHtml(deviceText(item.reachability))}</span><button class="btn btn-small btn-ghost" type="button" data-save-device-name="${escapeAttribute(item.uid)}">${t('saveDeviceName')}</button><button class="btn btn-small btn-ghost admin-danger" type="button" data-remove-device="${escapeAttribute(item.uid)}">${t('removeDevice')}</button></li>`).join('')
       : `<li class="admin-empty">${t('noTestDevices')}</li>`;
   }
   const noTestDevices = document.querySelector('#admin-no-test-devices');
@@ -519,7 +527,7 @@ async function saveSiteDevice(event) {
   finally { button.disabled = false; }
 }
 
-async function changeFactoryDevice(action, deviceUid) {
+async function changeFactoryDevice(action, deviceUid, name = '') {
   const status = document.querySelector('#admin-device-management-status');
   const form = document.querySelector('#admin-add-device-form');
   const addButton = document.querySelector('#admin-add-device');
@@ -540,6 +548,13 @@ async function changeFactoryDevice(action, deviceUid) {
     if (action !== 'remove') {
       form.elements.deviceUid.value = '';
       form.elements.customerTest.checked = false;
+      form.elements.deviceName.value = '';
+      if (name) {
+        const { response: nameResponse } = await request('/api/admin/device-name', {
+          method: 'POST', body: JSON.stringify({ deviceUid, name }),
+        });
+        if (!nameResponse.ok) status.textContent = t('deviceOperationFailed');
+      }
     }
     await refreshStatus();
   } catch {
@@ -554,8 +569,33 @@ async function addFactoryDevice(event) {
   event.preventDefault();
   const input = document.querySelector('#admin-add-device-uid');
   if (!input.reportValidity()) return;
+  const name = document.querySelector('#admin-add-device-name').value.trim();
+  if (!validDeviceName(name)) {
+    document.querySelector('#admin-device-management-status').textContent = t('invalidDeviceName');
+    return;
+  }
   const consent = document.querySelector('#admin-add-device-form').elements.customerTest.checked;
-  await changeFactoryDevice(consent ? 'add_customer' : 'add', input.value.trim());
+  await changeFactoryDevice(consent ? 'add_customer' : 'add', input.value.trim(), name);
+}
+
+function validDeviceName(name) {
+  return [...name].length <= 48 && !/[\u0000-\u001f\u007f<>]/u.test(name);
+}
+
+async function saveDeviceName(deviceUid) {
+  const input = [...document.querySelectorAll('[data-device-name]')].find((item) => item.dataset.deviceName === deviceUid);
+  const output = document.querySelector('#admin-device-management-status');
+  if (!input) return;
+  const name = input.value.trim();
+  if (!validDeviceName(name)) { output.textContent = t('invalidDeviceName'); return; }
+  try {
+    const { response, data } = await request('/api/admin/device-name', {
+      method: 'POST', body: JSON.stringify({ deviceUid, name }),
+    });
+    if (response.status === 401) { renderLogin('sessionExpired'); return; }
+    output.textContent = response.ok ? t('deviceNameSaved') : deviceManagementDescription(data.error);
+    if (response.ok) { input.blur(); await refreshStatus(); }
+  } catch { output.textContent = t('deviceManagerUnavailable'); }
 }
 
 async function removeFactoryDevice(deviceUid) {

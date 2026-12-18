@@ -38,3 +38,4 @@
 @media(prefers-reduced-motion:reduce){.admin-shell *{scroll-behavior:auto!important;transition:none!important}}
 
 .admin-header-actions{display:flex;align-items:center;gap:12px}@media(max-width:720px){.admin-header-actions{gap:6px;flex-wrap:wrap;justify-content:flex-end}.admin-header-actions .btn{font-size:10px;padding:5px 8px}}
+.admin-device-name-edit{display:block;max-width:320px;margin-top:12px;font-size:12px;color:#607983}.admin-device-name-edit input{display:block;width:100%;margin-top:5px}.admin-factory-device-list strong{display:block;font-size:14px}.admin-factory-device-list code{display:block;margin-top:4px}.admin-device-add-form{grid-template-columns:repeat(2,minmax(0,1fr)) auto}@media(max-width:720px){.admin-device-add-form{grid-template-columns:1fr}}
