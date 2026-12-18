@@ -46,6 +46,7 @@ async function setup(language = 'fa') {
     addEventListener(name, handler) { if (name === 'click') click = handler; },
   };
   const context = {
+    TextEncoder,
     document, localStorage: { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) },
     crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(calls.length + 1).padStart(12, '0')}` },
     window: { confirm() { confirmCalls++; return true; } }, AbortSignal: { timeout() { return undefined; } },
@@ -259,4 +260,51 @@ test('factory test selector targets the selected allowlisted device and explains
   await ui.poll();
   assert.equal(ui.elements.get('#admin-no-test-devices').hidden, false);
   assert.equal(ui.elements.get('#admin-send-test').disabled, true);
+});
+
+test('workspace navigation preserves drafts and history filters survive polling', async () => {
+  const ui = await setup();
+  const text = ui.elements.get('#admin-message');
+  text.value = 'draft';
+  ui.elements.get('#admin-nav-history').events.click();
+  assert.equal(ui.elements.get('#admin-panel-send').hidden, true);
+  assert.equal(ui.elements.get('#admin-panel-history').hidden, false);
+  ui.state.status.attempts = [
+    { id: 'one', message: 'find me', status: 'outcome_unknown', deviceUid: 'esp32-0123456789ab' },
+    { id: 'two', message: 'another message', status: 'modem_accepted', deviceUid: 'esp32-0123456789ab' },
+  ];
+  ui.elements.get('#admin-history-search').events.input({ target: { value: 'find' } });
+  ui.elements.get('#admin-history-filter').events.change({ target: { value: 'outcome_unknown' } });
+  await ui.poll();
+  const history = ui.elements.get('#admin-attempt-history').innerHTML;
+  assert.match(history, /find me/);
+  assert.doesNotMatch(history, /another message/);
+  ui.elements.get('#admin-nav-send').events.click();
+  assert.equal(text.value, 'draft');
+  assert.equal(ui.elements.get('#admin-panel-send').hidden, false);
+  assert.equal(ui.calls.filter(({ path }) => path === '/api/admin/test').length, 0);
+});
+
+test('editing the message clears confirmation and rejects oversized Persian text before submission', async () => {
+  const ui = await setup();
+  ui.confirm();
+  assert.equal(ui.elements.get('#admin-send-test').disabled, false);
+  const field = ui.elements.get('#admin-message');
+  field.value = 'س'.repeat(257);
+  field.events.input();
+  assert.equal(ui.elements.get('#admin-send-confirm').checked, false);
+  assert.equal(ui.elements.get('#admin-message-error').hidden, false);
+  assert.equal(ui.elements.get('#admin-send-test').disabled, true);
+  assert.equal(ui.calls.filter(({ path }) => path === '/api/admin/test').length, 0);
+});
+
+test('an unsaved site device choice survives polling', async () => {
+  const ui = await setup();
+  const selector = ui.elements.get('#admin-site-device-select');
+  selector.value = '';
+  selector.events.change({ target: { value: '' } });
+  ui.state.status.siteDeviceUid = 'esp32-ec94cb6d7380';
+  await ui.poll();
+  assert.equal(selector.value, '');
+  assert.equal(ui.elements.get('#admin-saved-site-device').textContent, 'esp32-ec94cb6d7380');
 });

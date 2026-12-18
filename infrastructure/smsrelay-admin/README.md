@@ -1,5 +1,20 @@
 # SMSRelay admin-only physical SMS test
 
+## Admin workspace redesign
+
+The local admin UI now separates sending, authorized devices, history, and site
+settings. History has text search, status filtering, and pagination over the
+latest 50 attempts. The send form validates the recipient and UTF-8 message
+size, shows the selected device and latest result, and clears confirmation
+after edits. Persian and English layouts were visually checked at desktop and
+mobile widths. All 74 Node tests passed. The three static admin files were
+deployed to `/home/aschkan/Desktop/msgflow-site/` on 2026-12-18, with the
+previous versions backed up at `/root/smsrelay-admin-design-backup-1797618647`.
+HTTP-served asset checksums matched the deployed files, and the authenticated
+live page showed the four new navigation sections. No SMS was sent for this
+UI verification. The site SMS device selector remains a stored setting only;
+automatic site-originated SMS is not implemented.
+
 ## Test devices and customer ownership
 
 The `/admin` page has a **Manage test devices** form for adding and removing

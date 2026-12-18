@@ -1,14 +1,25 @@
 const translations = {
   fa: {
-    title: 'پنل مدیریت و تست SMSRelay', login: 'ورود مدیر', username: 'نام کاربری', password: 'رمز عبور',
+    navSend: 'ارسال پیامک', navDevices: 'دستگاه‌ها', navHistory: 'سابقه ارسال', navSettings: 'تنظیمات سایت',
+    workspace: 'مدیریت سامانه', overview: 'نمای کلی', composeTitle: 'پیامک جدید', composeNote: 'دستگاه، گیرنده و متن پیام را انتخاب کنید.',
+    totalDevices: 'دستگاه‌های مجاز', onlineDevices: 'دستگاه‌های آنلاین', totalAttempts: 'درخواست‌های ثبت‌شده',
+    latestResult: 'آخرین درخواست', details: 'جزئیات', allStatuses: 'همه وضعیت‌ها', searchHistory: 'جست‌وجو در متن یا شناسه دستگاه',
+    noMatches: 'موردی با این جست‌وجو پیدا نشد.', previous: 'قبلی', next: 'بعدی', page: 'صفحه',
+    recentHistory: 'آخرین ۵۰ درخواست این پنل', noSelection: 'دستگاهی انتخاب نشده', selectHint: 'با انتخاب دستگاه، وضعیت اتصال آن نمایش داده می‌شود.',
+    characterCount: 'نویسه', invalidText: 'متن طولانی است یا نویسه پشتیبانی‌نشده دارد.',
+    selectBeforeSend: 'ابتدا دستگاه را انتخاب کنید.', confirmBeforeSend: 'ارسال را با علامت‌زدن گزینه تأیید کنید.',
+    messageRequired: 'متن پیامک را بنویسید.', currentRequest: 'یک درخواست در حال پردازش است.',
+    settingsNote: 'دستگاه پیش‌فرض پیامک‌های سایت را تعیین کنید.', savedDevice: 'دستگاه ذخیره‌شده',
+    automaticPending: 'ارسال خودکار سایت هنوز فعال نیست.', addDeviceNote: 'دستگاه باید قبلاً برای اتصال به سرور آماده شده باشد.',
+    title: 'مدیریت سامانه', login: 'ورود مدیر', username: 'نام کاربری', password: 'رمز عبور',
     signIn: 'ورود امن', loginFailed: 'ورود ناموفق بود. اطلاعات را بررسی کنید.',
     unavailable: 'سرویس پنل در دسترس نیست. کمی بعد دوباره تلاش کنید.',
     logout: 'خروج', testTitle: 'تست واقعی پیامک',
     adminOnly: 'این بخش فقط برای مدیر فنی است و پیامک واقعی از سیم‌کارت دستگاه ارسال می‌کند.',
-    broker: 'اتصال MQTT/TLS', connected: 'متصل', disconnected: 'قطع',
-    device: 'وضعیت دستگاه', unknown: 'هنوز پیامی از دستگاه نرسیده است.', deviceOnline: 'آنلاین و متصل به سرور', deviceOffline: 'آفلاین یا ارتباط قطع است',
-    testDevice: 'دستگاه برای آزمون', noTestDevices: 'هنوز دستگاهی برای آزمون مجاز نشده است. شناسه را در بخش افزودن وارد کنید.', deviceContact: 'آخرین ارتباط', deviceNeverSeen: 'هنوز ارتباطی ثبت نشده', targetDevice: 'دستگاه انتخاب‌شده', deviceStatusNote: 'برای دیدن وضعیت و آزمون، یک دستگاه انتخاب کنید. پیامک از سیم‌کارت همان دستگاه فرستاده می‌شود.',
-    manageDevices: 'مدیریت دستگاه‌های آزمون', factoryDeviceNote: 'دستگاه باید اعتبارنامه و دسترسی MQTT اختصاصی داشته باشد. برای دستگاه مشتری، اجازهٔ مالک را علامت بزنید. مالکیت دستگاه حفظ می‌شود.',
+    broker: 'اتصال سرور', connected: 'متصل', disconnected: 'قطع',
+    device: 'وضعیت دستگاه', unknown: 'وضعیت نامشخص', deviceOnline: 'آنلاین', deviceOffline: 'آفلاین',
+    testDevice: 'دستگاه فرستنده', noTestDevices: 'هنوز دستگاهی برای آزمون مجاز نشده است. شناسه را در بخش افزودن وارد کنید.', deviceContact: 'آخرین ارتباط', deviceNeverSeen: 'هنوز ارتباطی ثبت نشده', targetDevice: 'دستگاه انتخاب‌شده', deviceStatusNote: 'برای دیدن وضعیت و آزمون، یک دستگاه انتخاب کنید. پیامک از سیم‌کارت همان دستگاه فرستاده می‌شود.',
+    manageDevices: 'دستگاه‌های مجاز', factoryDeviceNote: 'دستگاه باید اعتبارنامه و دسترسی MQTT اختصاصی داشته باشد. برای دستگاه مشتری، اجازهٔ مالک را علامت بزنید. مالکیت دستگاه حفظ می‌شود.',
     deviceUidLabel: 'شناسهٔ دستگاه (UID)', deviceUidPlaceholder: 'esp32-0123456789ab', addDevice: 'افزودن دستگاه', removeDevice: 'حذف از آزمون',
     deviceAddSuccess: 'دستگاه اضافه شد. برای آزمون آن را از فهرست دستگاه‌ها انتخاب کنید.', deviceRemoveSuccess: 'دستگاه از دسترسی آزمون حذف شد.',
     selectDevice: 'یک دستگاه انتخاب کنید', customerTest: 'آزمون دستگاه مشتری',
@@ -23,16 +34,16 @@ const translations = {
     activeTestBlocksDeviceChange: 'تا پایان آزمون فعال، فهرست دستگاه‌ها تغییر نمی‌کند.', deviceManagerUnavailable: 'مدیریت دستگاه‌ها موقتاً در دسترس نیست. دوباره وضعیت را بررسی کنید.',
     invalidDeviceUid: 'شناسه باید به شکل esp32- و ۱۲ رقم کوچک انگلیسی باشد.', deviceOperationFailed: 'تغییر دستگاه انجام نشد. وضعیت فهرست را دوباره بررسی کنید.',
     confirmRemoveDevice: 'این دستگاه از فهرست آزمون حذف شود؟ حساب مشتری و مالکیت دستگاه تغییر نمی‌کند.',
-    recipient: 'شماره مقصد تست', message: 'متن پیامک', invalidRecipient: 'شماره موبایل ایران را درست وارد کنید.',
+    recipient: 'شماره گیرنده', message: 'متن پیامک', invalidRecipient: 'شماره موبایل ایران را درست وارد کنید.',
     siteDeviceTitle: 'دستگاه پیامک‌های سایت', siteDeviceSave: 'ذخیره دستگاه', siteDeviceSaved: 'شناسه دستگاه ذخیره شد.',
     siteDeviceNote: 'دستگاه پیش‌فرض سایت را از دستگاه‌های مجاز انتخاب کنید. ارسال خودکار پیامک‌های سایت هنوز فعال نشده است.',
     siteDeviceError: 'ذخیره شناسه انجام نشد. وضعیت دستگاه را بررسی کنید.', noSiteDevice: 'انتخاب نشده',
     readiness: 'اگر دستگاه قطع باشد، درخواست تا ۲۴ ساعت در صف می‌ماند و پس از اتصال ارسال می‌شود. تا پیش از تحویل فرمان می‌توانید آن را لغو کنید.',
     attemptInfo: 'هر بار ارسال، فرمان تازه‌ای با شناسهٔ مستقل می‌سازد. پنل هیچ پیامکی را خودکار تکرار نمی‌کند.',
-    unknownWarning: 'تلاش قبلی نتیجهٔ نامشخص دارد و ممکن است پیام آن دیرتر برسد. ارسال تازه می‌تواند پیامک دیگری ایجاد کند.',
+    unknownWarning: 'نتیجه بعضی ارسال‌های قبلی نامشخص است. ممکن است پیام قبلی هنوز دریافت شود.',
     receipt: 'پذیرش مودم به‌معنی رسیدن SMS نیست؛ دریافت روی گوشی را جداگانه بررسی کنید.',
-    confirmCheck: 'مقصد و متن را بررسی کردم و ارسال این پیامک واقعی هنگام اتصال دستگاه را تأیید می‌کنم.',
-    confirmUnknownCheck: 'می‌دانم نتیجهٔ ارسال قبلی نامشخص است و ممکن است پیامش برسد؛ این ارسال تازه می‌تواند پیامک تکراری بسازد. مقصد و متن را بررسی کردم و ادامه می‌دهم.',
+    confirmCheck: 'شماره و متن را بررسی کردم و ارسال را تأیید می‌کنم.',
+    confirmUnknownCheck: 'با آگاهی از احتمال دریافت پیام قبلی، ارسال این پیام جدید را تأیید می‌کنم.',
     send: 'ثبت و ارسال پیامک', disabled: 'برای ثبت درخواست، مقصد و متن را بررسی کنید و چک‌باکس را علامت بزنید.',
     waiting_device: 'در صف؛ منتظر اتصال و پاسخ زندهٔ دستگاه. پیامک هنوز به دستگاه فرستاده نشده است.',
     expired: 'مهلت انتظار تمام شد؛ پیامک به دستگاه فرستاده نشد.', cancelled: 'درخواست پیش از ارسال لغو شد.',
@@ -51,15 +62,26 @@ const translations = {
     sessionExpired: 'نشست پایان یافت؛ دوباره وارد شوید.',
   },
   en: {
-    title: 'SMSRelay Admin and Test', login: 'Admin sign in', username: 'Username', password: 'Password',
+    navSend: 'Send SMS', navDevices: 'Devices', navHistory: 'History', navSettings: 'Site settings',
+    workspace: 'Administration', overview: 'Overview', composeTitle: 'New message', composeNote: 'Choose a device, recipient and message.',
+    totalDevices: 'Authorized devices', onlineDevices: 'Online devices', totalAttempts: 'Recorded requests',
+    latestResult: 'Latest request', details: 'Details', allStatuses: 'All statuses', searchHistory: 'Search message or device ID',
+    noMatches: 'No matching requests.', previous: 'Previous', next: 'Next', page: 'Page',
+    recentHistory: 'Latest 50 requests from this panel', noSelection: 'No device selected', selectHint: 'Select a device to see its connection status.',
+    characterCount: 'characters', invalidText: 'Message is too long or contains unsupported characters.',
+    selectBeforeSend: 'Select a device first.', confirmBeforeSend: 'Check the confirmation to send.',
+    messageRequired: 'Enter a message.', currentRequest: 'A request is in progress.',
+    settingsNote: 'Choose the default device for site messages.', savedDevice: 'Saved device',
+    automaticPending: 'Automatic site SMS is not active yet.', addDeviceNote: 'The device must already be prepared for server connectivity.',
+    title: 'Administration', login: 'Admin sign in', username: 'Username', password: 'Password',
     signIn: 'Sign in securely', loginFailed: 'Sign-in failed. Check your credentials.',
     unavailable: 'The panel service is unavailable. Try again shortly.',
     logout: 'Sign out', testTitle: 'Real SMS test',
     adminOnly: 'This area is for the technical administrator. It sends a real SMS through the device SIM.',
-    broker: 'MQTT/TLS connection', connected: 'Connected', disconnected: 'Disconnected',
-    device: 'Device status', unknown: 'No device event has been received yet.', deviceOnline: 'Online and connected', deviceOffline: 'Offline or connection lost',
-    testDevice: 'Device to test', noTestDevices: 'No device is approved for testing yet. Enter its UID in the add section.', deviceContact: 'Last contact', deviceNeverSeen: 'No contact recorded yet', targetDevice: 'Selected device', deviceStatusNote: 'Select a device to see its status and test it. Each SMS uses the selected device SIM.',
-    manageDevices: 'Manage test devices', factoryDeviceNote: 'The device needs its own MQTT credential and access rules. For a customer device, confirm the owner’s permission. Ownership remains unchanged.',
+    broker: 'Server connection', connected: 'Connected', disconnected: 'Disconnected',
+    device: 'Device status', unknown: 'Status unknown', deviceOnline: 'Online', deviceOffline: 'Offline',
+    testDevice: 'Sending device', noTestDevices: 'No device is approved for testing yet. Enter its UID in the add section.', deviceContact: 'Last contact', deviceNeverSeen: 'No contact recorded yet', targetDevice: 'Selected device', deviceStatusNote: 'Select a device to see its status and test it. Each SMS uses the selected device SIM.',
+    manageDevices: 'Authorized devices', factoryDeviceNote: 'The device needs its own MQTT credential and access rules. For a customer device, confirm the owner’s permission. Ownership remains unchanged.',
     deviceUidLabel: 'Device ID (UID)', deviceUidPlaceholder: 'esp32-0123456789ab', addDevice: 'Add device', removeDevice: 'Remove from testing',
     deviceAddSuccess: 'Device added. Select it from the device list to test it.', deviceRemoveSuccess: 'Device removed from test access.',
     selectDevice: 'Select a device', customerTest: 'Customer device test',
@@ -74,7 +96,7 @@ const translations = {
     activeTestBlocksDeviceChange: 'The device list cannot change while a test is active.', deviceManagerUnavailable: 'Device management is temporarily unavailable. Refresh and try again.',
     invalidDeviceUid: 'Use esp32- followed by 12 lowercase hexadecimal characters.', deviceOperationFailed: 'The device list could not be updated. Refresh and check its current state.',
     confirmRemoveDevice: 'Remove this device from admin testing? Its customer account and ownership will not change.',
-    recipient: 'Test destination number', message: 'SMS message', invalidRecipient: 'Enter a valid Iranian mobile number.',
+    recipient: 'Recipient number', message: 'SMS message', invalidRecipient: 'Enter a valid Iranian mobile number.',
     siteDeviceTitle: 'Site SMS device', siteDeviceSave: 'Save device', siteDeviceSaved: 'Device saved.',
     siteDeviceNote: 'Select an authorized device as the site default. Automatic site SMS is not active yet.',
     siteDeviceError: 'The device could not be saved. Check its status.', noSiteDevice: 'Not selected',
@@ -82,8 +104,8 @@ const translations = {
     attemptInfo: 'Each send creates a new command with its own identifier. The panel never retries an SMS automatically.',
     unknownWarning: 'A previous attempt has an unknown outcome and its message may arrive later. A new send can create another SMS.',
     receipt: 'Modem acceptance does not prove delivery; verify receipt on the phone separately.',
-    confirmCheck: 'I reviewed the destination and message and confirm sending this real SMS when the device connects.',
-    confirmUnknownCheck: 'The previous result is unknown and its SMS may still arrive; this new send could create a duplicate. I checked the destination and message and want to continue.',
+    confirmCheck: 'I checked the recipient and message and confirm sending.',
+    confirmUnknownCheck: 'I understand an earlier SMS may still arrive and confirm this new send.',
     send: 'Queue and send SMS', disabled: 'Review the destination and message and check the confirmation box.',
     waiting_device: 'Queued; waiting for a live device response. The SMS command has not been dispatched.',
     expired: 'The waiting period expired; the SMS was not dispatched.', cancelled: 'The request was cancelled before dispatch.',
@@ -135,6 +157,12 @@ let submissionUncertain = false;
 let pendingRequestId = '';
 let statusAvailable = false;
 let selectedTestDeviceUid = '';
+let activePanel = 'send';
+let historyQuery = '';
+let historyFilter = '';
+let historyPage = 1;
+let historySignature = '';
+let siteDeviceDraft = null;
 const root = document.querySelector('#admin-root');
 const t = (key) => translations[language][key] || key;
 
@@ -235,66 +263,122 @@ function renderAttemptHistory(attempts = []) {
       ? new Intl.DateTimeFormat(language === 'fa' ? 'fa-IR' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(attempt.createdAt))
       : '';
     const detail = modemFailureDescription(attempt.resultErrorCode);
-    return `<li><div><b>${escapeHtml(statusText(attempt.status))}</b><time>${escapeHtml(time)}</time></div><small dir="ltr">${escapeHtml(attempt.deviceUid || '')}</small><p dir="auto">${escapeHtml(attempt.message)}</p>${detail ? `<p class="admin-muted">${escapeHtml(detail)}</p>` : ''}</li>`;
+    return `<li><div class="admin-history-top"><span class="admin-status-badge ${statusTone(attempt.status)}">${escapeHtml(shortStatus(attempt.status))}</span><time>${escapeHtml(time)}</time></div><p class="admin-message-preview" dir="auto">${escapeHtml(attempt.message)}</p><details><summary>${t('details')}</summary><code dir="ltr">${escapeHtml(attempt.deviceUid || '')}</code><p dir="auto">${escapeHtml(attempt.message)}</p><p class="admin-muted">${escapeHtml(statusText(attempt.status))}</p>${detail ? `<p class="admin-muted">${escapeHtml(detail)}</p>` : ''}</details></li>`;
   }).join('')}</ol>`;
+}
+
+function shortStatus(value) {
+  const labels = {
+    waiting_device: ['منتظر دستگاه', 'Waiting for device'], queued: ['در حال ارسال', 'Submitting'],
+    broker_accepted: ['منتظر پاسخ', 'Awaiting result'], modem_accepted: ['پذیرفته‌شده توسط مودم', 'Modem accepted'],
+    outcome_unknown: ['نتیجه نامشخص', 'Unknown outcome'], not_submitted: ['ارسال نشده', 'Not submitted'],
+    modem_rejected: ['ردشده توسط مودم', 'Modem rejected'], cancelled: ['لغوشده', 'Cancelled'],
+    expired: ['مهلت تمام‌شده', 'Expired'], device_error: ['خطای دستگاه', 'Device error'],
+    duplicate_refused: ['فرمان تکراری', 'Duplicate refused'],
+  };
+  return labels[value]?.[language === 'fa' ? 0 : 1] || statusText(value);
+}
+
+function statusTone(value) {
+  if (value === 'modem_accepted') return 'tone-success';
+  if (['not_submitted', 'modem_rejected', 'device_error'].includes(value)) return 'tone-error';
+  if (value === 'outcome_unknown') return 'tone-warning';
+  return ['waiting_device', 'queued', 'broker_accepted'].includes(value) ? 'tone-info' : 'tone-neutral';
+}
+
+function showPanel(name) {
+  activePanel = name;
+  const labels = { send: 'navSend', devices: 'navDevices', history: 'navHistory', settings: 'navSettings' };
+  for (const key of Object.keys(labels)) {
+    document.querySelector(`#admin-panel-${key}`).hidden = key !== name;
+    const button = document.querySelector(`#admin-nav-${key}`);
+    button.className = `admin-nav-button${key === name ? ' active' : ''}`;
+    button.ariaCurrent = key === name ? 'page' : null;
+  }
+  document.querySelector('#admin-page-heading').textContent = t(labels[name]);
+}
+
+function updateHistory() {
+  const attempts = (currentStatus?.attempts || []).filter((attempt) =>
+    (!historyFilter || attempt.status === historyFilter) &&
+    (!historyQuery || `${attempt.message} ${attempt.deviceUid}`.toLocaleLowerCase().includes(historyQuery.trim().toLocaleLowerCase())));
+  const pages = Math.max(1, Math.ceil(attempts.length / 10));
+  historyPage = Math.max(1, Math.min(historyPage, pages));
+  const end = Math.max(0, attempts.length - (historyPage - 1) * 10);
+  const visible = attempts.slice(Math.max(0, end - 10), end);
+  const signature = JSON.stringify([visible, historyQuery, historyFilter, language]);
+  if (signature !== historySignature) {
+    document.querySelector('#admin-attempt-history').innerHTML = attempts.length
+      ? renderAttemptHistory(visible) : `<p class="admin-empty">${t(historyQuery || historyFilter ? 'noMatches' : 'noHistory')}</p>`;
+    historySignature = signature;
+  }
+  document.querySelector('#admin-history-page').textContent = `${t('page')} ${historyPage} / ${pages}`;
+  document.querySelector('#admin-history-prev').disabled = historyPage <= 1;
+  document.querySelector('#admin-history-next').disabled = historyPage >= pages;
 }
 
 function renderDashboard(status) {
   currentStatus = status;
   csrfToken = status.csrfToken;
+  historySignature = '';
   root.innerHTML = `
-    <section class="admin-card admin-dashboard">
-      <div class="admin-page-title">
-        <div><p class="eyebrow">SMSRelay · ADMIN</p><h1>${t('title')}</h1></div>
-        <button id="admin-logout" class="btn btn-small btn-ghost" type="button">${t('logout')}</button>
+    <div class="admin-workspace">
+      <aside class="admin-sidebar">
+        <p class="admin-sidebar-label">${t('workspace')}</p>
+        <nav class="admin-nav" aria-label="${t('workspace')}">
+          ${['send', 'devices', 'history', 'settings'].map((name, i) => `<button id="admin-nav-${name}" type="button" class="admin-nav-button"><span class="admin-nav-icon" aria-hidden="true">${['↗', '▣', '≡', '⚙'][i]}</span>${t({ send: 'navSend', devices: 'navDevices', history: 'navHistory', settings: 'navSettings' }[name])}</button>`).join('')}
+        </nav>
+        <div class="admin-sidebar-footer"><span class="admin-avatar" aria-hidden="true">A</span><span>${t('workspace')}<small>SMSRelay</small></span></div>
+      </aside>
+      <div class="admin-content">
+        <header class="admin-page-title"><div><p class="eyebrow">SMSRelay / ${t('workspace')}</p><h1 id="admin-page-heading">${t('navSend')}</h1></div><div class="admin-header-actions"><div class="admin-connection"><span class="admin-live-dot" aria-hidden="true"></span><span>${t('broker')}</span><b id="admin-broker-status"></b></div><button id="admin-logout" class="btn btn-small btn-ghost" type="button">${t('logout')}</button></div></header>
+        <div class="admin-metrics" aria-label="${t('overview')}">
+          <div><span>${t('totalDevices')}</span><strong id="admin-metric-devices">—</strong></div>
+          <div><span>${t('onlineDevices')}</span><strong id="admin-metric-online">—</strong></div>
+          <div><span>${t('totalAttempts')}</span><strong id="admin-metric-attempts">—</strong></div>
+        </div>
+        <section id="admin-panel-send" aria-labelledby="admin-nav-send">
+          <div class="admin-compose-layout">
+            <section class="admin-card admin-compose">
+              <div class="admin-section-heading"><span class="admin-section-icon" aria-hidden="true">↗</span><div><h2>${t('composeTitle')}</h2><p>${t('composeNote')}</p></div></div>
+              <div class="admin-test-info">
+                <label>${t('testDevice')}<select id="admin-device-select"><option value="">${t('selectDevice')}</option></select></label>
+                <p id="admin-no-test-devices" class="admin-muted" role="status" hidden>${t('noTestDevices')}</p>
+                <label>${t('recipient')}<input id="admin-recipient" type="tel" dir="ltr" inputmode="tel" autocomplete="off" required aria-describedby="admin-recipient-error" value="${escapeAttribute(status.testDestination || '')}"></label>
+                <p id="admin-recipient-error" class="admin-field-error" hidden></p>
+                <label>${t('message')}<textarea id="admin-message" dir="auto" rows="6" maxlength="512" required aria-describedby="admin-message-count admin-message-error">${escapeHtml(status.message)}</textarea></label>
+                <div class="admin-field-meta"><small id="admin-message-count"></small><small id="admin-message-error" class="admin-field-error" hidden></small></div>
+              </div>
+              <div id="admin-unknown-warning" class="admin-notice caution" hidden>${t('unknownWarning')}</div>
+              <div class="admin-confirm"><label class="admin-check"><input id="admin-send-confirm" type="checkbox"><span id="admin-confirm-label">${status.hasUnknownAttempts ? t('confirmUnknownCheck') : t('confirmCheck')}</span></label><button id="admin-send-test" class="btn" type="button">${t('send')}</button><small id="admin-send-hint" class="admin-muted"></small></div>
+              <p id="admin-action-status" class="admin-action-status" role="status" aria-live="polite"></p>
+            </section>
+            <aside class="admin-context">
+              <div id="admin-device-placeholder" class="admin-card admin-placeholder"><span aria-hidden="true">▣</span><h2>${t('noSelection')}</h2><p>${t('selectHint')}</p></div>
+              <section id="admin-device-status-card" class="admin-card" hidden><h2>${t('device')}</h2><b id="admin-device-status" class="is-unknown"></b><code id="admin-device-uid" dir="ltr"></code><small id="admin-device-last-seen"></small></section>
+              <section class="admin-card admin-job" aria-live="polite"><h2>${t('latestResult')}</h2><p id="admin-job-status"></p><p id="admin-modem-detail" class="admin-muted" hidden></p><p id="admin-queue-expiry" class="admin-muted" hidden></p><button id="admin-cancel" class="btn btn-small btn-ghost" type="button" hidden>${t('cancel')}</button></section>
+            </aside>
+          </div>
+        </section>
+        <section id="admin-panel-devices" hidden aria-labelledby="admin-nav-devices">
+          <div class="admin-card admin-device-management"><h2>${t('manageDevices')}</h2><ul id="admin-factory-device-list" class="admin-factory-device-list"></ul></div>
+          <section class="admin-card admin-device-management" aria-labelledby="admin-device-management-title"><h2 id="admin-device-management-title">${t('addDevice')}</h2><p class="admin-muted">${t('addDeviceNote')}</p><form id="admin-add-device-form" class="admin-device-add-form"><label>${t('deviceUidLabel')}<input id="admin-add-device-uid" name="deviceUid" type="text" dir="ltr" placeholder="${t('deviceUidPlaceholder')}" pattern="esp32-[0-9a-f]{12}" minlength="18" maxlength="18" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><label class="admin-check admin-customer-consent"><input name="customerTest" type="checkbox"><span>${t('customerTestConsent')}</span></label><button id="admin-add-device" class="btn" type="submit">${t('addDevice')}</button></form><p id="admin-device-management-status" class="admin-action-status" role="status" aria-live="polite"></p></section>
+        </section>
+        <section id="admin-panel-settings" hidden aria-labelledby="admin-nav-settings">
+          <section class="admin-card admin-device-management" aria-labelledby="admin-site-device-title"><h2 id="admin-site-device-title">${t('siteDeviceTitle')}</h2><p class="admin-muted">${t('settingsNote')}</p><form id="admin-site-device-form" class="admin-device-add-form"><label>${t('deviceUidLabel')}<select id="admin-site-device-select"><option value="">${t('noSiteDevice')}</option></select></label><button class="btn" type="submit">${t('siteDeviceSave')}</button></form><p id="admin-site-device-status" class="admin-action-status" role="status" aria-live="polite"></p><div class="admin-settings-note"><span>${t('savedDevice')}</span><code id="admin-saved-site-device" dir="ltr"></code><small>${t('automaticPending')}</small></div></section>
+        </section>
+        <section id="admin-panel-history" hidden aria-labelledby="admin-nav-history">
+          <section class="admin-card admin-history-section"><div class="admin-section-heading"><div><h2>${t('history')}</h2><p>${t('recentHistory')}</p></div></div><div class="admin-history-filters"><label class="admin-search"><span>${t('searchHistory')}</span><input id="admin-history-search" type="search" value="${escapeAttribute(historyQuery)}" placeholder="${t('searchHistory')}"></label><label><span>${t('allStatuses')}</span><select id="admin-history-filter"><option value="">${t('allStatuses')}</option>${['waiting_device','modem_accepted','outcome_unknown','not_submitted','modem_rejected','cancelled','expired','device_error','duplicate_refused','queued','broker_accepted'].map((value) => `<option value="${value}" ${historyFilter === value ? 'selected' : ''}>${escapeHtml(shortStatus(value))}</option>`).join('')}</select></label></div><div id="admin-attempt-history"></div><div class="admin-pagination"><button id="admin-history-prev" class="btn btn-small btn-ghost" type="button">${t('previous')}</button><span id="admin-history-page"></span><button id="admin-history-next" class="btn btn-small btn-ghost" type="button">${t('next')}</button></div></section>
+        </section>
       </div>
-      <div class="admin-status-grid">
-        <div class="admin-status-item"><span>${t('broker')}</span><b id="admin-broker-status"></b></div>
-        <div id="admin-device-status-card" class="admin-status-item" hidden><span>${t('device')}</span><div class="admin-device-presence"><b id="admin-device-status" class="is-unknown"></b><small id="admin-device-last-seen"></small><small>${t('targetDevice')}: <code id="admin-device-uid" dir="ltr"></code></small></div></div>
-      </div>
-      <div class="admin-test-info">
-        <label>${t('testDevice')}<select id="admin-device-select"><option value="">${t('selectDevice')}</option></select></label>
-        <p id="admin-no-test-devices" class="admin-muted" role="status" hidden>${t('noTestDevices')}</p>
-        <label>${t('recipient')}<input id="admin-recipient" type="tel" dir="ltr" inputmode="tel" autocomplete="off" required value="${escapeAttribute(status.testDestination || '')}"></label>
-        <label>${t('message')}<textarea id="admin-message" rows="4" maxlength="512" required>${escapeHtml(status.message)}</textarea></label>
-      </div>
-      <section class="admin-device-management" aria-labelledby="admin-site-device-title">
-        <h2 id="admin-site-device-title">${t('siteDeviceTitle')}</h2>
-        <p class="admin-muted">${t('siteDeviceNote')}</p>
-        <form id="admin-site-device-form" class="admin-device-add-form">
-          <label>${t('deviceUidLabel')}<select id="admin-site-device-select"><option value="">${t('noSiteDevice')}</option></select></label>
-          <button class="btn" type="submit">${t('siteDeviceSave')}</button>
-        </form>
-        <p id="admin-site-device-status" class="admin-action-status" role="status" aria-live="polite"></p>
-      </section>
-      <section class="admin-device-management" aria-labelledby="admin-device-management-title">
-        <h2 id="admin-device-management-title">${t('manageDevices')}</h2>
-        <ul id="admin-factory-device-list" class="admin-factory-device-list"></ul>
-        <form id="admin-add-device-form" class="admin-device-add-form">
-          <label>${t('deviceUidLabel')}<input id="admin-add-device-uid" name="deviceUid" type="text" dir="ltr" placeholder="${t('deviceUidPlaceholder')}" pattern="esp32-[0-9a-f]{12}" minlength="18" maxlength="18" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
-          <label class="admin-check admin-customer-consent"><input name="customerTest" type="checkbox"><span>${t('customerTestConsent')}</span></label>
-          <button id="admin-add-device" class="btn" type="submit">${t('addDevice')}</button>
-        </form>
-        <p id="admin-device-management-status" class="admin-action-status" role="status" aria-live="polite"></p>
-      </section>
-      <div id="admin-unknown-warning" class="admin-notice caution" hidden><b>${t('unknownWarning')}</b></div>
-      <div class="admin-confirm">
-        <label class="admin-check"><input id="admin-send-confirm" type="checkbox"><span id="admin-confirm-label">${status.hasUnknownAttempts ? t('confirmUnknownCheck') : t('confirmCheck')}</span></label>
-        <button id="admin-send-test" class="btn" type="button">${t('send')}</button>
-      </div>
-      <p id="admin-action-status" class="admin-action-status" role="status" aria-live="polite"></p>
-      <section class="admin-job" aria-live="polite">
-        <h2>${t('testTitle')}</h2>
-        <p id="admin-job-status">${status.job ? statusText(status.job.status) : t('consumed')}</p>
-        <p id="admin-modem-detail" class="admin-muted" hidden></p>
-        <p id="admin-queue-expiry" class="admin-muted" hidden></p>
-        <button id="admin-cancel" class="btn btn-small btn-ghost" type="button" hidden>${t('cancel')}</button>
-      </section>
-      <section class="admin-history-section">
-        <h2>${t('history')}</h2>
-        <div id="admin-attempt-history">${renderAttemptHistory(status.attempts)}</div>
-      </section>
-    </section>`;
+    </div>`;
+  for (const name of ['send', 'devices', 'history', 'settings']) document.querySelector(`#admin-nav-${name}`).addEventListener('click', () => showPanel(name));
+  document.querySelector('#admin-history-search').addEventListener('input', (event) => { historyQuery = event.target.value; historyPage = 1; updateHistory(); });
+  document.querySelector('#admin-history-filter').addEventListener('change', (event) => { historyFilter = event.target.value; historyPage = 1; updateHistory(); });
+  document.querySelector('#admin-history-prev').addEventListener('click', () => { historyPage--; updateHistory(); });
+  document.querySelector('#admin-history-next').addEventListener('click', () => { historyPage++; updateHistory(); });
+  document.querySelector('#admin-site-device-select').addEventListener('change', (event) => { siteDeviceDraft = event.target.value; });
+  showPanel(activePanel);
   document.querySelector('#admin-send-test').addEventListener('click', sendTest);
   document.querySelector('#admin-cancel').addEventListener('click', cancelQueued);
   document.querySelector('#admin-send-confirm').addEventListener('change', updateSendButton);
@@ -309,8 +393,10 @@ function renderDashboard(status) {
     const button = event.target.closest('[data-remove-device]');
     if (button) void removeFactoryDevice(button.dataset.removeDevice);
   });
-  document.querySelector('#admin-message').addEventListener('input', updateSendButton);
-  document.querySelector('#admin-recipient').addEventListener('input', updateSendButton);
+  for (const id of ['#admin-message', '#admin-recipient']) document.querySelector(id).addEventListener('input', () => {
+    document.querySelector('#admin-send-confirm').checked = false;
+    updateSendButton();
+  });
   document.querySelector('#admin-logout').addEventListener('click', logout);
   updateDashboardStatus(status);
 }
@@ -330,22 +416,28 @@ function updateDashboardStatus(status) {
   const lastSeen = document.querySelector('#admin-device-last-seen');
   const selector = document.querySelector('#admin-device-select');
   const devices = status.testDevices || [];
+  document.querySelector('#admin-metric-devices').textContent = new Intl.NumberFormat(language).format(devices.length);
+  document.querySelector('#admin-metric-online').textContent = new Intl.NumberFormat(language).format(devices.filter((item) => item.reachability === 'online').length);
+  document.querySelector('#admin-metric-attempts').textContent = new Intl.NumberFormat(language).format(status.attemptCount ?? status.attempts?.length ?? 0);
+  document.querySelector('#admin-saved-site-device').textContent = status.siteDeviceUid || t('noSiteDevice');
   const siteSelector = document.querySelector('#admin-site-device-select');
   if (siteSelector) {
-    siteSelector.innerHTML = `<option value="">${escapeHtml(t('noSiteDevice'))}</option>` +
+    const options = `<option value="">${escapeHtml(t('noSiteDevice'))}</option>` +
       devices.map((item) => `<option value="${escapeAttribute(item.uid)}">${escapeHtml(item.uid)}</option>`).join('');
-    if (document.activeElement !== siteSelector) siteSelector.value = status.siteDeviceUid || '';
+    if (siteSelector.innerHTML !== options) siteSelector.innerHTML = options;
+    siteSelector.value = siteDeviceDraft ?? status.siteDeviceUid ?? '';
   }
   if (!devices.some((item) => item.uid === selectedTestDeviceUid)) selectedTestDeviceUid = '';
   if (selector) {
-    selector.innerHTML = `<option value="">${escapeHtml(t('selectDevice'))}</option>` + devices.map((item) => `<option value="${escapeAttribute(item.uid)}">${escapeHtml(item.uid)}${item.customerTest ? ' · ' + escapeHtml(t('customerTest')) : ''}</option>`).join('');
+    const options = `<option value="">${escapeHtml(t('selectDevice'))}</option>` + devices.map((item) => `<option value="${escapeAttribute(item.uid)}">${escapeHtml(item.uid)}${item.customerTest ? ' · ' + escapeHtml(t('customerTest')) : ''}</option>`).join('');
+    if (selector.innerHTML !== options) selector.innerHTML = options;
     selector.value = selectedTestDeviceUid;
     selector.disabled = devices.length === 0;
   }
   const factoryList = document.querySelector('#admin-factory-device-list');
   if (factoryList) {
     factoryList.innerHTML = devices.length
-      ? devices.map((item) => `<li><div><code dir="ltr">${escapeHtml(item.uid)}</code>${item.customerTest ? `<span>${escapeHtml(t('customerTest'))}</span>` : ''}</div><button class="btn btn-small btn-ghost" type="button" data-remove-device="${escapeAttribute(item.uid)}">${t('removeDevice')}</button></li>`).join('')
+      ? devices.map((item) => `<li><div><code dir="ltr">${escapeHtml(item.uid)}</code><small>${escapeHtml(deviceContactText(item.lastSeenAt))}</small>${item.customerTest ? `<span>${escapeHtml(t('customerTest'))}</span>` : ''}</div><span class="admin-status-badge ${item.reachability === 'online' ? 'tone-success' : 'tone-neutral'}">${escapeHtml(deviceText(item.reachability))}</span><button class="btn btn-small btn-ghost admin-danger" type="button" data-remove-device="${escapeAttribute(item.uid)}">${t('removeDevice')}</button></li>`).join('')
       : `<li class="admin-empty">${t('noTestDevices')}</li>`;
   }
   const noTestDevices = document.querySelector('#admin-no-test-devices');
@@ -354,6 +446,7 @@ function updateDashboardStatus(status) {
   const selectedDevice = devices.find((item) => item.uid === selectedUid);
   const deviceCard = document.querySelector('#admin-device-status-card');
   if (deviceCard) deviceCard.hidden = !selectedDevice;
+  document.querySelector('#admin-device-placeholder').hidden = !!selectedDevice;
   const currentDeviceStatus = selectedDevice?.reachability || 'unknown';
   device.textContent = selectedDevice ? deviceText(currentDeviceStatus) : '';
   device.className = currentDeviceStatus === 'online' ? 'is-online'
@@ -376,8 +469,7 @@ function updateDashboardStatus(status) {
   if (!expiry.hidden) expiry.textContent = `${t('queueExpiry')}: ${new Intl.DateTimeFormat(language === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(deadline))}`;
   document.querySelector('#admin-unknown-warning').hidden = !hasUnknown;
   document.querySelector('#admin-confirm-label').textContent = hasUnknown ? t('confirmUnknownCheck') : t('confirmCheck');
-  const history = document.querySelector('#admin-attempt-history');
-  if (history) history.innerHTML = renderAttemptHistory(status.attempts);
+  updateHistory();
   if (pendingRequestId && status.attempts?.some((attempt) => attempt.requestId === pendingRequestId)) {
     pendingRequestId = '';
     submissionUncertain = false;
@@ -422,7 +514,7 @@ async function saveSiteDevice(event) {
     });
     output.textContent = response.ok ? t('siteDeviceSaved') :
       data.error === 'DEVICE_AUTHORIZATION_CHANGED' ? t('deviceAuthorizationChanged') : t('siteDeviceError');
-    if (response.ok) await refreshStatus();
+    if (response.ok) { siteDeviceDraft = null; await refreshStatus(); }
   } catch { output.textContent = t('siteDeviceError'); }
   finally { button.disabled = false; }
 }
@@ -483,7 +575,8 @@ function updateSendButton() {
   if (!button || !currentStatus) return;
   const checked = document.querySelector('#admin-send-confirm')?.checked;
   const message = document.querySelector('#admin-message')?.value || '';
-  const messageReady = message.trim().length > 0 && message.length <= 512 && ![...message].some((char) => char.codePointAt(0) > 0xFFFF);
+  const messageReady = message.trim().length > 0 && new TextEncoder().encode(message).length <= 512 &&
+    !message.includes('\u0000') && ![...message].some((char) => char.codePointAt(0) > 0xFFFF);
   const recipientReady = /^(09\d{9}|989\d{9}|\+989\d{9}|00989\d{9})$/.test(
     (document.querySelector('#admin-recipient')?.value || '').trim().replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))));
   const hasUnknown = currentStatus.hasUnknownAttempts === true;
@@ -492,6 +585,20 @@ function updateSendButton() {
   button.disabled = sending || cancelling || submissionUncertain || !statusAvailable ||
     !currentStatus.canSubmit || (devices && !devices.some((device) => device.uid === selectedUid)) ||
     !checked || !messageReady || !recipientReady;
+  document.querySelector('#admin-message-count').textContent = `${[...message].length} ${t('characterCount')}`;
+  const recipientError = document.querySelector('#admin-recipient-error');
+  recipientError.hidden = recipientReady || !document.querySelector('#admin-recipient').value;
+  recipientError.textContent = t('invalidRecipient');
+  const messageError = document.querySelector('#admin-message-error');
+  messageError.hidden = messageReady || !message.trim();
+  messageError.textContent = t('invalidText');
+  document.querySelector('#admin-recipient').ariaInvalid = !recipientError.hidden;
+  document.querySelector('#admin-message').ariaInvalid = !messageError.hidden;
+  document.querySelector('#admin-send-hint').textContent = !statusAvailable ? t('unavailable')
+    : submissionUncertain ? t('sendFailed') : !currentStatus.canSubmit ? t('currentRequest')
+      : !selectedUid ? t('selectBeforeSend') : !recipientReady ? t('invalidRecipient')
+        : !message.trim() ? t('messageRequired') : !messageReady ? t('invalidText')
+          : !checked ? t('confirmBeforeSend') : '';
 }
 
 async function sendTest() {
@@ -588,7 +695,7 @@ async function refreshStatus(forceRender = false) {
     const previous = currentStatus?.job?.status;
     if (forceRender || !document.querySelector('#admin-send-test')) renderDashboard(data);
     else updateDashboardStatus(data);
-    if (data.job && data.job.status !== previous) {
+    if (data.job && data.job.status !== previous && sending) {
       const action = document.querySelector('#admin-action-status');
       if (action) action.textContent = statusText(data.job.status);
     }
@@ -611,6 +718,8 @@ async function render() {
   document.documentElement.lang = language;
   document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';
   document.querySelector('[data-lang-toggle]').textContent = language === 'fa' ? 'EN' : 'FA';
+  const siteLink = document.querySelector('#admin-website-link');
+  if (siteLink) siteLink.textContent = language === 'fa' ? 'وب‌سایت' : 'Website';
   await refreshStatus(true);
 }
 
