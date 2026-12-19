@@ -49,3 +49,15 @@
   .admin-device-name-edit span{font-size:10px;margin-bottom:2px}
   .admin-device-name-edit input{height:34px;padding:5px 9px}
 }
+.admin-factory-device-list{overflow-x:auto}
+.admin-factory-device-list li{display:flex;flex-flow:row nowrap;align-items:center;gap:12px;min-width:max-content;padding:9px 0}
+.admin-factory-device-list .admin-device-identity{display:contents}
+.admin-factory-device-list .admin-device-identity strong,
+.admin-factory-device-list .admin-device-identity code,
+.admin-factory-device-list .admin-device-identity small,
+.admin-factory-device-list .admin-device-identity span{display:inline-block;white-space:nowrap;margin:0}
+.admin-factory-device-list .admin-device-name-edit{display:flex;align-items:center;gap:6px;max-width:none;flex:none}
+.admin-factory-device-list .admin-device-name-edit span{white-space:nowrap;margin:0}
+.admin-factory-device-list .admin-device-name-edit input{width:125px;height:32px;margin:0;font-size:12px}
+.admin-factory-device-list .admin-device-actions{display:flex;flex:none;flex-wrap:nowrap;gap:6px}
+.admin-factory-device-list .admin-status-badge{flex:none;white-space:nowrap}
