@@ -6,7 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { normalizeIranianMobile, validateProfile } from '../web/phone-onboarding.mjs';
+import { normalizeIranianMobile, normalizeBirthDate, validateProfile } from '../web/phone-onboarding.mjs';
+
+test('Jalali dates accept Persian digits and reject invalid days', () => {
+  assert.equal(normalizeBirthDate('۱۳۷۵/۰۱/۱۵'), '1996-04-03');
+  assert.equal(normalizeBirthDate('۱۴۰۰/۱۲/۳۰'), null);
+  assert.equal(normalizeBirthDate('۱۴۰۳/۱۲/۳۰'), '2025-03-20');
+});
 
 const serverFile = fileURLToPath(new URL('../web/customer-server.mjs', import.meta.url));
 
