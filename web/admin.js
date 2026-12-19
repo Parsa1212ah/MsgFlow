@@ -22,6 +22,7 @@ const translations = {
     manageDevices: 'دستگاه‌های مجاز', factoryDeviceNote: 'دستگاه باید اعتبارنامه و دسترسی MQTT اختصاصی داشته باشد. برای دستگاه مشتری، اجازهٔ مالک را علامت بزنید. مالکیت دستگاه حفظ می‌شود.',
     deviceUidLabel: 'شناسهٔ دستگاه (UID)', deviceUidPlaceholder: 'esp32-0123456789ab', addDevice: 'افزودن دستگاه', removeDevice: 'حذف از آزمون',
     deviceName: 'نام دستگاه', deviceNamePlaceholder: 'مثلاً دستگاه دفتر', saveDeviceName: 'ذخیره نام', deviceNameSaved: 'نام دستگاه ذخیره شد.', invalidDeviceName: 'نام باید بین ۱ تا ۴۸ نویسه باشد و نویسهٔ کنترلی نداشته باشد.',
+    unnamedDevice: 'دستگاه بدون نام',
     deviceAddSuccess: 'دستگاه اضافه شد. برای آزمون آن را از فهرست دستگاه‌ها انتخاب کنید.', deviceRemoveSuccess: 'دستگاه از دسترسی آزمون حذف شد.',
     selectDevice: 'یک دستگاه انتخاب کنید', customerTest: 'آزمون دستگاه مشتری',
     customerTestConsent: 'با اجازهٔ مالک، آزمون مدیریتی این دستگاه ثبت‌شده را فعال می‌کنم.',
@@ -85,6 +86,7 @@ const translations = {
     manageDevices: 'Authorized devices', factoryDeviceNote: 'The device needs its own MQTT credential and access rules. For a customer device, confirm the owner’s permission. Ownership remains unchanged.',
     deviceUidLabel: 'Device ID (UID)', deviceUidPlaceholder: 'esp32-0123456789ab', addDevice: 'Add device', removeDevice: 'Remove from testing',
     deviceName: 'Device name', deviceNamePlaceholder: 'For example, Office device', saveDeviceName: 'Save name', deviceNameSaved: 'Device name saved.', invalidDeviceName: 'Use 1 to 48 characters without control characters.',
+    unnamedDevice: 'Unnamed device',
     deviceAddSuccess: 'Device added. Select it from the device list to test it.', deviceRemoveSuccess: 'Device removed from test access.',
     selectDevice: 'Select a device', customerTest: 'Customer device test',
     customerTestConsent: 'I have the owner’s permission to enable administrative testing for this registered device.',
@@ -445,7 +447,7 @@ function updateDashboardStatus(status) {
   const factoryList = document.querySelector('#admin-factory-device-list');
   if (factoryList && !(document.activeElement && factoryList.contains?.(document.activeElement))) {
     factoryList.innerHTML = devices.length
-      ? devices.map((item) => `<li><div><strong>${escapeHtml(item.name || item.uid)}</strong><code dir="ltr">${escapeHtml(item.uid)}</code><small>${escapeHtml(deviceContactText(item.lastSeenAt))}</small>${item.customerTest ? `<span>${escapeHtml(t('customerTest'))}</span>` : ''}<label class="admin-device-name-edit">${t('deviceName')}<input data-device-name="${escapeAttribute(item.uid)}" value="${escapeAttribute(item.name || '')}" maxlength="48" placeholder="${escapeAttribute(t('deviceNamePlaceholder'))}"></label></div><span class="admin-status-badge ${item.reachability === 'online' ? 'tone-success' : 'tone-neutral'}">${escapeHtml(deviceText(item.reachability))}</span><button class="btn btn-small btn-ghost" type="button" data-save-device-name="${escapeAttribute(item.uid)}">${t('saveDeviceName')}</button><button class="btn btn-small btn-ghost admin-danger" type="button" data-remove-device="${escapeAttribute(item.uid)}">${t('removeDevice')}</button></li>`).join('')
+      ? devices.map((item) => `<li><div class="admin-device-identity"><strong>${escapeHtml(item.name || t('unnamedDevice'))}</strong><code dir="ltr">${escapeHtml(item.uid)}</code><small>${escapeHtml(deviceContactText(item.lastSeenAt))}</small>${item.customerTest ? `<span>${escapeHtml(t('customerTest'))}</span>` : ''}</div><label class="admin-device-name-edit"><span>${t('deviceName')}</span><input data-device-name="${escapeAttribute(item.uid)}" value="${escapeAttribute(item.name || '')}" maxlength="48" placeholder="${escapeAttribute(t('deviceNamePlaceholder'))}"></label><span class="admin-status-badge ${item.reachability === 'online' ? 'tone-success' : 'tone-neutral'}">${escapeHtml(deviceText(item.reachability))}</span><div class="admin-device-actions"><button class="btn btn-small btn-ghost" type="button" data-save-device-name="${escapeAttribute(item.uid)}">${t('saveDeviceName')}</button><button class="btn btn-small btn-ghost admin-danger" type="button" data-remove-device="${escapeAttribute(item.uid)}">${t('removeDevice')}</button></div></li>`).join('')
       : `<li class="admin-empty">${t('noTestDevices')}</li>`;
   }
   const noTestDevices = document.querySelector('#admin-no-test-devices');
