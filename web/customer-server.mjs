@@ -88,7 +88,7 @@ async function sendSiteOtp(challengeId, phone, code) {
       endpoint.search || endpoint.hash) throw new Error('OTP_GATEWAY_INVALID');
   const response = await fetch(endpoint, { method: 'POST', signal: AbortSignal.timeout(8000),
     headers: { authorization: `Bearer ${OTP_SENDER_TOKEN}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId: challengeId, to: phone, message: `SMSRelay: ${code}` }),
+    body: JSON.stringify({ requestId: challengeId, to: phone, code }),
   });
   if (!response.ok) throw new Error('OTP_GATEWAY_UNAVAILABLE');
 }

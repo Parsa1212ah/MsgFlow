@@ -30,7 +30,7 @@ export async function phoneAuth(request, response, path, deps) {
     try {
       const sent = await fetch(endpoint, { method: 'POST', signal: AbortSignal.timeout(8000), headers: {
         authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ requestId: id, to: phone, message: `SMSRelay: ${code}` }) });
+        body: JSON.stringify({ requestId: id, to: phone, code }) });
       if (!sent.ok) throw new Error('UNCONFIRMED');
     } catch { return json(response, 503, { error: 'OTP_DELIVERY_UNCONFIRMED', challenge_id: id }); }
     return json(response, 202, { challenge_id: id, expires_at: new Date(Date.now()+OTP_TTL_MS).toISOString() });

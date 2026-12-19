@@ -65,7 +65,7 @@ test('phone OTP requires selected sender and profile completion before panel acc
   assert.equal(started.status, 202);
   assert.equal(sender.sent.to, '+989332926862');
   assert.equal((await call('/api/local/auth/phone/start', 'POST', JSON.stringify({ phone: '09332926862' }))).status, 429);
-  const code = sender.sent.message.split(': ')[1];
+  const code = sender.sent.code;
   assert.equal((await call('/api/local/auth/phone/verify', 'POST', JSON.stringify({ phone: '09332926862', challenge_id: started.data.challenge_id, code: '000000' === code ? '111111' : '000000' }))).status, 400);
   const verified = await call('/api/local/auth/phone/verify', 'POST', JSON.stringify({ phone: '09332926862', challenge_id: started.data.challenge_id, code }));
   assert.equal(verified.status, 200); assert.equal(verified.data.next, 'complete-profile');

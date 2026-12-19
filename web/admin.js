@@ -1,6 +1,6 @@
 const translations = {
   fa: {
-    navSend: 'ارسال پیامک', navDevices: 'دستگاه‌ها', navHistory: 'سابقه ارسال', navSettings: 'تنظیمات سایت',
+    navSend: 'ارسال پیامک', navDevices: 'دستگاه‌ها', navHistory: 'سابقه ارسال', navSettings: 'تنظیمات سایت', navOtp: 'پیامک ورود',
     workspace: 'مدیریت سامانه', overview: 'نمای کلی', composeTitle: 'پیامک جدید', composeNote: 'دستگاه، گیرنده و متن پیام را انتخاب کنید.',
     totalDevices: 'دستگاه‌های مجاز', onlineDevices: 'دستگاه‌های آنلاین', totalAttempts: 'درخواست‌های ثبت‌شده',
     latestResult: 'آخرین درخواست', details: 'جزئیات', allStatuses: 'همه وضعیت‌ها', searchHistory: 'جست‌وجو در متن یا شناسه دستگاه',
@@ -64,7 +64,7 @@ const translations = {
     sessionExpired: 'نشست پایان یافت؛ دوباره وارد شوید.',
   },
   en: {
-    navSend: 'Send SMS', navDevices: 'Devices', navHistory: 'History', navSettings: 'Site settings',
+    navSend: 'Send SMS', navDevices: 'Devices', navHistory: 'History', navSettings: 'Site settings', navOtp: 'Login SMS',
     workspace: 'Administration', overview: 'Overview', composeTitle: 'New message', composeNote: 'Choose a device, recipient and message.',
     totalDevices: 'Authorized devices', onlineDevices: 'Online devices', totalAttempts: 'Recorded requests',
     latestResult: 'Latest request', details: 'Details', allStatuses: 'All statuses', searchHistory: 'Search message or device ID',
@@ -295,7 +295,7 @@ function statusTone(value) {
 
 function showPanel(name) {
   activePanel = name;
-  const labels = { send: 'navSend', devices: 'navDevices', history: 'navHistory', settings: 'navSettings' };
+  const labels = { send: 'navSend', devices: 'navDevices', history: 'navHistory', settings: 'navSettings', otp: 'navOtp' };
   for (const key of Object.keys(labels)) {
     document.querySelector(`#admin-panel-${key}`).hidden = key !== name;
     const button = document.querySelector(`#admin-nav-${key}`);
@@ -333,7 +333,7 @@ function renderDashboard(status) {
       <aside class="admin-sidebar">
         <p class="admin-sidebar-label">${t('workspace')}</p>
         <nav class="admin-nav" aria-label="${t('workspace')}">
-          ${['send', 'devices', 'history', 'settings'].map((name, i) => `<button id="admin-nav-${name}" type="button" class="admin-nav-button"><span class="admin-nav-icon" aria-hidden="true">${['↗', '▣', '≡', '⚙'][i]}</span>${t({ send: 'navSend', devices: 'navDevices', history: 'navHistory', settings: 'navSettings' }[name])}</button>`).join('')}
+          ${['send', 'devices', 'history', 'otp', 'settings'].map((name, i) => `<button id="admin-nav-${name}" type="button" class="admin-nav-button"><span class="admin-nav-icon" aria-hidden="true">${['↗', '▣', '≡', '✉', '⚙'][i]}</span>${t({ send: 'navSend', devices: 'navDevices', history: 'navHistory', settings: 'navSettings', otp: 'navOtp' }[name])}</button>`).join('')}
         </nav>
         <div class="admin-sidebar-footer"><span class="admin-avatar" aria-hidden="true">A</span><span>${t('workspace')}<small>SMSRelay</small></span></div>
       </aside>
@@ -371,6 +371,18 @@ function renderDashboard(status) {
           <div class="admin-card admin-device-management"><h2>${t('manageDevices')}</h2><ul id="admin-factory-device-list" class="admin-factory-device-list"></ul></div>
           <section class="admin-card admin-device-management" aria-labelledby="admin-device-management-title"><h2 id="admin-device-management-title">${t('addDevice')}</h2><p class="admin-muted">${t('addDeviceNote')}</p><form id="admin-add-device-form" class="admin-device-add-form"><label>${t('deviceUidLabel')}<input id="admin-add-device-uid" name="deviceUid" type="text" dir="ltr" placeholder="${t('deviceUidPlaceholder')}" pattern="esp32-[0-9a-f]{12}" minlength="18" maxlength="18" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><label>${t('deviceName')}<input id="admin-add-device-name" name="deviceName" type="text" maxlength="48" placeholder="${t('deviceNamePlaceholder')}" autocomplete="off"></label><label class="admin-check admin-customer-consent"><input name="customerTest" type="checkbox"><span>${t('customerTestConsent')}</span></label><button id="admin-add-device" class="btn" type="submit">${t('addDevice')}</button></form><p id="admin-device-management-status" class="admin-action-status" role="status" aria-live="polite"></p></section>
         </section>
+        <section id="admin-panel-otp" hidden aria-labelledby="admin-nav-otp">
+          <section class="admin-card admin-device-management">
+            <h2>${language === 'fa' ? 'قالب پیامک ورود' : 'Login SMS template'}</h2>
+            <p class="admin-muted">${language === 'fa' ? 'جای کد شش‌رقمی از عبارت {code} استفاده کنید. اعتبار کد ۵ دقیقه است.' : 'Use {code} for the six-digit code. Codes expire after 5 minutes.'}</p>
+            <form id="admin-otp-form" class="admin-otp-form">
+              <label>${language === 'fa' ? 'متن پیامک' : 'SMS text'}<textarea id="admin-otp-template" rows="4" maxlength="160" required>${escapeHtml(status.otpTemplate || '')}</textarea></label>
+              <p class="admin-muted">${language === 'fa' ? 'پیش‌نمایش' : 'Preview'}</p><pre id="admin-otp-preview" dir="auto"></pre>
+              <button class="btn" type="submit">${language === 'fa' ? 'ذخیره قالب' : 'Save template'}</button>
+              <p id="admin-otp-result" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+        </section>
         <section id="admin-panel-settings" hidden aria-labelledby="admin-nav-settings">
           <section class="admin-card admin-device-management" aria-labelledby="admin-site-device-title"><h2 id="admin-site-device-title">${t('siteDeviceTitle')}</h2><p class="admin-muted">${t('settingsNote')}</p><form id="admin-site-device-form" class="admin-device-add-form"><label>${t('deviceUidLabel')}<select id="admin-site-device-select"><option value="">${t('noSiteDevice')}</option></select></label><button class="btn" type="submit">${t('siteDeviceSave')}</button></form><p id="admin-site-device-status" class="admin-action-status" role="status" aria-live="polite"></p><div class="admin-settings-note"><span>${t('savedDevice')}</span><code id="admin-saved-site-device" dir="ltr"></code><small>${t('automaticPending')}</small></div></section>
         </section>
@@ -379,7 +391,7 @@ function renderDashboard(status) {
         </section>
       </div>
     </div>`;
-  for (const name of ['send', 'devices', 'history', 'settings']) document.querySelector(`#admin-nav-${name}`).addEventListener('click', () => showPanel(name));
+  for (const name of ['send', 'devices', 'history', 'otp', 'settings']) document.querySelector(`#admin-nav-${name}`).addEventListener('click', () => showPanel(name));
   document.querySelector('#admin-history-search').addEventListener('input', (event) => { historyQuery = event.target.value; historyPage = 1; updateHistory(); });
   document.querySelector('#admin-history-filter').addEventListener('change', (event) => { historyFilter = event.target.value; historyPage = 1; updateHistory(); });
   document.querySelector('#admin-history-prev').addEventListener('click', () => { historyPage--; updateHistory(); });
@@ -395,6 +407,18 @@ function renderDashboard(status) {
     updateDashboardStatus(currentStatus);
   });
   document.querySelector('#admin-add-device-form').addEventListener('submit', addFactoryDevice);
+  const otpInput = document.querySelector('#admin-otp-template');
+  const updateOtpPreview = () => { document.querySelector('#admin-otp-preview').textContent = otpInput.value.replace('{code}', '123456'); };
+  otpInput.addEventListener('input', updateOtpPreview);
+  updateOtpPreview();
+  document.querySelector('#admin-otp-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const output = document.querySelector('#admin-otp-result');
+    try {
+      const { response } = await request('/api/admin/otp-template', { method: 'POST', body: JSON.stringify({ template: otpInput.value }) });
+      output.textContent = response.ok ? (language === 'fa' ? 'قالب ذخیره شد.' : 'Template saved.') : (language === 'fa' ? 'قالب ذخیره نشد. عبارت {code} را یک بار وارد کنید.' : 'Save failed. Include {code} once.');
+    } catch { output.textContent = language === 'fa' ? 'خطا در ذخیره قالب.' : 'Unable to save template.'; }
+  });
   document.querySelector('#admin-site-device-form').addEventListener('submit', saveSiteDevice);
   document.querySelector('#admin-factory-device-list').addEventListener('click', (event) => {
     const save = event.target.closest('[data-save-device-name]');

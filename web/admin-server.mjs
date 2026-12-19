@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash, pbkdf2Sync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { MqttWssClient } from './mqtt-wss-client.mjs';
+import { DEFAULT_OTP_TEMPLATE, validOtpTemplate } from './otp-message.mjs';
 
 const PASSWORD_ITERATIONS = 600_000;
 const MAX_BODY_BYTES = 4096;
@@ -329,7 +330,9 @@ function readState(path) {
            !/^[a-f0-9]{64}$/.test(attempt.targetHash || '') || attempt.resultEventId !== null))) {
       throw new Error('STATE_FILE_INVALID');
     }
-    try { validateSmsMessage(attempt.message); } catch { throw new Error('STATE_FILE_INVALID'); }
+    if (!(attempt.siteOtp === true && attempt.message === '')) {
+      try { validateSmsMessage(attempt.message); } catch { throw new Error('STATE_FILE_INVALID'); }
+    }
     ids.add(attempt.id);
     requestIds.add(attempt.requestId);
   }
@@ -657,6 +660,7 @@ export class SmsRelayAdminService {
       deviceUid: '',
       selectedDeviceUid: '',
       siteDeviceUid: this.state.siteDeviceUid || '',
+      otpTemplate: validOtpTemplate(this.state.otpTemplate) ? this.state.otpTemplate : DEFAULT_OTP_TEMPLATE,
       testDevices,
       deviceReachability: null,
       deviceLastSeenAt: null,
@@ -765,7 +769,7 @@ export class SmsRelayAdminService {
       }
       if (!UUID.test(String(body?.requestId || '')) || !normalizeTestDestination(body?.to) ||
           body.to !== normalizeTestDestination(body?.to) ||
-          typeof body.message !== 'string' || !/^SMSRelay: [0-9]{6}$/.test(body.message)) {
+          typeof body.code !== 'string' || !/^[0-9]{6}$/.test(body.code)) {
         json(response, 400, { error: 'INVALID_OTP_REQUEST' }); return;
       }
       // Persist the command ID before publish so a restart never replays an uncertain OTP.
@@ -784,7 +788,8 @@ export class SmsRelayAdminService {
       try {
         await mqtt.client.publishQos1(commandTopic(deviceUid), JSON.stringify({
           version: 1, command_id: body.requestId, type: 'sms.send', to: body.to,
-          text: body.message, expires_at: Math.floor(Date.now() / 1000) + 240,
+          text: (validOtpTemplate(this.state.otpTemplate) ? this.state.otpTemplate : DEFAULT_OTP_TEMPLATE).replace('{code}', body.code),
+          expires_at: Math.floor(Date.now() / 1000) + 240,
         }));
       } catch {
         attempt.status = 'outcome_unknown'; attempt.updatedAt = new Date().toISOString(); this.save();
@@ -863,6 +868,23 @@ export class SmsRelayAdminService {
       if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
       json(response, 200, this.publicStatus(session));
       return;
+    }
+
+    if (path === '/api/admin/otp-template' && request.method === 'POST') {
+      if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
+      if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {
+        json(response, 403, { error: 'CSRF_REJECTED' }); return;
+      }
+      if (!request.headers['content-type']?.startsWith('application/json')) {
+        json(response, 415, { error: 'JSON_REQUIRED' }); return;
+      }
+      let body;
+      try { body = await readJson(request); } catch { json(response, 400, { error: 'INVALID_JSON' }); return; }
+      if (!validOtpTemplate(body?.template)) { json(response, 400, { error: 'INVALID_TEMPLATE' }); return; }
+      const previous = this.state.otpTemplate;
+      this.state.otpTemplate = body.template;
+      try { this.save(); } catch { this.state.otpTemplate = previous; json(response, 503, { error: 'SAVE_FAILED' }); return; }
+      json(response, 200, { ok: true }); return;
     }
 
     if (path === '/api/admin/site-device' && request.method === 'POST') {
