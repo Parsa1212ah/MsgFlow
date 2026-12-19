@@ -250,9 +250,41 @@ function renderAuth(root, route) {
   };
 }
 
+function setupJalaliPicker(root) {
+  const form = root.querySelector('#profile-form');
+  const year = form.elements.birth_year, month = form.elements.birth_month, day = form.elements.birth_day;
+  const calendar = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { timeZone:'UTC', year:'numeric', month:'numeric', day:'numeric' });
+  const parts = date => Object.fromEntries(calendar.formatToParts(date).map(p => [p.type, Number(p.value)]));
+  const currentYear = parts(new Date()).year;
+  const number = new Intl.NumberFormat('fa-IR', { useGrouping:false });
+  const months = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+  const option = (value, label) => new Option(label, String(value));
+  for (let y = currentYear; y >= 1279; y--) year.add(option(y, number.format(y)));
+  months.forEach((name, i) => month.add(option(i+1, name)));
+  function yearStart(y) {
+    for (let d=18; d<=24; d++) {
+      const date = new Date(Date.UTC(y+621, 2, d));
+      const p = parts(date);
+      if (p.year === y && p.month === 1 && p.day === 1) return date.getTime();
+    }
+    return NaN;
+  }
+  function updateDays() {
+    const previous = day.value, m = Number(month.value), y = Number(year.value);
+    const leap = y && (yearStart(y+1)-yearStart(y))/86400000 === 366;
+    const count = !m || !y ? 0 : m <= 6 ? 31 : m <= 11 ? 30 : leap ? 30 : 29;
+    day.replaceChildren(new Option('روز',''));
+    for (let d=1; d<=count; d++) day.add(option(d, number.format(d)));
+    if (Number(previous) <= count) day.value = previous;
+  }
+  year.addEventListener('change', updateDays);
+  month.addEventListener('change', updateDays);
+}
+
 function renderCompleteProfile(root) {
   const isFa = lang === 'fa';
-  root.innerHTML = `<section class="auth"><div class="auth-card profile-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><h1>${isFa ? 'تکمیل اطلاعات حساب' : 'Complete your profile'}</h1><p class="muted-text">${isFa ? 'برای فعال‌سازی حساب، مشخصات خود را تکمیل و ثبت کنید.' : 'Complete your details to activate your account.'}</p><form id="profile-form"><div class="profile-grid"><label>${isFa ? 'نام' : 'First name'}<input name="first_name" required maxlength="80" autocomplete="given-name"></label><label>${isFa ? 'نام خانوادگی' : 'Last name'}<input name="last_name" required maxlength="80" autocomplete="family-name"></label><label>${isFa ? 'نام پدر' : "Father's name"}<input name="father_name" required maxlength="80"></label><label>${isFa ? 'تاریخ تولد شمسی' : 'Date of birth'}${isFa ? '<input name="birth_date" type="text" inputmode="numeric" dir="ltr" placeholder="۱۳۷۵/۰۱/۱۵" required maxlength="10" aria-label="تاریخ تولد شمسی">' : '<input name="birth_date" type="date" required>'}</label><label class="profile-wide">${isFa ? 'حوزهٔ فعالیت' : 'Area of work'}<input name="activity" required maxlength="160"></label></div><button class="btn" type="submit">${isFa ? 'ثبت اطلاعات و ورود به پنل' : 'Save and open dashboard'}</button><p class="muted-text" id="profile-result" role="status" aria-live="polite"></p></form><a class="logout" href="#login">${isFa ? 'خروج' : 'Sign out'}</a></div></section>`;
+  root.innerHTML = `<section class="auth"><div class="auth-card profile-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><h1>${isFa ? 'تکمیل اطلاعات حساب' : 'Complete your profile'}</h1><p class="muted-text">${isFa ? 'برای فعال‌سازی حساب، مشخصات خود را تکمیل و ثبت کنید.' : 'Complete your details to activate your account.'}</p><form id="profile-form"><div class="profile-grid"><label>${isFa ? 'نام' : 'First name'}<input name="first_name" required maxlength="80" autocomplete="given-name"></label><label>${isFa ? 'نام خانوادگی' : 'Last name'}<input name="last_name" required maxlength="80" autocomplete="family-name"></label><label>${isFa ? 'نام پدر' : "Father's name"}<input name="father_name" required maxlength="80"></label>${isFa ? `<fieldset class="profile-wide jalali-picker"><legend>تاریخ تولد شمسی</legend><div class="jalali-fields"><label>روز<select name="birth_day" required><option value="">روز</option></select></label><label>ماه<select name="birth_month" required><option value="">ماه</option></select></label><label>سال<select name="birth_year" required><option value="">سال</option></select></label></div></fieldset>` : '<label>Date of birth<input name="birth_date" type="date" required></label>'}<label class="profile-wide">${isFa ? 'حوزهٔ فعالیت' : 'Area of work'}<input name="activity" required maxlength="160"></label></div><button class="btn" type="submit">${isFa ? 'ثبت اطلاعات و ورود به پنل' : 'Save and open dashboard'}</button><p class="muted-text" id="profile-result" role="status" aria-live="polite"></p></form><a class="logout" href="#login">${isFa ? 'خروج' : 'Sign out'}</a></div></section>`;
+  if (isFa) setupJalaliPicker(root);
   document.querySelector('#profile-form').onsubmit = async (event) => {
     event.preventDefault();
     const form = event.currentTarget; const values = new FormData(form);
@@ -260,6 +292,7 @@ function renderCompleteProfile(root) {
     const button = form.querySelector('button'); button.disabled = true;
     try {
       const profile = Object.fromEntries(['first_name', 'last_name', 'father_name', 'birth_date', 'activity'].map((key) => [key, values.get(key)]));
+      if (isFa) profile.birth_date = ['birth_year','birth_month','birth_day'].map(key => String(values.get(key)).padStart(2,'0')).join('/');
       const saved = await customerApi('/api/v1/onboarding/profile', '/api/local/onboarding/profile', { method: 'PUT', body: JSON.stringify(profile) });
       if (!saved.ok) { result.textContent = isFa ? 'ثبت اطلاعات انجام نشد.' : 'Could not save your details.'; return; }
       const payload = saved.data;
