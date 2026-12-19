@@ -20,8 +20,6 @@ CREATE TABLE app.customer_identity_profiles (
   father_name text NOT NULL,
   birth_date date NOT NULL,
   activity text NOT NULL,
-  card_type text,
-  card_data bytea,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE app.customer_identity_profiles ENABLE ROW LEVEL SECURITY;

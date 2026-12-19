@@ -11,7 +11,7 @@ Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **
 
 ## Current state
 
-**Local phone onboarding (not deployed):** The customer panel now offers mobile number OTP login and mandatory first-use profile completion in the local development backend. OTP requests go through an authenticated loopback bridge to the device selected for site SMS in the admin panel; the bridge publishes only when that device has a recent heartbeat and the broker is connected. The local backend refuses dashboard API access until the profile and national card image are saved. See [local onboarding setup and limits](docs/local-phone-onboarding.md). The PostgreSQL customer API has not yet been migrated to phone accounts, so this is not a production login path.
+**Phone onboarding:** The customer panel now offers mobile number OTP login and mandatory first-use profile completion in the local development backend. OTP requests go through an authenticated loopback bridge to the device selected for site SMS in the admin panel; the bridge publishes only when that device has a recent heartbeat and the broker is connected. The local backend refuses dashboard API access until the profile are saved. See [local onboarding setup and limits](docs/local-phone-onboarding.md). The PostgreSQL API and site have been updated with migration 006. National ID collection is disabled. Physical OTP verification remains pending.
 
 The 2026-12-11 enrollment attempt is recorded in [the validation record](docs/device-enrollment-validation.md). A later physical Wi-Fi/MQTT test and the customer SMS path superseded that connectivity result.
 

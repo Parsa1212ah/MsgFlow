@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createOtpCode, normalizeIranianMobile, otpDigest, verifyOtpDigest, validateProfile,
-  validateNationalCard, OTP_TTL_MS, OTP_COOLDOWN_MS, OTP_WINDOW_MS, OTP_MAX_PER_WINDOW,
+  OTP_TTL_MS, OTP_COOLDOWN_MS, OTP_WINDOW_MS, OTP_MAX_PER_WINDOW,
   OTP_MAX_GUESSES } from './phone-onboarding.mjs';
 
 const WEB_ROOT = dirname(fileURLToPath(import.meta.url));
@@ -17,7 +17,6 @@ const PUBLIC_ASSETS = new Set(['index.html', 'app.html', 'app.js', 'styles.css']
 const OTP_SECRET = process.env.SMSRELAY_LOCAL_OTP_SECRET || '';
 const OTP_SENDER_URL = process.env.SMSRELAY_LOCAL_OTP_SENDER_URL || '';
 const OTP_SENDER_TOKEN = process.env.SMSRELAY_LOCAL_OTP_SENDER_TOKEN || '';
-const CARD_DIR = resolve(process.env.SMSRELAY_LOCAL_CARD_DIR || join(dirname(DATA_FILE), '.smsrelay-cards'));
 
 const mime = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -51,7 +50,7 @@ function verifyPassword(password, record) {
 }
 function publicUser(user) { return { id: user.id, name: user.name || '', email: user.email || null,
   phone: user.phone || null, profile_complete: user.profileCompleted !== false,
-  card_uploaded: !!user.cardFile, createdAt: user.createdAt }; }
+  createdAt: user.createdAt }; }
 function parseCookies(request) {
   return Object.fromEntries((request.headers.cookie || '').split(';').map((part) => part.trim().split('=')) .filter(([key, value]) => key && value).map(([key, ...value]) => [key, decodeURIComponent(value.join('='))]));
 }
@@ -92,17 +91,6 @@ async function sendSiteOtp(challengeId, phone, code) {
     body: JSON.stringify({ requestId: challengeId, to: phone, message: `SMSRelay: ${code}` }),
   });
   if (!response.ok) throw new Error('OTP_GATEWAY_UNAVAILABLE');
-}
-
-async function readCard(request) {
-  let total = 0;
-  const chunks = [];
-  for await (const chunk of request) {
-    total += chunk.length;
-    if (total > 5 * 1024 * 1024) throw Object.assign(new Error('CARD_TOO_LARGE'), { status: 413 });
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
 }
 
 async function api(request, response, pathname, state) {
@@ -180,24 +168,8 @@ async function api(request, response, pathname, state) {
     if (!profile) return sendError(response, 400, 'INVALID_PROFILE');
     user.profile = profile;
     user.name = `${profile.firstName} ${profile.lastName}`;
-    user.profileCompleted = !!user.cardFile;
+    user.profileCompleted = true;
     await writeState(state);
-    return json(response, 200, { user: publicUser(user) });
-  }
-  if (pathname === '/api/local/onboarding/card' && request.method === 'PUT') {
-    if (!user.phone) return sendError(response, 403, 'PHONE_AUTH_REQUIRED');
-    const bytes = await readCard(request);
-    const ext = validateNationalCard(bytes, request.headers['content-type']);
-    if (!ext) return sendError(response, 400, 'INVALID_CARD_IMAGE');
-    await fs.mkdir(CARD_DIR, { recursive: true, mode: 0o700 });
-    const filename = `${randomUUID()}.${ext}`;
-    await fs.writeFile(join(CARD_DIR, filename), bytes, { flag: 'wx', mode: 0o600 });
-    const previous = user.cardFile;
-    user.cardFile = filename;
-    user.profileCompleted = !!user.profile;
-    try { await writeState(state); }
-    catch (error) { user.cardFile = previous; await fs.unlink(join(CARD_DIR, filename)); throw error; }
-    if (previous) await fs.unlink(join(CARD_DIR, previous)).catch(() => {});
     return json(response, 200, { user: publicUser(user) });
   }
   if (user.profileCompleted === false) return sendError(response, 403, 'PROFILE_REQUIRED');

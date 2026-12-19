@@ -146,7 +146,7 @@ async function handle(request, response) {
   if (path === '/api/v1/auth/logout' && request.method === 'POST') { if (auth) { await pool.query('UPDATE app.sessions SET revoked_at=now() WHERE token_hash=$1', [sha256(auth.token)]); } setSessionCookie(response, '', 0); return json(response, 200, { ok: true }); }
   if (path === '/api/v1/auth/me' && request.method === 'GET') { if (!auth) return error(response, 401, 'AUTH_REQUIRED'); return json(response, 200, authPayload(auth)); }
   if (!auth) return error(response, 401, 'AUTH_REQUIRED');
-  if (['/api/v1/onboarding/profile','/api/v1/onboarding/card'].includes(path) && request.method === 'PUT')
+  if (['/api/v1/onboarding/profile'].includes(path) && request.method === 'PUT')
     return saveIdentity(request,response,path,auth,{pool,body,json,error});
   if (auth.user.profile_completed === false) return error(response,403,'PROFILE_REQUIRED');
   if (path === '/api/v1/profile' && request.method === 'PUT') {

@@ -1,7 +1,6 @@
 import { randomUUID, randomBytes } from 'node:crypto';
-import { scanCard } from './card-scan.mjs';
 import { createOtpCode, normalizeIranianMobile, otpDigest, verifyOtpDigest, validateProfile,
-  validateNationalCard, OTP_TTL_MS, OTP_MAX_GUESSES } from './phone-onboarding.mjs';
+  OTP_TTL_MS, OTP_MAX_GUESSES } from './phone-onboarding.mjs';
 
 export async function phoneAuth(request, response, path, deps) {
   const { pool, body, json, error, createSession, setSessionCookie, resolveSession } = deps;
@@ -83,24 +82,8 @@ export async function saveIdentity(request, response, path, auth, deps) {
       await c.query(`INSERT INTO app.customer_identity_profiles(user_id,first_name,last_name,father_name,birth_date,activity)
         VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id) DO UPDATE SET first_name=$2,last_name=$3,father_name=$4,birth_date=$5,activity=$6,updated_at=now()`,
       [auth.user.id,p.firstName,p.lastName,p.fatherName,p.birthDate,p.activity]);
-      await c.query('UPDATE app.users SET display_name=$2,updated_at=now() WHERE id=$1',[auth.user.id,`${p.firstName} ${p.lastName}`.slice(0,160)]);
-      await c.query('COMMIT'); return json(response,200,{ ok:true });
-    } catch(e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
-  }
-  if (path === '/api/v1/onboarding/card' && request.method === 'PUT') {
-    const chunks=[]; let size=0;
-    for await (const chunk of request) { size+=chunk.length; if(size>5*1024*1024) return error(response,413,'CARD_TOO_LARGE'); chunks.push(chunk); }
-    const bytes=Buffer.concat(chunks), type=request.headers['content-type'];
-    if(!validateNationalCard(bytes,type)) return error(response,400,'INVALID_CARD_IMAGE');
-    if (!await scanCard(bytes)) return error(response,503,'CARD_SCAN_UNAVAILABLE_OR_REJECTED');
-    const c=await pool.connect();
-    try {
-      await c.query('BEGIN');
-      await c.query("SELECT set_config('app.user_id',$1,true)", [auth.user.id]);
-      const saved=await c.query('UPDATE app.customer_identity_profiles SET card_type=$2,card_data=$3,updated_at=now() WHERE user_id=$1',[auth.user.id,type,bytes]);
-      if(!saved.rowCount) { await c.query('ROLLBACK'); return error(response,400,'PROFILE_REQUIRED'); }
-      const user=(await c.query('UPDATE app.users SET profile_completed=true,updated_at=now() WHERE id=$1 RETURNING id,display_name,phone',[auth.user.id])).rows[0];
-      await c.query('COMMIT'); return json(response,200,{user:{id:user.id,name:user.display_name,phone:user.phone,profile_complete:true}});
+      const user = (await c.query('UPDATE app.users SET display_name=$2,profile_completed=true,updated_at=now() WHERE id=$1 RETURNING id,phone,display_name',[auth.user.id,`${p.firstName} ${p.lastName}`.slice(0,160)])).rows[0];
+      await c.query('COMMIT'); return json(response,200,{ user:{ id:user.id, phone:user.phone, name:user.display_name, profile_complete:true } });
     } catch(e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
   }
   return null;

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { normalizeIranianMobile, validateNationalCard, validateProfile } from '../web/phone-onboarding.mjs';
+import { normalizeIranianMobile, validateProfile } from '../web/phone-onboarding.mjs';
 
 const serverFile = fileURLToPath(new URL('../web/customer-server.mjs', import.meta.url));
 
@@ -22,7 +22,7 @@ test('profile and card validation reject malformed personal data', () => {
   assert.ok(validateProfile(valid));
   assert.equal(validateProfile({ ...valid, birth_date: '2000-02-31' }), null);
   assert.equal(validateProfile({ ...valid, first_name: '<script>' }), null);
-  assert.equal(validateNationalCard(Buffer.alloc(100), 'image/jpeg'), null);
+
 });
 
 test('phone OTP requires selected sender and profile completion before panel access', async (t) => {
@@ -39,7 +39,7 @@ test('phone OTP requires selected sender and profile completion before panel acc
   const port = 4200 + Math.floor(Math.random() * 1000);
   const child = spawn(process.execPath, [serverFile], { env: { ...process.env,
     SMSRELAY_LOCAL_PORT: String(port), SMSRELAY_LOCAL_DATA: join(dir, 'state.json'),
-    SMSRELAY_LOCAL_CARD_DIR: join(dir, 'cards'), SMSRELAY_LOCAL_OTP_SECRET: 'A'.repeat(48),
+    SMSRELAY_LOCAL_OTP_SECRET: 'A'.repeat(48),
     SMSRELAY_LOCAL_OTP_SENDER_URL: `http://127.0.0.1:${senderPort}/api/internal/site-otp`,
     SMSRELAY_LOCAL_OTP_SENDER_TOKEN: 'local-test-token',
   }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -66,13 +66,9 @@ test('phone OTP requires selected sender and profile completion before panel acc
   assert.equal((await call('/api/local/auth/phone/verify', 'POST', JSON.stringify({ phone: '09332926862', challenge_id: started.data.challenge_id, code }))).status, 400);
   assert.equal((await call('/api/local/devices')).status, 403);
   const profile = { first_name: 'Parsa', last_name: 'Ahmadi', father_name: 'Ali', birth_date: '2000-01-01', activity: 'Engineering' };
-  assert.equal((await call('/api/local/onboarding/profile', 'PUT', JSON.stringify(profile))).data.user.profile_complete, false);
-  assert.equal((await call('/api/local/devices')).status, 403);
-  assert.equal((await call('/api/local/onboarding/card', 'PUT', Buffer.alloc(100), 'image/jpeg')).status, 400);
-  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(100), Buffer.from([0xff, 0xd9])]);
-  assert.equal((await call('/api/local/onboarding/card', 'PUT', jpeg, 'image/jpeg')).data.user.profile_complete, true);
+  assert.equal((await call('/api/local/onboarding/profile', 'PUT', JSON.stringify(profile))).data.user.profile_complete, true);
   assert.equal((await call('/api/local/devices')).status, 200);
   const persisted = await readFile(join(dir, 'state.json'), 'utf8');
   assert.equal(persisted.includes(code), false);
-  assert.equal((await readdir(join(dir, 'cards'))).length, 1);
+
 });

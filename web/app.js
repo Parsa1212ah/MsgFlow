@@ -252,23 +252,17 @@ function renderAuth(root, route) {
 
 function renderCompleteProfile(root) {
   const isFa = lang === 'fa';
-  root.innerHTML = `<section class="auth"><div class="auth-card profile-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><h1>${isFa ? 'تکمیل اطلاعات حساب' : 'Complete your profile'}</h1><p class="muted-text">${isFa ? 'برای استفاده از پنل، اطلاعات زیر و تصویر کارت ملی را ثبت کنید.' : 'Add your details and national ID card image before using the dashboard.'}</p><form id="profile-form"><div class="profile-grid"><label>${isFa ? 'نام' : 'First name'}<input name="first_name" required maxlength="80" autocomplete="given-name"></label><label>${isFa ? 'نام خانوادگی' : 'Last name'}<input name="last_name" required maxlength="80" autocomplete="family-name"></label><label>${isFa ? 'نام پدر' : "Father's name"}<input name="father_name" required maxlength="80"></label><label>${isFa ? 'تاریخ تولد' : 'Date of birth'}<input name="birth_date" type="date" required></label><label class="profile-wide">${isFa ? 'حوزهٔ فعالیت' : 'Area of work'}<input name="activity" required maxlength="160"></label><label class="profile-wide">${isFa ? 'تصویر کارت ملی (JPEG یا PNG، حداکثر ۵ مگابایت)' : 'National ID card image (JPEG or PNG, up to 5 MB)'}<input name="card" type="file" accept="image/jpeg,image/png" required></label></div><button class="btn" type="submit">${isFa ? 'ثبت و ورود به پنل' : 'Save and open dashboard'}</button><p class="muted-text" id="profile-result" role="status" aria-live="polite"></p></form><a class="logout" href="#login">${isFa ? 'خروج' : 'Sign out'}</a></div></section>`;
+  root.innerHTML = `<section class="auth"><div class="auth-card profile-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><h1>${isFa ? 'تکمیل اطلاعات حساب' : 'Complete your profile'}</h1><p class="muted-text">${isFa ? 'برای استفاده از پنل، اطلاعات زیر را ثبت کنید.' : 'Add your details before using the dashboard.'}</p><form id="profile-form"><div class="profile-grid"><label>${isFa ? 'نام' : 'First name'}<input name="first_name" required maxlength="80" autocomplete="given-name"></label><label>${isFa ? 'نام خانوادگی' : 'Last name'}<input name="last_name" required maxlength="80" autocomplete="family-name"></label><label>${isFa ? 'نام پدر' : "Father's name"}<input name="father_name" required maxlength="80"></label><label>${isFa ? 'تاریخ تولد' : 'Date of birth'}<input name="birth_date" type="date" required></label><label class="profile-wide">${isFa ? 'حوزهٔ فعالیت' : 'Area of work'}<input name="activity" required maxlength="160"></label></div><button class="btn" type="submit">${isFa ? 'ثبت و ورود به پنل' : 'Save and open dashboard'}</button><p class="muted-text" id="profile-result" role="status" aria-live="polite"></p></form><a class="logout" href="#login">${isFa ? 'خروج' : 'Sign out'}</a></div></section>`;
   document.querySelector('#profile-form').onsubmit = async (event) => {
     event.preventDefault();
     const form = event.currentTarget; const values = new FormData(form);
-    const card = values.get('card'); const result = document.querySelector('#profile-result');
-    if (!(card instanceof File) || card.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(card.type)) {
-      result.textContent = isFa ? 'تصویر کارت ملی باید JPEG یا PNG و کمتر از ۵ مگابایت باشد.' : 'Choose a JPEG or PNG under 5 MB.'; return;
-    }
+    const result = document.querySelector('#profile-result');
     const button = form.querySelector('button'); button.disabled = true;
     try {
       const profile = Object.fromEntries(['first_name', 'last_name', 'father_name', 'birth_date', 'activity'].map((key) => [key, values.get(key)]));
       const saved = await customerApi('/api/v1/onboarding/profile', '/api/local/onboarding/profile', { method: 'PUT', body: JSON.stringify(profile) });
       if (!saved.ok) { result.textContent = isFa ? 'ثبت اطلاعات انجام نشد.' : 'Could not save your details.'; return; }
-      const target = saved.mode === 'production' ? '/api/v1/onboarding/card' : '/api/local/onboarding/card';
-      const uploaded = await fetch(target, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': card.type }, body: card });
-      if (!uploaded.ok) { result.textContent = isFa ? 'بارگذاری تصویر انجام نشد. دوباره تلاش کنید.' : 'Image upload failed. Try again.'; return; }
-      const payload = await uploaded.json();
+      const payload = saved.data;
       if (!payload.user?.profile_complete) { result.textContent = isFa ? 'اطلاعات هنوز کامل نیست.' : 'Your profile is still incomplete.'; return; }
       const state = readState(); state.user = payload.user; saveState(state); location.hash = 'dashboard';
     } finally { button.disabled = false; }

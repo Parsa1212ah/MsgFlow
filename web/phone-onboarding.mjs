@@ -48,11 +48,3 @@ export function validateProfile(input) {
       date.getTime() < Date.UTC(1900, 0, 1)) return null;
   return { firstName, lastName, fatherName, activity, birthDate };
 }
-
-export function validateNationalCard(bytes, contentType) {
-  if (!Buffer.isBuffer(bytes) || bytes.length < 100 || bytes.length > 5 * 1024 * 1024) return null;
-  if (contentType === 'image/jpeg' && bytes[0] === 0xff && bytes[1] === 0xd8 &&
-      bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9) return 'jpg';
-  if (contentType === 'image/png' && bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'png';
-  return null;
-}
