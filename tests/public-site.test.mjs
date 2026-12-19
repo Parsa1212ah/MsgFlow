@@ -11,9 +11,9 @@ test('public site includes the complete product information architecture', () =>
     assert.match(index, new RegExp(`id="${section}"`), `missing #${section}`);
   }
   assert.ok((index.match(/data-fa=/g) || []).length >= 40, 'public copy must have Persian/English pairs');
-  assert.match(index, /ESP32/);
-  assert.match(index, /SIM800C/);
-  assert.match(index, /MQTT\/TLS/);
+  assert.match(index, /دستگاه SMSRelay/);
+  assert.doesNotMatch(index, /ESP32|SIM800C/);
+  assert.match(index, /سیم‌کارت خودتان/);
 });
 
 test('customer application exposes local preview routes without claiming production behavior', () => {

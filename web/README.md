@@ -1,5 +1,14 @@
 # SMSRelay local website
 
+The public home page now describes the customer-owned SMSRelay device without
+listing prototype component names. The ESP32 + SIM800C architecture remains in
+the firmware and hardware docs. The visual refresh was deployed on 2026-12-19
+with a backup at `/root/smsrelay-home-backup-20261219`; Persian, English,
+desktop and mobile layouts were checked locally and the live page was verified.
+Incoming SMS is not yet a working customer feature. Its implementation and
+qualification sequence is documented in
+[the inbound SMS plan](../docs/inbound-sms-plan.md).
+
 This directory contains the local reviewable website and customer-application frontend.
 
 ## Admin offline queue — 2026-12-13

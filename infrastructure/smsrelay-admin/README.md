@@ -10,6 +10,11 @@ device selectors and list. Changing a name does not change ownership, MQTT
 identity, ACLs, or SMS routing. Removing a test device removes its saved name.
 Names are limited to 48 characters and exclude control characters and HTML
 angle brackets. An empty name clears the label and falls back to the UID.
+The name feature was deployed to the existing site and admin service on
+2026-12-19. Previous files are backed up at
+`/root/smsrelay-device-names-backup-130dfa0`. The service restarted active;
+public `admin.js` contains the name form and the unauthenticated admin status
+endpoint still returns 401. No SMS was sent for this verification.
 
 The local admin UI now separates sending, authorized devices, history, and site
 settings. History has text search, status filtering, and pagination over the
