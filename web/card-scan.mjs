@@ -4,9 +4,10 @@ import { createConnection } from 'node:net';
 export function scanCard(bytes) {
   const host = process.env.SMSRELAY_CLAMAV_HOST;
   const port = Number(process.env.SMSRELAY_CLAMAV_PORT);
-  if (!host || !Number.isInteger(port) || port < 1 || port > 65535) return Promise.resolve(false);
+  const socketPath = process.env.SMSRELAY_CLAMAV_SOCKET;
+  if (!socketPath && (!host || !Number.isInteger(port) || port < 1 || port > 65535)) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const socket = createConnection({ host, port });
+    const socket = createConnection(socketPath ? { path: socketPath } : { host, port });
     let reply = '', done = false;
     const finish = (ok) => { if (done) return; done = true; socket.destroy(); resolve(ok); };
     socket.setTimeout(15000, () => finish(false));
