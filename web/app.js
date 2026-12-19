@@ -52,6 +52,7 @@ let productionApiConfirmed = false;
 let productionState = null;
 let presenceTimer = null;
 let presenceRefreshInFlight = false;
+let phoneChallenge = null;
 
 function emptyState() { return { user: null, device: null, devices: [], history: [], apiKey: '' }; }
 
@@ -94,13 +95,18 @@ function modeText() { return backendMode === 'production' ? t('productionText') 
 async function syncRemoteState() {
   const me = await customerApi('/api/v1/auth/me', '/api/local/me');
   if (!me.available || !me.ok) {
-    if (me.mode === 'production' && me.status === 401) {
-      productionState = emptyState();
+    if (me.available && me.status === 401) {
+      saveState(emptyState());
       location.hash = 'login';
     }
     return false;
   }
   const state = readState(); state.user = me.data.user || state.user;
+  if (state.user?.profile_complete === false) {
+    saveState(state);
+    if (location.hash !== '#complete-profile') location.hash = 'complete-profile';
+    return true;
+  }
   const [devices, messages] = await Promise.all([customerApi('/api/v1/devices', '/api/local/devices'), customerApi('/api/v1/messages', '/api/local/messages')]);
   if (devices.ok) {
     state.devices = Array.isArray(devices.data.devices) ? devices.data.devices : [];
@@ -209,19 +215,63 @@ document.addEventListener('click', (event) => {
 });
 
 function renderAuth(root, route) {
-  const passwordMin = route === 'register' ? 12 : 1;
-  root.innerHTML = `<section class="auth"><div class="auth-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><span class="local-badge">${modeLabel()}</span><h1>${t(route)}</h1><p class="muted-text">${modeText()}</p><form id="auth-form">${route === 'register' ? `<label>${t('name')}<input required name="name" autocomplete="name"></label>` : ''}<label>${t('email')}<input required type="email" name="email" autocomplete="email"></label><label>${t('password')}<input required type="password" name="password" minlength="${passwordMin}" autocomplete="current-password"></label><button class="btn" type="submit">${t('submit')}</button><p class="muted-text" id="auth-result" role="status" aria-live="polite"></p></form><p class="switch">${route === 'login' ? `${t('register')}؟ <a href="#register">${t('register')}</a>` : `${t('login')}؟ <a href="#login">${t('login')}</a>`}</p></div></section>`;
+  const isFa = lang === 'fa';
+  root.innerHTML = `<section class="auth"><div class="auth-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><span class="local-badge">${modeLabel()}</span><h1>${isFa ? 'ورود یا ساخت حساب' : 'Sign in or create account'}</h1><p class="muted-text">${isFa ? 'شمارهٔ موبایل خود را وارد کنید. کد ورود از دستگاه منتخب سایت ارسال می‌شود.' : 'Enter your mobile number. The site device sends a sign-in code.'}</p><form id="auth-form"><label>${isFa ? 'شمارهٔ موبایل' : 'Mobile number'}<input required name="phone" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxxx" dir="ltr" value="${escapeHtml(phoneChallenge?.phone || '')}"></label><button class="btn" type="submit">${isFa ? 'دریافت کد' : 'Send code'}</button><p class="muted-text" id="auth-result" role="status" aria-live="polite"></p></form><form id="verify-form" ${phoneChallenge ? '' : 'hidden'}><label>${isFa ? 'کد شش‌رقمی' : 'Six-digit code'}<input required name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" dir="ltr"></label><button class="btn" type="submit">${isFa ? 'تأیید و ورود' : 'Verify and continue'}</button><p class="muted-text" id="verify-result" role="status" aria-live="polite"></p></form></div></section>`;
   document.querySelector('#auth-form').onsubmit = async (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const result = document.querySelector('#auth-result');
-    const endpoint = route === 'register' ? ['register', 'register'] : ['login', 'login'];
-    const remote = await customerApi(`/api/v1/auth/${endpoint[0]}`, `/api/local/${endpoint[1]}`, { method: 'POST', body: JSON.stringify({ name: form.get('name'), email: form.get('email'), password: form.get('password') }) });
-    if (remote.available && !remote.ok) { result.textContent = t('authError'); return; }
-    const state = readState();
-    state.user = remote.ok ? remote.data.user : { name: form.get('name') || String(form.get('email')).split('@')[0], email: form.get('email') };
-    saveState(state);
-    location.hash = 'dashboard';
+    const button = event.currentTarget.querySelector('button'); button.disabled = true;
+    try {
+      const phone = String(form.get('phone') || '').trim();
+      const remote = await customerApi('/api/v1/auth/phone/start', '/api/local/auth/phone/start', { method: 'POST', body: JSON.stringify({ phone }) });
+      if (remote.data.error === 'OTP_DELIVERY_UNCONFIRMED' && remote.data.challenge_id) {
+        phoneChallenge = { phone, id: remote.data.challenge_id };
+        document.querySelector('#verify-form').hidden = false;
+        result.textContent = isFa ? 'نتیجهٔ ارسال کد نامشخص است. اگر کد را دریافت کردید وارد کنید؛ درخواست را تکرار نکنید.' : 'Code delivery is uncertain. Enter it if received; do not request it again.';
+        return;
+      }
+      if (!remote.ok) { result.textContent = remote.data.error === 'OTP_RATE_LIMITED' ? (isFa ? 'کمی بعد دوباره تلاش کنید.' : 'Please wait before trying again.') : (isFa ? 'ارسال کد تأیید نشد. دستگاه منتخب و ارتباط آن را بررسی کنید.' : 'Code delivery was not confirmed. Check the selected device.'); return; }
+      phoneChallenge = { phone, id: remote.data.challenge_id };
+      document.querySelector('#verify-form').hidden = false;
+      result.textContent = isFa ? 'درخواست کد ثبت شد. کد دریافتی را وارد کنید.' : 'Code requested. Enter the code you receive.';
+    } finally { button.disabled = false; }
+  };
+  document.querySelector('#verify-form').onsubmit = async (event) => {
+    event.preventDefault();
+    if (!phoneChallenge) return;
+    const result = document.querySelector('#verify-result');
+    const code = String(new FormData(event.currentTarget).get('code') || '');
+    const remote = await customerApi('/api/v1/auth/phone/verify', '/api/local/auth/phone/verify', { method: 'POST', body: JSON.stringify({ phone: phoneChallenge.phone, challenge_id: phoneChallenge.id, code }) });
+    if (!remote.ok) { result.textContent = isFa ? 'کد نادرست یا منقضی شده است.' : 'Invalid or expired code.'; return; }
+    phoneChallenge = null;
+    const state = readState(); state.user = remote.data.user; saveState(state);
+    location.hash = remote.data.next === 'complete-profile' ? 'complete-profile' : 'dashboard';
+  };
+}
+
+function renderCompleteProfile(root) {
+  const isFa = lang === 'fa';
+  root.innerHTML = `<section class="auth"><div class="auth-card profile-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><h1>${isFa ? 'تکمیل اطلاعات حساب' : 'Complete your profile'}</h1><p class="muted-text">${isFa ? 'برای استفاده از پنل، اطلاعات زیر و تصویر کارت ملی را ثبت کنید.' : 'Add your details and national ID card image before using the dashboard.'}</p><form id="profile-form"><div class="profile-grid"><label>${isFa ? 'نام' : 'First name'}<input name="first_name" required maxlength="80" autocomplete="given-name"></label><label>${isFa ? 'نام خانوادگی' : 'Last name'}<input name="last_name" required maxlength="80" autocomplete="family-name"></label><label>${isFa ? 'نام پدر' : "Father's name"}<input name="father_name" required maxlength="80"></label><label>${isFa ? 'تاریخ تولد' : 'Date of birth'}<input name="birth_date" type="date" required></label><label class="profile-wide">${isFa ? 'حوزهٔ فعالیت' : 'Area of work'}<input name="activity" required maxlength="160"></label><label class="profile-wide">${isFa ? 'تصویر کارت ملی (JPEG یا PNG، حداکثر ۵ مگابایت)' : 'National ID card image (JPEG or PNG, up to 5 MB)'}<input name="card" type="file" accept="image/jpeg,image/png" required></label></div><button class="btn" type="submit">${isFa ? 'ثبت و ورود به پنل' : 'Save and open dashboard'}</button><p class="muted-text" id="profile-result" role="status" aria-live="polite"></p></form><a class="logout" href="#login">${isFa ? 'خروج' : 'Sign out'}</a></div></section>`;
+  document.querySelector('#profile-form').onsubmit = async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget; const values = new FormData(form);
+    const card = values.get('card'); const result = document.querySelector('#profile-result');
+    if (!(card instanceof File) || card.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(card.type)) {
+      result.textContent = isFa ? 'تصویر کارت ملی باید JPEG یا PNG و کمتر از ۵ مگابایت باشد.' : 'Choose a JPEG or PNG under 5 MB.'; return;
+    }
+    const button = form.querySelector('button'); button.disabled = true;
+    try {
+      const profile = Object.fromEntries(['first_name', 'last_name', 'father_name', 'birth_date', 'activity'].map((key) => [key, values.get(key)]));
+      const saved = await customerApi('/api/v1/onboarding/profile', '/api/local/onboarding/profile', { method: 'PUT', body: JSON.stringify(profile) });
+      if (!saved.ok) { result.textContent = isFa ? 'ثبت اطلاعات انجام نشد.' : 'Could not save your details.'; return; }
+      const target = saved.mode === 'production' ? '/api/v1/onboarding/card' : '/api/local/onboarding/card';
+      const uploaded = await fetch(target, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': card.type }, body: card });
+      if (!uploaded.ok) { result.textContent = isFa ? 'بارگذاری تصویر انجام نشد. دوباره تلاش کنید.' : 'Image upload failed. Try again.'; return; }
+      const payload = await uploaded.json();
+      if (!payload.user?.profile_complete) { result.textContent = isFa ? 'اطلاعات هنوز کامل نیست.' : 'Your profile is still incomplete.'; return; }
+      const state = readState(); state.user = payload.user; saveState(state); location.hash = 'dashboard';
+    } finally { button.disabled = false; }
   };
 }
 
@@ -401,9 +451,18 @@ function app() {
   const root = document.querySelector('#app-root');
   if (root) {
     const route = location.hash.slice(1) || 'login';
+    const state = readState();
+    if (state.user?.profile_complete === false && !['login', 'register', 'complete-profile'].includes(route)) { location.hash = 'complete-profile'; return; }
     if (['login', 'register'].includes(route)) renderAuth(root, route);
+    else if (route === 'complete-profile') renderCompleteProfile(root);
     else renderDashboard(root, route);
-    if (!['login', 'register'].includes(route)) syncRemoteState().then((synced) => { if (synced && root.isConnected) { renderDashboard(root, route); setLang(); scheduleDevicePresenceRefresh(); } });
+    if (!['login', 'register'].includes(route)) syncRemoteState().then((synced) => {
+      if (!synced || !root.isConnected) return;
+      const current = location.hash.slice(1);
+      if (current === 'complete-profile') renderCompleteProfile(root);
+      else if (readState().user?.profile_complete !== false) renderDashboard(root, current);
+      setLang(); scheduleDevicePresenceRefresh();
+    });
   }
   setLang();
 }

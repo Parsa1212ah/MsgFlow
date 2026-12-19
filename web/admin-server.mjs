@@ -349,12 +349,12 @@ function deviceEventTopic(deviceUid) {
 }
 
 function currentJob(state) {
-  return state.attempts.at(-1) || null;
+  return state.attempts.findLast((attempt) => !attempt.siteOtp) || null;
 }
 
 function unresolvedAttempts(state) {
   return state.attempts.filter((attempt) =>
-    attempt.status === 'outcome_unknown' && attempt.resultEventId === null);
+    !attempt.siteOtp && attempt.status === 'outcome_unknown' && attempt.resultEventId === null);
 }
 
 function equalText(left, right) {
@@ -669,7 +669,7 @@ export class SmsRelayAdminService {
       hasUnknownAttempts: this.state.attempts.some((attempt) => attempt.status === 'outcome_unknown'),
       unresolvedAttemptCount: unresolvedAttempts(this.state).length,
       attemptCount: this.state.attempts.length,
-      attempts: this.state.attempts.slice(-50).map((attempt) => ({
+      attempts: this.state.attempts.filter((attempt) => !attempt.siteOtp).slice(-50).map((attempt) => ({
         id: attempt.id,
         requestId: attempt.requestId,
         deviceUid: attempt.deviceUid || this.config.deviceUid,
@@ -746,6 +746,56 @@ export class SmsRelayAdminService {
     let url;
     try { url = new URL(request.url, this.config.publicOrigin); }
     catch { json(response, 400, { error: 'BAD_REQUEST' }); return; }
+
+    if (url.pathname === '/api/internal/site-otp') {
+      if (request.method !== 'POST' || !['127.0.0.1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress) ||
+          !process.env.SMSRELAY_SITE_OTP_TOKEN ||
+          !equalText(String(request.headers.authorization || ''), `Bearer ${process.env.SMSRELAY_SITE_OTP_TOKEN}`)) {
+        json(response, 403, { error: 'FORBIDDEN' }); return;
+      }
+      let body;
+      try { body = await readJson(request); }
+      catch { json(response, 400, { error: 'INVALID_JSON' }); return; }
+      const deviceUid = this.state.siteDeviceUid;
+      const seen = Date.parse(this.state.deviceLastSeenAtByUid?.[deviceUid] || '');
+      const mqtt = this.getMqttState();
+      if (!deviceUid || !this.config.testDeviceUids.includes(deviceUid) || !mqtt.ready || !mqtt.client ||
+          !Number.isFinite(seen) || Date.now() - seen > DEVICE_ONLINE_WINDOW_MS) {
+        json(response, 503, { error: 'SITE_DEVICE_UNAVAILABLE' }); return;
+      }
+      if (!UUID.test(String(body?.requestId || '')) || !normalizeTestDestination(body?.to) ||
+          body.to !== normalizeTestDestination(body?.to) ||
+          typeof body.message !== 'string' || !/^SMSRelay: [0-9]{6}$/.test(body.message)) {
+        json(response, 400, { error: 'INVALID_OTP_REQUEST' }); return;
+      }
+      // Persist the command ID before publish so a restart never replays an uncertain OTP.
+      if (this.state.attempts.some((item) => item.id === body.requestId || item.requestId === body.requestId)) {
+        json(response, 409, { error: 'DUPLICATE_REQUEST' }); return;
+      }
+      if (this.state.attempts.length >= MAX_ATTEMPT_HISTORY) {
+        json(response, 503, { error: 'JOURNAL_FULL' }); return;
+      }
+      const stamp = new Date().toISOString();
+      const attempt = { id: body.requestId, requestId: randomUUID(), deviceUid, status: 'queued',
+        destination: body.to, message: '', createdAt: stamp, updatedAt: stamp,
+        receiptVerified: false, resultEventId: null, siteOtp: true };
+      this.state.attempts.push(attempt);
+      this.save();
+      try {
+        await mqtt.client.publishQos1(commandTopic(deviceUid), JSON.stringify({
+          version: 1, command_id: body.requestId, type: 'sms.send', to: body.to,
+          text: body.message, expires_at: Math.floor(Date.now() / 1000) + 240,
+        }));
+      } catch {
+        attempt.status = 'outcome_unknown'; attempt.updatedAt = new Date().toISOString(); this.save();
+        json(response, 503, { error: 'PUBLISH_UNCONFIRMED' }); return;
+      }
+      if (attempt.status === 'queued') {
+        attempt.status = 'broker_accepted'; attempt.updatedAt = new Date().toISOString(); this.save();
+      }
+      json(response, 202, { status: 'broker_accepted' });
+      return;
+    }
 
     // The customer preview must not call the unauthenticated local test bridge
     // on a public host. Advertise the authenticated diagnostic entry point only.

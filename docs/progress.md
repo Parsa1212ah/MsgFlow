@@ -1,5 +1,9 @@
 # Progress report
 
+## Local mobile login and required profile (not deployed)
+
+Added a local phone OTP flow using the admin-selected site device, a loopback-only service token, bounded single-use challenges, and server-side gating until name, family name, father's name, birth date, activity area, and a private national card image are saved. The admin bridge does not replay uncertain SMS publishes. New tests cover normalization, OTP replay/rate limits, selected-device routing, profile gating, and card validation. The production PostgreSQL customer API is unchanged and still requires its own migration and security work before this flow can be deployed. See [local setup and limitations](local-phone-onboarding.md).
+
 ## 2026-12-13: persistent ESP32 device-service profile
 
 Implemented a separate always-on prototype profile to address the observed

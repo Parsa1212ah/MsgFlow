@@ -1,0 +1,32 @@
+# Local phone onboarding
+
+This feature is local only. Do not deploy it to `smsrelay.ir` until the production PostgreSQL API, private media storage, migration, access controls, and security review are complete.
+
+## Flow
+
+1. A visitor enters an Iranian mobile number in the customer panel. Existing and new numbers use the same flow.
+2. The local API creates a six-digit, five-minute, single-use challenge. Only a keyed digest is stored. Requests are limited to one per minute and three per hour per number; verification allows five guesses.
+3. The local API calls the admin service's loopback-only OTP endpoint with a shared service token. The admin service chooses its saved **site device** and requires a recent device heartbeat and broker connection. The browser cannot choose the device.
+4. The admin service stores a command ID before one MQTT publish. It does not automatically retry on an uncertain outcome. A broker acknowledgement means submission to the broker, not receipt on the phone.
+5. After valid OTP, a first-time user is taken to profile completion. The API returns `PROFILE_REQUIRED` for device, SMS, history, API-key, and other panel operations until all details and a card image are saved.
+
+## Required profile
+
+First name, last name, father's name, date of birth (Gregorian date field), activity area, and a national ID card image. The local API checks the date, field lengths, JPEG/PNG signatures, and a 5 MiB limit. Images are stored under a private directory outside the web asset allowlist with a random name and restrictive file permissions. There is no public image URL. The local JSON state stores only the random filename and profile fields. These are sensitive personal records; local development data must be protected and removed when no longer needed.
+
+## Local configuration
+
+Run the existing admin service with MQTT configured and a site device selected in its admin panel. Set `SMSRELAY_SITE_OTP_TOKEN` to a new random secret in its environment. Start `web/customer-server.mjs` with:
+
+- `SMSRELAY_LOCAL_OTP_SECRET`: a separate random string of at least 32 characters used for OTP digests.
+- `SMSRELAY_LOCAL_OTP_SENDER_URL`: `http://127.0.0.1:<admin-port>/api/internal/site-otp`.
+- `SMSRELAY_LOCAL_OTP_SENDER_TOKEN`: the same secret as the admin service's `SMSRELAY_SITE_OTP_TOKEN`.
+- `SMSRELAY_LOCAL_DATA`: optional path to the local JSON account state.
+- `SMSRELAY_LOCAL_CARD_DIR`: optional private directory for card images.
+- `SMSRELAY_LOCAL_PORT`: optional customer site port (default 4174).
+
+Keep secrets in local environment variables, not source control. Open the customer site at `http://127.0.0.1:4174/app.html`. If the admin bridge or device is unavailable, the UI reports that code delivery was not confirmed. If an SMS still arrives after an uncertain publish, the same challenge can be verified without requesting another code.
+
+## Production work still required
+
+The production customer API currently uses email/password accounts and does not implement these phone endpoints. Before deployment, add PostgreSQL phone identity/challenge/profile tables, transactional rate limits and single-use verification, tenant-safe session handling, private object storage with malware scanning and retention/deletion policy for ID images, and server-side profile gating for every customer route. Route internal OTP traffic only on loopback or an equivalent private service channel. Test device rejection, disconnection, replay, and uncertain MQTT outcomes with the physical device. No physical OTP SMS was sent as part of this local implementation.

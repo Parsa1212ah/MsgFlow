@@ -11,6 +11,8 @@ Distributed, customer-owned home SMS gateways connected to the MsgFlow cloud. **
 
 ## Current state
 
+**Local phone onboarding (not deployed):** The customer panel now offers mobile number OTP login and mandatory first-use profile completion in the local development backend. OTP requests go through an authenticated loopback bridge to the device selected for site SMS in the admin panel; the bridge publishes only when that device has a recent heartbeat and the broker is connected. The local backend refuses dashboard API access until the profile and national card image are saved. See [local onboarding setup and limits](docs/local-phone-onboarding.md). The PostgreSQL customer API has not yet been migrated to phone accounts, so this is not a production login path.
+
 The 2026-12-11 enrollment attempt is recorded in [the validation record](docs/device-enrollment-validation.md). A later physical Wi-Fi/MQTT test and the customer SMS path superseded that connectivity result.
 
 Phase A software preparation includes SAFE_BOOT, an opt-in UART jumper test, and a separate bounded SIM800C AT diagnostic. User-supplied output confirms UART, SIM readiness, home registration and signal queries. Phase C includes the separately gated Persian multipart PDU test; a prior handset receipt was user-confirmed. Phase D includes the WSS/TLS diagnostic, which previously received a QoS 1 broker PUBACK on the physical ESP32.

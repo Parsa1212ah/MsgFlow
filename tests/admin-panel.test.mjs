@@ -20,6 +20,24 @@ const deviceTopic = (uid) => `smsrelay/v1/devices/${uid}/events/device`;
 const ADMIN_PASSWORD = 'admin-password-used-only-by-this-test';
 const WEB_ROOT = fileURLToPath(new URL('../web/', import.meta.url));
 
+test('site OTP uses the selected online device once and hides its text from admin history', async (t) => {
+  const { service, url, publishes } = await setup(t);
+  const previous = process.env.SMSRELAY_SITE_OTP_TOKEN;
+  process.env.SMSRELAY_SITE_OTP_TOKEN = 'local-test-bridge-secret';
+  t.after(() => { if (previous === undefined) delete process.env.SMSRELAY_SITE_OTP_TOKEN; else process.env.SMSRELAY_SITE_OTP_TOKEN = previous; });
+  service.state.siteDeviceUid = DEVICE_UID;
+  service.state.deviceLastSeenAtByUid[DEVICE_UID] = new Date().toISOString();
+  const requestId = randomUUID();
+  const send = () => fetch(`${url}/api/internal/site-otp`, { method: 'POST', headers: {
+    authorization: 'Bearer local-test-bridge-secret', 'content-type': 'application/json',
+  }, body: JSON.stringify({ requestId, to: '+989332926862', message: 'SMSRelay: 123456' }) });
+  assert.equal((await send()).status, 202);
+  assert.equal(publishes.filter((item) => item.payload.command_id === requestId && item.payload.type === 'sms.send').length, 1);
+  assert.equal((await send()).status, 409);
+  assert.equal(service.publicStatus({ csrf: 'test' }).attempts.length, 0);
+  assert.equal(readFileSync(service.config.stateFile, 'utf8').includes('123456'), false);
+});
+
 test('admin SMS message validation follows the ESP32 bounded UCS-2 policy', () => {
   assert.equal(validateSmsMessage('سلام جدید'), 'سلام جدید');
   assert.throws(() => validateSmsMessage(''), /INVALID_SMS_MESSAGE/);
