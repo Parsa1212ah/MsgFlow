@@ -272,13 +272,14 @@ function setupJalaliPicker(root) {
   function updateDays() {
     const previous = day.value, m = Number(month.value), y = Number(year.value);
     const leap = y && (yearStart(y+1)-yearStart(y))/86400000 === 366;
-    const count = !m || !y ? 0 : m <= 6 ? 31 : m <= 11 ? 30 : leap ? 30 : 29;
+    const count = !m ? 31 : m <= 6 ? 31 : m <= 11 ? 30 : !y || leap ? 30 : 29;
     day.replaceChildren(new Option('روز',''));
     for (let d=1; d<=count; d++) day.add(option(d, number.format(d)));
     if (Number(previous) <= count) day.value = previous;
   }
   year.addEventListener('change', updateDays);
   month.addEventListener('change', updateDays);
+  updateDays();
 }
 
 function renderCompleteProfile(root) {
