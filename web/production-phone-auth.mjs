@@ -1,4 +1,5 @@
 import { randomUUID, randomBytes } from 'node:crypto';
+import { turnstileConfigured, verifyTurnstile } from './turnstile.mjs';
 import { createOtpCode, normalizeIranianMobile, otpDigest, verifyOtpDigest, validateProfile,
   OTP_TTL_MS, OTP_MAX_GUESSES } from './phone-onboarding.mjs';
 
@@ -6,8 +7,11 @@ export async function phoneAuth(request, response, path, deps) {
   const { pool, body, json, error, createSession, setSessionCookie, resolveSession } = deps;
   const secret = process.env.SMSRELAY_PHONE_OTP_SECRET || '';
   if (path === '/api/v1/auth/phone/start' && request.method === 'POST') {
-    const phone = normalizeIranianMobile((await body(request)).phone);
+    const input = await body(request);
+    const phone = normalizeIranianMobile(input.phone);
     if (!phone) return error(response, 400, 'INVALID_PHONE');
+    const humanCheck = turnstileConfigured();
+    if (humanCheck && !await verifyTurnstile(input.human_token)) return error(response, 403, 'HUMAN_CHECK_FAILED');
     let endpoint;
     try { endpoint = new URL(process.env.SMSRELAY_PHONE_OTP_URL); } catch { return error(response, 503, 'OTP_GATEWAY_UNAVAILABLE'); }
     const token = process.env.SMSRELAY_SITE_OTP_TOKEN;
@@ -21,9 +25,11 @@ export async function phoneAuth(request, response, path, deps) {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended('smsrelay-otp-global',0))");
       const global = (await client.query("SELECT count(*)::int AS count FROM app.phone_challenges WHERE created_at>now()-interval '1 hour'")).rows[0];
       if (global.count >= 100) { await client.query('ROLLBACK'); return error(response,429,'OTP_RATE_LIMITED'); }
+      if (!humanCheck) {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [phone]);
       const recent = (await client.query("SELECT count(*)::int AS count, coalesce(bool_or(created_at > now()-interval '60 seconds'),false) AS cooling FROM app.phone_challenges WHERE phone=$1 AND created_at>now()-interval '1 hour'", [phone])).rows[0];
       if (recent.count >= 3 || recent.cooling) { await client.query('ROLLBACK'); return error(response, 429, 'OTP_RATE_LIMITED'); }
+      }
       await client.query("INSERT INTO app.phone_challenges(id,phone,digest,expires_at) VALUES($1,$2,$3,now()+interval '5 minutes')", [id, phone, otpDigest(secret,id,phone,code)]);
       await client.query('COMMIT');
     } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
