@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
+import { phoneAuth, saveIdentity } from './production-phone-auth.mjs';
 
 const PORT = Number(process.env.SMSRELAY_API_PORT || 8110);
 const HOST = process.env.SMSRELAY_API_HOST || '127.0.0.1';
@@ -56,7 +57,7 @@ function validSmsBody(value) {
     Buffer.byteLength(value, 'utf8') <= 512 && !value.includes('\0') &&
     !Array.from(value).some((character) => character.codePointAt(0) > 0xffff);
 }
-function publicUser(user, membership) { return { id: user.id, email: user.email, name: user.display_name, organization: membership ? { id: membership.organization_id, role: membership.role } : null }; }
+function publicUser(user, membership) { return { id: user.id, email: user.email, phone: user.phone || null, profile_complete: user.profile_completed !== false, name: user.display_name, organization: membership ? { id: membership.organization_id, role: membership.role } : null }; }
 function cookies(request) { return Object.fromEntries((request.headers.cookie || '').split(';').map((item) => item.trim().split('=')) .filter(([key, value]) => key && value).map(([key, ...value]) => [key, decodeURIComponent(value.join('='))])); }
 function setSessionCookie(response, token, maxAge = SESSION_TTL_MS / 1000) {
   const domain = process.env.SMSRELAY_COOKIE_DOMAIN ? `; Domain=${process.env.SMSRELAY_COOKIE_DOMAIN}` : '';
@@ -81,12 +82,12 @@ async function resolveSession(request) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const result = await client.query('SELECT s.user_id, s.expires_at, u.id, u.email, u.display_name, u.disabled_at FROM app.sessions s JOIN app.users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()', [sha256(token)]);
+    const result = await client.query('SELECT s.user_id, s.expires_at, u.id, u.email, u.display_name, u.disabled_at, u.phone, u.profile_completed FROM app.sessions s JOIN app.users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()', [sha256(token)]);
     if (!result.rowCount || result.rows[0].disabled_at) { await client.query('ROLLBACK'); return null; }
     const user = result.rows[0]; await client.query("SELECT set_config('app.user_id',$1,true)", [user.user_id]);
     const membership = await client.query('SELECT organization_id, role FROM app.organization_members WHERE user_id=$1 ORDER BY created_at LIMIT 1', [user.user_id]);
     await client.query('UPDATE app.sessions SET last_seen_at=now() WHERE token_hash=$1', [sha256(token)]); await client.query('COMMIT');
-    return { token, user: { id: user.id, email: user.email, display_name: user.display_name }, membership: membership.rows[0] || null };
+    return { token, user, membership: membership.rows[0] || null };
   } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; } finally { client.release(); }
 }
 async function transaction(auth, callback) {
@@ -107,6 +108,8 @@ async function handle(request, response) {
   if (request.method === 'OPTIONS') { response.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS'); response.setHeader('Access-Control-Allow-Headers', 'content-type'); return send(response, 204, ''); }
   const path = new URL(request.url, 'http://localhost').pathname;
   if (!path.startsWith('/api/v1/')) return error(response, 404, 'NOT_FOUND');
+  if (['/api/v1/auth/phone/start','/api/v1/auth/phone/verify'].includes(path) && request.method === 'POST')
+    return phoneAuth(request,response,path,{pool,body,json,error,createSession,setSessionCookie,resolveSession});
   if (path === '/api/v1/health' && request.method === 'GET') { await pool.query('SELECT 1'); return json(response, 200, { ok: true, service: 'smsrelay-api', database: 'ready' }); }
   if (path === '/api/v1/device/hello' && request.method === 'POST') {
     const input = await body(request); const deviceUid = string(input.device_uid, 128);
@@ -127,6 +130,7 @@ async function handle(request, response) {
     finally { client.release(); }
   }
   if (path === '/api/v1/auth/register' && request.method === 'POST') {
+    return error(response, 403, 'PHONE_REGISTRATION_REQUIRED');
     const input = await body(request); const name = string(input.name, 160); const address = email(input.email); const password = string(input.password, 200);
     if (!name || !address || !password || password.length < 12) return error(response, 400, 'INVALID_ACCOUNT');
     const client = await pool.connect();
@@ -142,6 +146,9 @@ async function handle(request, response) {
   if (path === '/api/v1/auth/logout' && request.method === 'POST') { if (auth) { await pool.query('UPDATE app.sessions SET revoked_at=now() WHERE token_hash=$1', [sha256(auth.token)]); } setSessionCookie(response, '', 0); return json(response, 200, { ok: true }); }
   if (path === '/api/v1/auth/me' && request.method === 'GET') { if (!auth) return error(response, 401, 'AUTH_REQUIRED'); return json(response, 200, authPayload(auth)); }
   if (!auth) return error(response, 401, 'AUTH_REQUIRED');
+  if (['/api/v1/onboarding/profile','/api/v1/onboarding/card'].includes(path) && request.method === 'PUT')
+    return saveIdentity(request,response,path,auth,{pool,body,json,error});
+  if (auth.user.profile_completed === false) return error(response,403,'PROFILE_REQUIRED');
   if (path === '/api/v1/profile' && request.method === 'PUT') {
     const input = await body(request); const name = string(input.name, 160); const address = email(input.email);
     if (!name || !address) return error(response, 400, 'INVALID_PROFILE');

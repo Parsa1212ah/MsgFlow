@@ -1,6 +1,27 @@
 # Local phone onboarding
 
-This feature is local only. Do not deploy it to `smsrelay.ir` until the production PostgreSQL API, private media storage, migration, access controls, and security review are complete.
+## Production preparation
+
+The PostgreSQL API now includes phone challenges, profile completion and private
+card storage in migration 006. Existing accounts retain their sessions and
+password login. New email registrations are disabled. The migration and services
+have not been deployed.
+
+Configure `SMSRELAY_PHONE_OTP_SECRET` with at least 32 random characters,
+`SMSRELAY_PHONE_OTP_URL` to the private admin bridge URL, and
+`SMSRELAY_SITE_OTP_TOKEN` identically in the API and admin service. Set
+`SMSRELAY_CLAMAV_HOST` and `SMSRELAY_CLAMAV_PORT` to a private ClamAV service
+supporting INSTREAM. Card upload fails closed when scanning is unavailable.
+The admin panel must have a site device selected and connected.
+
+Before public activation, exercise migration 006 against a staging PostgreSQL
+instance with the actual API role, verify OTP delivery and replay protection
+with the selected device, and verify scanner failure and tenant isolation.
+Set database encryption, access auditing, backups and a retention/deletion
+policy for national ID images. Apply rate limits at the public ingress and
+monitor OTP abuse and costs. No production deployment has been performed.
+
+The local development backend can also be used independently for testing.
 
 ## Flow
 
@@ -27,6 +48,11 @@ Run the existing admin service with MQTT configured and a site device selected i
 
 Keep secrets in local environment variables, not source control. Open the customer site at `http://127.0.0.1:4174/app.html`. If the admin bridge or device is unavailable, the UI reports that code delivery was not confirmed. If an SMS still arrives after an uncertain publish, the same challenge can be verified without requesting another code.
 
-## Production work still required
+## Production validation
 
-The production customer API currently uses email/password accounts and does not implement these phone endpoints. Before deployment, add PostgreSQL phone identity/challenge/profile tables, transactional rate limits and single-use verification, tenant-safe session handling, private object storage with malware scanning and retention/deletion policy for ID images, and server-side profile gating for every customer route. Route internal OTP traffic only on loopback or an equivalent private service channel. Test device rejection, disconnection, replay, and uncertain MQTT outcomes with the physical device. No physical OTP SMS was sent as part of this local implementation.
+Production uses database transactions and row locks for single-use challenges.
+The production limits are three requests per number per hour, one per minute,
+and 100 requests globally per hour. Identity images are stored in the private
+database with per-user row security. Test device rejection, disconnection,
+replay and uncertain MQTT outcomes with the physical device before activation.
+No physical OTP SMS was sent during development.
