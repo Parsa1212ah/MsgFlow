@@ -229,31 +229,81 @@ document.addEventListener('click', (event) => {
   }
 });
 
+function otpCooldownKey(phone) {
+  const digits = String(phone).replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^0-9]/g, '');
+  const local = digits.startsWith('0098') ? digits.slice(4) : digits.startsWith('98') ? digits.slice(2) : digits.startsWith('0') ? digits.slice(1) : digits;
+  return 'smsrelay-otp-until:' + local;
+}
+
 function renderAuth(root, route) {
   const isFa = lang === 'fa';
   root.innerHTML = `<section class="auth"><div class="auth-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><span class="local-badge">${modeLabel()}</span><h1>${isFa ? 'ورود و ثبت‌نام' : 'Sign in or register'}</h1><p class="muted-text">${isFa ? 'شمارهٔ موبایل خود را وارد کنید تا کد تأیید برایتان پیامک شود.' : 'Enter your mobile number to receive a verification code by SMS.'}</p><form id="auth-form"><label>${isFa ? 'شمارهٔ موبایل' : 'Mobile number'}<input required name="phone" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxxx" dir="ltr" value="${escapeHtml(phoneChallenge?.phone || '')}"></label><button class="btn" type="submit">${isFa ? 'دریافت کد تأیید' : 'Send code'}</button><p class="muted-text" id="auth-result" role="status" aria-live="polite"></p></form><form id="verify-form" ${phoneChallenge ? '' : 'hidden'}><label>${isFa ? 'کد شش‌رقمی' : 'Six-digit code'}<input required name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" dir="ltr"></label><button class="btn" type="submit">${isFa ? 'تأیید و ورود' : 'Verify and continue'}</button><p class="muted-text" id="verify-result" role="status" aria-live="polite"></p></form></div></section>`;
   const authForm = document.querySelector('#auth-form');
   setupHumanCheck(authForm);
+  const phoneInput = authForm.elements.phone;
+  const sendButton = authForm.querySelector('button');
+  let busy = false;
+  let until = 0;
+  const readUntil = () => {
+    try { return Number(sessionStorage.getItem(otpCooldownKey(phoneInput.value))) || 0; } catch { return 0; }
+  };
+  function startCooldown(seconds, phone) {
+    const deadline = Date.now() + Math.max(1, seconds) * 1000;
+    try { sessionStorage.setItem(otpCooldownKey(phone), String(deadline)); } catch {}
+    if (otpCooldownKey(phone) === otpCooldownKey(phoneInput.value)) until = deadline;
+  }
+  const clockDigits = new Intl.NumberFormat(isFa ? 'fa-IR' : 'en-US', { useGrouping:false, minimumIntegerDigits:2 });
+  function updateCooldown() {
+    const remaining = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    sendButton.disabled = busy || remaining > 0;
+    sendButton.textContent = remaining
+      ? (isFa ? 'درخواست بعدی تا ' : 'Request again in ') + clockDigits.format(Math.floor(remaining / 60)) + ':' + clockDigits.format(remaining % 60)
+      : (isFa ? 'دریافت کد تأیید' : 'Send code');
+  }
+  until = readUntil();
+  phoneInput.addEventListener('input', () => { until = readUntil(); updateCooldown(); });
+  updateCooldown();
+  const cooldownTimer = setInterval(() => {
+    if (!authForm.isConnected) { clearInterval(cooldownTimer); return; }
+    updateCooldown();
+  }, 250);
   authForm.onsubmit = async (event) => {
     event.preventDefault();
+    if (busy || Date.now() < until) return;
     const form = new FormData(event.currentTarget);
     const result = document.querySelector('#auth-result');
-    const button = event.currentTarget.querySelector('button'); button.disabled = true;
+    busy = true; updateCooldown();
     try {
       const phone = String(form.get('phone') || '').trim();
       const remote = await customerApi('/api/v1/auth/phone/start', '/api/local/auth/phone/start', { method: 'POST', body: JSON.stringify({ phone, altcha:form.get('altcha') }) });
       authForm.querySelector('altcha-widget')?.reset?.();
+      if (remote.data.error === 'OTP_RATE_LIMITED') {
+        startCooldown(Number(remote.data.retry_after) || 60, phone);
+        result.textContent = remote.data.scope === 'global'
+          ? (isFa ? 'سقف درخواست‌های سامانه پر شده است.' : 'The service request limit has been reached.')
+          : (isFa ? 'برای درخواست کد جدید صبر کنید.' : 'Please wait before requesting another code.');
+        return;
+      }
       if (remote.data.error === 'OTP_DELIVERY_UNCONFIRMED' && remote.data.challenge_id) {
+        startCooldown(60, phone);
         phoneChallenge = { phone, id: remote.data.challenge_id };
         document.querySelector('#verify-form').hidden = false;
         result.textContent = isFa ? 'نتیجهٔ ارسال کد نامشخص است. اگر کد را دریافت کردید وارد کنید؛ درخواست را تکرار نکنید.' : 'Code delivery is uncertain. Enter it if received; do not request it again.';
         return;
       }
-      if (!remote.ok) { result.textContent = remote.data.error === 'OTP_RATE_LIMITED' ? (isFa ? 'کمی بعد دوباره تلاش کنید.' : 'Please wait before trying again.') : (isFa ? 'ارسال کد تأیید نشد. دستگاه منتخب و ارتباط آن را بررسی کنید.' : 'Code delivery was not confirmed. Check the selected device.'); return; }
+      if (!remote.ok) {
+        if (remote.status === 0 || remote.status >= 500) startCooldown(60, phone);
+        result.textContent = remote.data.error === 'HUMAN_CHECK_FAILED'
+          ? (isFa ? 'تأیید امنیتی را دوباره انجام دهید.' : 'Please complete the security check again.')
+          : (isFa ? 'ارسال کد تأیید نشد. دستگاه منتخب و ارتباط آن را بررسی کنید.' : 'Code delivery was not confirmed. Check the selected device.');
+        return;
+      }
+      startCooldown(60, phone);
       phoneChallenge = { phone, id: remote.data.challenge_id };
       document.querySelector('#verify-form').hidden = false;
       result.textContent = isFa ? 'درخواست کد ثبت شد. کد دریافتی را وارد کنید.' : 'Code requested. Enter the code you receive.';
-    } finally { button.disabled = false; }
+    } finally { busy = false; updateCooldown(); }
   };
   document.querySelector('#verify-form').onsubmit = async (event) => {
     event.preventDefault();

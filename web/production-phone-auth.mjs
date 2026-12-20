@@ -23,11 +23,11 @@ export async function phoneAuth(request, response, path, deps) {
     try {
       await client.query('BEGIN');
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended('smsrelay-otp-global',0))");
-      const global = (await client.query("SELECT count(*)::int AS count FROM app.phone_challenges WHERE created_at>now()-interval '1 hour'")).rows[0];
-      if (global.count >= 100) { await client.query('ROLLBACK'); return error(response,429,'OTP_RATE_LIMITED'); }
+      const global = (await client.query("SELECT count(*)::int AS count, greatest(1,ceil(extract(epoch from (min(created_at)+interval '1 hour'-now()))))::int AS retry_after FROM app.phone_challenges WHERE created_at>now()-interval '1 hour'")).rows[0];
+      if (global.count >= 100) { await client.query('ROLLBACK'); return json(response,429,{ error:'OTP_RATE_LIMITED', retry_after:global.retry_after, scope:'global' }); }
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [phone]);
-      const recent = (await client.query("SELECT count(*)::int AS count, coalesce(bool_or(created_at > now()-interval '60 seconds'),false) AS cooling FROM app.phone_challenges WHERE phone=$1 AND created_at>now()-interval '1 hour'", [phone])).rows[0];
-      if (recent.cooling) { await client.query('ROLLBACK'); return error(response, 429, 'OTP_RATE_LIMITED'); }
+      const recent = (await client.query("SELECT greatest(0,coalesce(ceil(extract(epoch from (max(created_at)+interval '60 seconds'-now()))),0))::int AS retry_after FROM app.phone_challenges WHERE phone=$1 AND created_at>now()-interval '60 seconds'", [phone])).rows[0];
+      if (recent.retry_after > 0) { await client.query('ROLLBACK'); return json(response,429,{ error:'OTP_RATE_LIMITED', retry_after:recent.retry_after, scope:'phone' }); }
       const used = await client.query("INSERT INTO app.altcha_used(signature,expires_at) VALUES($1,now()+interval '3 minutes') ON CONFLICT DO NOTHING RETURNING signature",[humanSignature]);
       if (!used.rowCount) { await client.query('ROLLBACK'); return error(response,403,'HUMAN_CHECK_FAILED'); }
       await client.query('DELETE FROM app.altcha_used WHERE expires_at < now()');
