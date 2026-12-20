@@ -378,9 +378,9 @@ function renderOverview(state) {
 
 function renderDevices(state) {
   const devices = state.devices?.length ? state.devices : (state.device ? [state.device] : []);
-  if (!devices.length) return `<div class="panel"><h2>${t('claimTitle')}</h2><p class="muted-text">${t(backendMode === 'production' ? 'claimTextProduction' : 'claimText')}</p><form id="claim-form" class="send-form"><label>Device ID<input name="deviceUid" minlength="8" maxlength="128" autocomplete="off" required></label><label>${t('claimCode')}<input name="claimCode" minlength="6" maxlength="64" autocomplete="one-time-code" required></label><button class="btn" type="submit">${t(backendMode === 'production' ? 'claimButtonProduction' : 'claimButton')}</button><p class="muted-text" id="claim-result" role="status" aria-live="polite"></p></form></div>`;
-  const rows = devices.map((device) => `<article class="device-card" data-device-presence-card="${escapeHtml(device.id || '')}"><div class="device-row"><span class="device-icon">⌁</span><div class="device-identity"><b>${escapeHtml(device.name)}</b><small>ESP32 · SIM800C · ${escapeHtml(device.device_uid || device.code || device.id || '')}</small>${presenceMarkup(device)}</div><button class="btn btn-small" type="button" data-device-ping data-device-id="${escapeHtml(device.id || '')}">${t('pingButton')}</button></div><p class="muted-text" data-device-ping-result role="status" aria-live="polite"></p></article>`).join('');
-  return `<div class="panel"><div class="panel-title"><h2>${t('devices')}</h2></div><div class="device-list">${rows}</div><p class="muted-text">${backendMode === 'production' ? t('powerClarification') : t('claimSaved')}</p></div>`;
+  const claimPanel = `<div class="panel"><h2>${t('claimTitle')}</h2><p class="muted-text">${t(backendMode === 'production' ? 'claimTextProduction' : 'claimText')}</p><form id="claim-form" class="send-form"><label>Device ID<input name="deviceUid" minlength="8" maxlength="128" autocomplete="off" required></label><label>${t('claimCode')}<input name="claimCode" minlength="6" maxlength="64" autocomplete="one-time-code" required></label><button class="btn" type="submit">${t(backendMode === 'production' ? 'claimButtonProduction' : 'claimButton')}</button><p class="muted-text" id="claim-result" role="status" aria-live="polite"></p></form></div>`;
+  if (!devices.length) return claimPanel; const rows = devices.map((device) => `<article class="device-card" data-device-presence-card="${escapeHtml(device.id || '')}"><div class="device-row"><span class="device-icon">⌁</span><div class="device-identity"><b>${escapeHtml(device.name)}</b><small>ESP32 · SIM800C · ${escapeHtml(device.device_uid || device.code || device.id || '')}</small>${presenceMarkup(device)}</div><button class="btn btn-small" type="button" data-device-ping data-device-id="${escapeHtml(device.id || '')}">${t('pingButton')}</button></div><p class="muted-text" data-device-ping-result role="status" aria-live="polite"></p></article>`).join('');
+  return `<div class="panel"><div class="panel-title"><h2>${t('devices')}</h2></div><div class="device-list">${rows}</div><p class="muted-text">${backendMode === 'production' ? t('powerClarification') : t('claimSaved')}</p></div>${claimPanel}`;
 }
 
 function renderSend(state) {
@@ -471,9 +471,9 @@ function bindDashboardActions(route) {
     const result = document.querySelector('#claim-result');
     if (code.length < 6) { result.textContent = t('claimValid'); return; }
     const remote = await customerApi('/api/v1/devices/claim', '/api/local/devices/claim', { method: 'POST', body: JSON.stringify({ device_uid: deviceUid, claim_code: code, code, name: 'SMSRelay prototype' }) });
-    if (remote.available && !remote.ok) { result.textContent = t('claimValid'); return; }
+    if (remote.available && !remote.ok) { result.textContent = lang === 'fa' ? 'ثبت انجام نشد. شناسه، کد و اعتبار آن را بررسی کنید.' : 'Check device ID and code validity.'; return; }
     state.device = remote.ok ? remote.data.device : { name: 'SMSRelay prototype', code: code.slice(0, 16), device_uid: deviceUid, claimedAt: new Date().toISOString() };
-    state.devices = [state.device];
+    state.devices = [state.device, ...(state.devices || []).filter(d => d.id !== state.device.id)];
     saveState(state); result.textContent = t('claimSaved');
     setTimeout(() => app(), 500);
   };

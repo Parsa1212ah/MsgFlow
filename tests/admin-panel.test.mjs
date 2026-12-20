@@ -341,6 +341,9 @@ test('site device setting persists and a queued test keeps its own destination',
     body: JSON.stringify({ deviceUid: DEVICE_UID }) });
   assert.equal(save.status, 200);
   assert.equal((await getStatus(url, cookie)).data.siteDeviceUid, DEVICE_UID);
+  const protectedDevice = await fetch(url+'/api/admin/handoff', {method:'POST',headers,
+    body:JSON.stringify({deviceUid:DEVICE_UID, action:'issue'})});
+  assert.equal(protectedDevice.status,409);
   assert.equal(createAdminServer({ config: service.config }).state.siteDeviceUid, DEVICE_UID);
   const requestId = randomUUID();
   const send = await fetch(`${url}/api/admin/test`, { method: 'POST', headers,

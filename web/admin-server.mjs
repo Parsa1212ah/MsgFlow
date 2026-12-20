@@ -204,6 +204,17 @@ function readJson(request) {
   });
 }
 
+async function handoff(input) {
+  const token = process.env.SMSRELAY_SITE_OTP_TOKEN;
+  if (!token || !/^http:\/\/127\.0\.0\.1:\d+$/.test(CUSTOMER_API_ORIGIN)) throw new Error('HANDOFF_UNAVAILABLE');
+  const response = await fetch(CUSTOMER_API_ORIGIN+'/api/internal/handoff', {
+    method:'POST', redirect:'error', signal:AbortSignal.timeout(4000),
+    headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(input)
+  });
+  if (!response.ok) throw new Error('HANDOFF_UNAVAILABLE');
+  return response.json();
+}
+
 async function proxyCustomerApi(request, response, url) {
   const method = request.method || 'GET';
   let requestBody;
@@ -946,6 +957,24 @@ export class SmsRelayAdminService {
       json(response, 200, { ok: true }); return;
     }
 
+    if (path === '/api/admin/handoff' && request.method === 'POST') {
+      if (!session) return json(response,401,{error:'AUTH_REQUIRED'});
+      if (!this.sameOrigin(request) || !this.csrfValid(request,session)) return json(response,403,{error:'CSRF_REJECTED'});
+      const input = await readJson(request).catch(()=>null);
+      if (!input || !this.config.testDeviceUids.includes(input.deviceUid) ||
+          !['issue','inspect','revoke'].includes(input.action)) return json(response,400,{error:'INVALID_HANDOFF'});
+      if (this.handoffBusy || input.deviceUid === this.state.siteDeviceUid)
+        return json(response,409,{error:'DEVICE_PROTECTED'});
+      this.handoffBusy = true;
+      try {
+        if (input.action === 'issue') {
+          const allowed = await this.manageFactoryDevice?.({action:'authorize',deviceUid:input.deviceUid});
+          if (!allowed?.ok) return json(response,409,{error:'DEVICE_PROTECTED'});
+        }
+        return json(response,200,await handoff(input));
+      } catch { return json(response,503,{error:'HANDOFF_UNAVAILABLE'}); }
+      finally { this.handoffBusy=false; }
+    }
     if (path === '/api/admin/site-device' && request.method === 'POST') {
       if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
       if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {
@@ -962,7 +991,12 @@ export class SmsRelayAdminService {
             !this.config.testDeviceUids.includes(body.deviceUid)))) {
         json(response, 400, { error: 'SITE_DEVICE_NOT_AVAILABLE' }); return;
       }
+      if (this.handoffBusy) return json(response,409,{error:'DEVICE_BUSY'});
+      this.handoffBusy = true;
+      try {
       if (body.deviceUid) {
+        if (process.env.SMSRELAY_SITE_OTP_TOKEN && (await handoff({action:'inspect',deviceUid:body.deviceUid})).expiry)
+          return json(response,409,{error:'REVOKE_HANDOFF_FIRST'});
         const authorization = await this.manageFactoryDevice?.({ action: 'authorize', deviceUid: body.deviceUid });
         if (!authorization?.ok) { json(response, 409, { error: 'DEVICE_AUTHORIZATION_CHANGED' }); return; }
       }
@@ -972,6 +1006,7 @@ export class SmsRelayAdminService {
       catch { this.state.siteDeviceUid = previous; json(response, 503, { error: 'SITE_DEVICE_SAVE_FAILED' }); return; }
       json(response, 200, { ok: true, siteDeviceUid: body.deviceUid });
       return;
+      } finally { this.handoffBusy=false; }
     }
 
     if (path === '/api/admin/device-name' && request.method === 'POST') {

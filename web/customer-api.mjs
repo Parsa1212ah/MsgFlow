@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { phoneAuth, saveIdentity } from './production-phone-auth.mjs';
 import { makeHumanChallenge } from './altcha-check.mjs';
+import { bridgeAllowed, manageHandoff, redeemHandoff } from './handoff.mjs';
 
 const PORT = Number(process.env.SMSRELAY_API_PORT || 8110);
 const HOST = process.env.SMSRELAY_API_HOST || '127.0.0.1';
@@ -126,6 +127,11 @@ async function handle(request, response) {
   if (!cors(request, response)) return error(response, 403, 'ORIGIN_NOT_ALLOWED');
   if (request.method === 'OPTIONS') { response.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS'); response.setHeader('Access-Control-Allow-Headers', 'content-type'); return send(response, 204, ''); }
   const path = new URL(request.url, 'http://localhost').pathname;
+  if (path === '/api/internal/handoff' && request.method === 'POST') {
+    if (!bridgeAllowed(request, process.env.SMSRELAY_SITE_OTP_TOKEN)) return error(response,403,'FORBIDDEN');
+    const result = await manageHandoff(pool,await body(request));
+    return json(response,result.error ? 409 : 200,result);
+  }
   if (!path.startsWith('/api/v1/')) return error(response, 404, 'NOT_FOUND');
   if (path === '/api/v1/auth/altcha-challenge' && request.method === 'GET') {
     if ((process.env.SMSRELAY_PHONE_OTP_SECRET || '').length < 32) return error(response,503,'HUMAN_CHECK_UNAVAILABLE');
@@ -243,7 +249,9 @@ async function handle(request, response) {
   }
   if (path === '/api/v1/devices/claim' && request.method === 'POST') {
     const input = await body(request); const deviceUid = string(input.device_uid, 128); const code = string(input.claim_code, 256); const name = string(input.name, 120) || 'SMSRelay device'; if (!validDeviceUid(deviceUid) || !code) return error(response, 400, 'INVALID_CLAIM');
-    const device = await transaction(auth, async (client) => { const claim = (await client.query('SELECT c.id,c.device_id,d.device_uid FROM app.device_claims c JOIN app.devices d ON d.id=c.device_id WHERE d.device_uid=$1 AND c.code_hash=$2 AND c.expires_at>now() AND c.consumed_at IS NULL FOR UPDATE', [deviceUid, sha256(code)])).rows[0]; if (!claim) throw Object.assign(new Error('CLAIM_INVALID_OR_EXPIRED'), { status: 400 }); await client.query('UPDATE app.device_claims SET consumed_at=now() WHERE id=$1', [claim.id]); return (await client.query("UPDATE app.devices SET organization_id=$1,name=$2,status='claim_pending',claimed_at=now(),updated_at=now() WHERE id=$3 RETURNING id,device_uid,name,status,hardware_model,firmware_version,last_seen_at,claimed_at", [auth.membership.organization_id, name, claim.device_id])).rows[0]; });
+    const device = await transaction(auth, async (client) => { const assigned = await redeemHandoff(client,deviceUid,code,auth.membership.organization_id,name);
+      if (assigned) return assigned;
+      const claim = (await client.query('SELECT c.id,c.device_id,d.device_uid FROM app.device_claims c JOIN app.devices d ON d.id=c.device_id WHERE d.device_uid=$1 AND d.organization_id IS NULL AND d.handoff_hash IS NULL AND d.revoked_at IS NULL AND d.status=\'unclaimed\' AND c.code_hash=$2 AND c.expires_at>now() AND c.consumed_at IS NULL FOR UPDATE', [deviceUid, sha256(code)])).rows[0]; if (!claim) throw Object.assign(new Error('CLAIM_INVALID_OR_EXPIRED'), { status: 400 }); await client.query('UPDATE app.device_claims SET consumed_at=now() WHERE id=$1', [claim.id]); return (await client.query("UPDATE app.devices SET organization_id=$1,name=$2,status='claim_pending',claimed_at=now(),updated_at=now() WHERE id=$3 RETURNING id,device_uid,name,status,hardware_model,firmware_version,last_seen_at,claimed_at", [auth.membership.organization_id, name, claim.device_id])).rows[0]; });
     return json(response, 201, { device, mode: 'production' });
   }
   if (path === '/api/v1/messages' && request.method === 'GET') return json(response, 200, { messages: await transaction(auth, (client) => client.query('SELECT id,device_id,recipient_e164,body,encoding,status,error_code,created_at,updated_at FROM app.messages WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 100', [auth.membership.organization_id]).then((r) => r.rows)), mode: 'production' });

@@ -443,6 +443,8 @@ function renderDashboard(status) {
   });
   document.querySelector('#admin-site-device-form').addEventListener('submit', saveSiteDevice);
   document.querySelector('#admin-factory-device-list').addEventListener('click', (event) => {
+    const handoffButton = event.target.closest('[data-handoff]');
+    if (handoffButton) { void openHandoff(handoffButton.dataset.handoff); return; }
     const save = event.target.closest('[data-save-device-name]');
     if (save) { void saveDeviceName(save.dataset.saveDeviceName); return; }
     const button = event.target.closest('[data-remove-device]');
@@ -493,7 +495,7 @@ function updateDashboardStatus(status) {
   const factoryList = document.querySelector('#admin-factory-device-list');
   if (factoryList && !(document.activeElement && factoryList.contains?.(document.activeElement))) {
     factoryList.innerHTML = devices.length
-      ? devices.map((item) => `<li><div class="admin-device-identity"><strong>${escapeHtml(item.name || t('unnamedDevice'))}</strong><code dir="ltr">${escapeHtml(item.uid)}</code><small>${escapeHtml(deviceContactText(item.lastSeenAt))}</small>${item.customerTest ? `<span>${escapeHtml(t('customerTest'))}</span>` : ''}</div><label class="admin-device-name-edit"><span>${t('deviceName')}</span><input data-device-name="${escapeAttribute(item.uid)}" value="${escapeAttribute(item.name || '')}" maxlength="48" placeholder="${escapeAttribute(t('deviceNamePlaceholder'))}"></label><span class="admin-status-badge ${item.reachability === 'online' ? 'tone-success' : 'tone-neutral'}">${escapeHtml(deviceText(item.reachability))}</span><div class="admin-device-actions"><button class="btn btn-small btn-ghost" type="button" data-save-device-name="${escapeAttribute(item.uid)}">${t('saveDeviceName')}</button><button class="btn btn-small btn-ghost admin-danger" type="button" data-remove-device="${escapeAttribute(item.uid)}">${t('removeDevice')}</button></div></li>`).join('')
+      ? devices.map((item) => `<li><div class="admin-device-identity"><strong>${escapeHtml(item.name || t('unnamedDevice'))}</strong><code dir="ltr">${escapeHtml(item.uid)}</code><small>${escapeHtml(deviceContactText(item.lastSeenAt))}</small>${item.customerTest ? `<span>${escapeHtml(t('customerTest'))}</span>` : ''}</div><label class="admin-device-name-edit"><span>${t('deviceName')}</span><input data-device-name="${escapeAttribute(item.uid)}" value="${escapeAttribute(item.name || '')}" maxlength="48" placeholder="${escapeAttribute(t('deviceNamePlaceholder'))}"></label><span class="admin-status-badge ${item.reachability === 'online' ? 'tone-success' : 'tone-neutral'}">${escapeHtml(deviceText(item.reachability))}</span><div class="admin-device-actions">${item.uid === status.siteDeviceUid ? '<span>'+ (language === 'fa' ? 'دستگاه سایت' : 'Site device') +'</span>' : '<button type="button" class="btn btn-small btn-ghost" data-handoff="'+escapeAttribute(item.uid)+'">'+(language === 'fa' ? 'کد مالکیت' : 'Ownership')+'</button>'}<button class="btn btn-small btn-ghost" type="button" data-save-device-name="${escapeAttribute(item.uid)}">${t('saveDeviceName')}</button><button class="btn btn-small btn-ghost admin-danger" type="button" data-remove-device="${escapeAttribute(item.uid)}">${t('removeDevice')}</button></div></li>`).join('')
       : `<li class="admin-empty">${t('noTestDevices')}</li>`;
   }
   const noTestDevices = document.querySelector('#admin-no-test-devices');
@@ -769,6 +771,64 @@ async function logout() {
   csrfToken = '';
   currentStatus = null;
   renderLogin();
+}
+
+async function openHandoff(deviceUid) {
+  const tr = (fa,en) => language === 'fa' ? fa : en;
+  const box = document.createElement('dialog');
+  box.className = 'admin-card';
+  box.innerHTML = `<h2>${tr('مالکیت دستگاه','Device ownership')}</h2>
+    <code dir="ltr">${escapeHtml(deviceUid)}</code>
+    <p role="status"></p><form hidden>
+      <label>${tr('اعتبار به روز (۱ تا ۳۰)','Validity in days (1–30)')}
+      <input type="number" min="1" max="30" value="7" required></label>
+      <button class="btn" type="submit"></button>
+      <button class="btn btn-ghost" type="button" name="revoke">${tr('ابطال کد','Revoke')}</button>
+    </form>
+    <input readonly hidden dir="ltr" aria-label="${tr('کد مالکیت','Claim code')}">
+    <button class="btn btn-ghost" type="button" name="close">${tr('بستن','Close')}</button>`;
+  document.body.append(box);
+  const form = box.querySelector('form');
+  const result = box.querySelector('p');
+  const secret = box.querySelector('[readonly]');
+  const issue = form.querySelector('[type=submit]');
+  const revoke = form.elements.revoke;
+  const close = box.querySelector('[name=close]');
+  close.onclick = () => box.close();
+  box.onclose = () => { secret.value=''; box.remove(); };
+  box.showModal();
+  async function run(action) {
+    form.hidden = true;
+    secret.hidden = true;
+    secret.value = '';
+    result.textContent = tr('در حال بررسی…','Checking…');
+    try {
+      const {response,data} = await request('/api/admin/handoff', {method:'POST',
+        body:JSON.stringify({action,deviceUid,days: action === 'issue' ? form.querySelector('input').valueAsNumber : 7})});
+      if (!response.ok) throw new Error();
+      if (data.state !== 'free') {
+        result.textContent = data.state === 'owned' ? tr('واگذارشده به ','Assigned to ') + (data.owner || '—')
+          : tr('واگذاری این دستگاه مجاز نیست.','Device unavailable.');
+        return;
+      }
+      result.textContent = data.expiry ? tr('معتبر تا ','Valid until ') +
+        new Date(data.expiry).toLocaleString(language === 'fa' ? 'fa-IR' : 'en-US')
+        : tr('بدون مالک و بدون کد فعال','Unassigned, no active code');
+      issue.textContent = data.expiry ? tr('ابطال و تولید کد جدید','Replace code') : tr('تولید کد مالکیت','Generate code');
+      revoke.hidden = !data.expiry;
+      form.hidden = false;
+      if (data.code) {
+        result.textContent += tr(' — کد فقط همین بار نمایش داده می‌شود.',' — Copy now. Shown once.');
+        secret.value = data.code;
+        secret.size = 34;
+        secret.hidden = false;
+        secret.select();
+      }
+    } catch { result.textContent = tr('وضعیت مالکیت را دوباره بررسی کنید.','Recheck device ownership.'); }
+  }
+  form.onsubmit = event => { event.preventDefault(); void run('issue'); };
+  revoke.onclick = () => void run('revoke');
+  await run('inspect');
 }
 
 async function refreshStatus(forceRender = false) {
