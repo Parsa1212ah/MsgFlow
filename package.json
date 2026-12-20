@@ -7,7 +7,7 @@
     "node": ">=22.21.0"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/altcha-check.test.mjs tests/segments.test.ts tests/phone-numbers.test.ts tests/admin-panel.test.mjs tests/admin-ui.test.mjs tests/public-site.test.mjs tests/customer-server.test.mjs tests/phone-onboarding.test.mjs tests/customer-api.test.mjs tests/customer-mqtt-worker.test.mjs"
+    "test": "node --experimental-strip-types --test tests/otp-policy.test.mjs tests/altcha-check.test.mjs tests/segments.test.ts tests/phone-numbers.test.ts tests/admin-panel.test.mjs tests/admin-ui.test.mjs tests/public-site.test.mjs tests/customer-server.test.mjs tests/phone-onboarding.test.mjs tests/customer-api.test.mjs tests/customer-mqtt-worker.test.mjs"
   },
   "dependencies": {
     "altcha": "3.9.1",

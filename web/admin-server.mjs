@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash, pbkdf2Sync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { MqttWssClient } from './mqtt-wss-client.mjs';
 import { DEFAULT_OTP_TEMPLATE, validOtpTemplate } from './otp-message.mjs';
+import { otpMinutes, validOtpMinutes, validOtpDeadline } from './otp-policy.mjs';
 
 const PASSWORD_ITERATIONS = 600_000;
 const MAX_BODY_BYTES = 4096;
@@ -662,6 +663,7 @@ export class SmsRelayAdminService {
       selectedDeviceUid: '',
       siteDeviceUid: this.state.siteDeviceUid || '',
       otpTemplate: validOtpTemplate(this.state.otpTemplate) ? this.state.otpTemplate : DEFAULT_OTP_TEMPLATE,
+      otpMinutes: otpMinutes(this.state.otpMinutes),
       testDevices,
       deviceReachability: null,
       deviceLastSeenAt: null,
@@ -752,6 +754,14 @@ export class SmsRelayAdminService {
     try { url = new URL(request.url, this.config.publicOrigin); }
     catch { json(response, 400, { error: 'BAD_REQUEST' }); return; }
 
+    if (url.pathname === '/api/internal/otp-policy') {
+      if (request.method !== 'GET' || !['127.0.0.1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress) ||
+          !process.env.SMSRELAY_SITE_OTP_TOKEN ||
+          !equalText(String(request.headers.authorization || ''), `Bearer ${process.env.SMSRELAY_SITE_OTP_TOKEN}`)) {
+        json(response, 403, { error: 'FORBIDDEN' }); return;
+      }
+      json(response, 200, { minutes: otpMinutes(this.state.otpMinutes) }); return;
+    }
     if (url.pathname === '/api/internal/site-otp') {
       if (request.method !== 'POST' || !['127.0.0.1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress) ||
           !process.env.SMSRELAY_SITE_OTP_TOKEN ||
@@ -767,6 +777,9 @@ export class SmsRelayAdminService {
       if (!deviceUid || !this.config.testDeviceUids.includes(deviceUid) || !mqtt.ready || !mqtt.client ||
           !Number.isFinite(seen) || Date.now() - seen > DEVICE_ONLINE_WINDOW_MS) {
         json(response, 503, { error: 'SITE_DEVICE_UNAVAILABLE' }); return;
+      }
+      if (!validOtpDeadline(body?.expiresAt, this.state.otpMinutes)) {
+        json(response, 410, { error: 'OTP_EXPIRED' }); return;
       }
       if (!UUID.test(String(body?.requestId || '')) || !normalizeTestDestination(body?.to) ||
           body.to !== normalizeTestDestination(body?.to) ||
@@ -786,11 +799,15 @@ export class SmsRelayAdminService {
         receiptVerified: false, resultEventId: null, siteOtp: true };
       this.state.attempts.push(attempt);
       this.save();
+      if (body.expiresAt <= Date.now()) {
+        attempt.status = 'expired'; attempt.updatedAt = new Date().toISOString(); this.save();
+        json(response, 410, { error: 'OTP_EXPIRED' }); return;
+      }
       try {
         await mqtt.client.publishQos1(commandTopic(deviceUid), JSON.stringify({
           version: 1, command_id: body.requestId, type: 'sms.send', to: body.to,
           text: (validOtpTemplate(this.state.otpTemplate) ? this.state.otpTemplate : DEFAULT_OTP_TEMPLATE).replace('{code}', body.code),
-          expires_at: Math.floor(Date.now() / 1000) + 240,
+          expires_at: Math.floor(body.expiresAt / 1000),
         }));
       } catch {
         attempt.status = 'outcome_unknown'; attempt.updatedAt = new Date().toISOString(); this.save();
@@ -871,6 +888,22 @@ export class SmsRelayAdminService {
       return;
     }
 
+    if (path === '/api/admin/otp-policy' && request.method === 'POST') {
+      if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
+      if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {
+        json(response, 403, { error: 'CSRF_REJECTED' }); return;
+      }
+      if (!request.headers['content-type']?.startsWith('application/json')) {
+        json(response, 415, { error: 'JSON_REQUIRED' }); return;
+      }
+      let body;
+      try { body = await readJson(request); } catch { json(response, 400, { error: 'INVALID_JSON' }); return; }
+      if (!validOtpMinutes(body?.minutes)) { json(response, 400, { error: 'INVALID_MINUTES' }); return; }
+      const previous = this.state.otpMinutes;
+      this.state.otpMinutes = body.minutes;
+      try { this.save(); } catch { this.state.otpMinutes = previous; json(response, 503, { error: 'SAVE_FAILED' }); return; }
+      json(response, 200, { ok: true, minutes: body.minutes }); return;
+    }
     if (path === '/api/admin/otp-template' && request.method === 'POST') {
       if (!session) { json(response, 401, { error: 'AUTH_REQUIRED' }); return; }
       if (!this.sameOrigin(request) || !this.csrfValid(request, session)) {

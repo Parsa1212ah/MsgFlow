@@ -1,7 +1,8 @@
 import { randomUUID, randomBytes } from 'node:crypto';
 import { checkHumanPayload } from './altcha-check.mjs';
+import { validOtpMinutes } from './otp-policy.mjs';
 import { createOtpCode, normalizeIranianMobile, otpDigest, verifyOtpDigest, validateProfile,
-  OTP_TTL_MS, OTP_MAX_GUESSES } from './phone-onboarding.mjs';
+  OTP_MAX_GUESSES } from './phone-onboarding.mjs';
 
 export async function phoneAuth(request, response, path, deps) {
   const { pool, body, json, error, createSession, setSessionCookie, resolveSession } = deps;
@@ -18,6 +19,15 @@ export async function phoneAuth(request, response, path, deps) {
     if (secret.length < 32 || !token || endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1' ||
         endpoint.pathname !== '/api/internal/site-otp' || endpoint.search || endpoint.hash || endpoint.username || endpoint.password)
       return error(response, 503, 'OTP_GATEWAY_UNAVAILABLE');
+    let minutes;
+    try {
+      const policy = await fetch(new URL('/api/internal/otp-policy', endpoint), {
+        headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(3000) });
+      if (!policy.ok) throw new Error('POLICY_UNAVAILABLE');
+      minutes = (await policy.json()).minutes;
+      if (!validOtpMinutes(minutes)) throw new Error('INVALID_POLICY');
+    } catch { return error(response, 503, 'OTP_GATEWAY_UNAVAILABLE'); }
+    const expiresAt = Date.now() + minutes * 60_000;
     const id = randomUUID(), code = createOtpCode();
     const client = await pool.connect();
     try {
@@ -31,16 +41,16 @@ export async function phoneAuth(request, response, path, deps) {
       const used = await client.query("INSERT INTO app.altcha_used(signature,expires_at) VALUES($1,now()+interval '3 minutes') ON CONFLICT DO NOTHING RETURNING signature",[humanSignature]);
       if (!used.rowCount) { await client.query('ROLLBACK'); return error(response,403,'HUMAN_CHECK_FAILED'); }
       await client.query('DELETE FROM app.altcha_used WHERE expires_at < now()');
-      await client.query("INSERT INTO app.phone_challenges(id,phone,digest,expires_at) VALUES($1,$2,$3,now()+interval '5 minutes')", [id, phone, otpDigest(secret,id,phone,code)]);
+      await client.query("INSERT INTO app.phone_challenges(id,phone,digest,expires_at) VALUES($1,$2,$3,$4)", [id, phone, otpDigest(secret,id,phone,code), new Date(expiresAt)]);
       await client.query('COMMIT');
     } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
     try {
       const sent = await fetch(endpoint, { method: 'POST', signal: AbortSignal.timeout(8000), headers: {
         authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ requestId: id, to: phone, code }) });
+        body: JSON.stringify({ requestId: id, to: phone, code, expiresAt }) });
       if (!sent.ok) throw new Error('UNCONFIRMED');
     } catch { return json(response, 503, { error: 'OTP_DELIVERY_UNCONFIRMED', challenge_id: id }); }
-    return json(response, 202, { challenge_id: id, expires_at: new Date(Date.now()+OTP_TTL_MS).toISOString() });
+    return json(response, 202, { challenge_id: id, expires_at: new Date(expiresAt).toISOString() });
   }
   if (path === '/api/v1/auth/phone/verify' && request.method === 'POST') {
     const input = await body(request), phone = normalizeIranianMobile(input.phone);

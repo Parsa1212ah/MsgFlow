@@ -30,7 +30,7 @@ test('site OTP uses the selected online device once and hides its text from admi
   const requestId = randomUUID();
   const send = () => fetch(`${url}/api/internal/site-otp`, { method: 'POST', headers: {
     authorization: 'Bearer local-test-bridge-secret', 'content-type': 'application/json',
-  }, body: JSON.stringify({ requestId, to: '+989332926862', code: '123456' }) });
+  }, body: JSON.stringify({ requestId, to: '+989332926862', code: '123456', expiresAt: Date.now() + 299_000 }) });
   assert.equal((await send()).status, 202);
   assert.equal(publishes.filter((item) => item.payload.command_id === requestId && item.payload.type === 'sms.send').length, 1);
   assert.equal((await send()).status, 409);

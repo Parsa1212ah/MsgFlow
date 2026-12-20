@@ -374,12 +374,21 @@ function renderDashboard(status) {
         <section id="admin-panel-otp" hidden aria-labelledby="admin-nav-otp">
           <section class="admin-card admin-device-management">
             <h2>${language === 'fa' ? 'قالب پیامک ورود' : 'Login SMS template'}</h2>
-            <p class="admin-muted">${language === 'fa' ? 'جای کد شش‌رقمی از عبارت {code} استفاده کنید. اعتبار کد ۵ دقیقه است.' : 'Use {code} for the six-digit code. Codes expire after 5 minutes.'}</p>
+            <p class="admin-muted">${language === 'fa' ? 'جای کد شش‌رقمی از عبارت {code} استفاده کنید.' : 'Use {code} for the six-digit code.'}</p>
             <form id="admin-otp-form" class="admin-otp-form">
               <label>${language === 'fa' ? 'متن پیامک' : 'SMS text'}<textarea id="admin-otp-template" rows="4" maxlength="160" required>${escapeHtml(status.otpTemplate || '')}</textarea></label>
               <p class="admin-muted">${language === 'fa' ? 'پیش‌نمایش' : 'Preview'}</p><pre id="admin-otp-preview" dir="auto"></pre>
               <button class="btn" type="submit">${language === 'fa' ? 'ذخیره قالب' : 'Save template'}</button>
               <p id="admin-otp-result" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+          <section class="admin-card admin-device-management">
+            <h2>${language === 'fa' ? 'مهلت ارسال و اعتبار کد' : 'Code delivery and validity'}</h2>
+            <p class="admin-muted">${language === 'fa' ? 'پس از پایان مهلت، کد ارسال یا پذیرفته نمی‌شود. تغییر برای درخواست‌های جدید اعمال می‌شود.' : 'Expired codes cannot be sent or used. Changes apply to new requests.'}</p>
+            <form id="admin-otp-policy-form" class="admin-otp-form">
+              <label>${language === 'fa' ? 'مدت به دقیقه' : 'Minutes'}<input id="admin-otp-minutes" type="number" min="1" max="5" step="1" required value="${Number(status.otpMinutes) || 5}"></label>
+              <button class="btn" type="submit">${language === 'fa' ? 'ذخیره زمان' : 'Save duration'}</button>
+              <p id="admin-otp-policy-result" role="status" aria-live="polite"></p>
             </form>
           </section>
         </section>
@@ -408,6 +417,16 @@ function renderDashboard(status) {
   });
   document.querySelector('#admin-add-device-form').addEventListener('submit', addFactoryDevice);
   const otpInput = document.querySelector('#admin-otp-template');
+  document.querySelector('#admin-otp-policy-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const output = document.querySelector('#admin-otp-policy-result');
+    const minutes = Number(document.querySelector('#admin-otp-minutes').value);
+    try {
+      const { response } = await request('/api/admin/otp-policy', { method:'POST', body:JSON.stringify({ minutes }) });
+      output.textContent = response.ok ? (language === 'fa' ? 'زمان ذخیره شد.' : 'Duration saved.')
+        : (language === 'fa' ? 'ذخیره نشد. عددی بین ۱ تا ۵ وارد کنید.' : 'Save failed. Enter 1 to 5 minutes.');
+    } catch { output.textContent = language === 'fa' ? 'خطا در ذخیره زمان.' : 'Unable to save duration.'; }
+  });
   const updateOtpPreview = () => { document.querySelector('#admin-otp-preview').textContent = otpInput.value.replace('{code}', '123456'); };
   otpInput.addEventListener('input', updateOtpPreview);
   updateOtpPreview();
