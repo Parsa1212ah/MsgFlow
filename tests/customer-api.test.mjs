@@ -40,6 +40,7 @@ test('message POST writes tenant message and device command in one transaction',
   const calls = [];
   const authClient = {
     async query(sql) {
+      if (sql.includes('FROM app.api_keys')) return { rows:[{ created_by:userId, organization_id:organizationId }] };
       if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
       if (sql.includes('FROM app.sessions s JOIN app.users')) return { rows: [{ user_id: userId, id: userId, email: 'owner@example.test', display_name: 'Owner', disabled_at: null }], rowCount: 1 };
       if (sql.includes('FROM app.organization_members')) return { rows: [{ organization_id: organizationId, role: 'owner' }], rowCount: 1 };
@@ -51,6 +52,7 @@ test('message POST writes tenant message and device command in one transaction',
   };
   const messageClient = {
     async query(sql, params = []) {
+      if (sql.includes('UPDATE app.api_keys')) return { rowCount:1 };
       if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
       if (sql.includes('set_config')) return { rows: [] };
       if (sql.includes('SELECT id,device_uid,status FROM app.devices')) return { rows: [{ id: deviceId, device_uid: deviceUid, status: 'online' }], rowCount: 1 };
@@ -92,6 +94,16 @@ test('message POST writes tenant message and device command in one transaction',
     assert.equal(outbox[5].type, 'sms.send');
     assert.equal(outbox[5].text, 'سلام');
     assert.equal(JSON.stringify(outbox[5]).includes(deviceId), false);
+    request.headers.authorization = 'Bearer invalid';
+    await handle(request,response);
+    assert.equal(response.status,401);
+    request.headers.authorization = 'Bearer smsr_live_' + 'a'.repeat(32);
+    connection = 0;
+    await handle(request,response);
+    assert.equal(response.status,202);
+    request.url = '/api/v1/devices';
+    await handle(request,response);
+    assert.equal(response.status,403);
   } finally { pool.connect = originalConnect; }
 });
 

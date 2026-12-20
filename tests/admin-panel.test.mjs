@@ -83,6 +83,18 @@ test('an explicit admin test-device list is authoritative, validates exact IDs, 
     /CONFIG_INVALID_SMSRELAY_TEST_DEVICE_UIDS/);
 });
 
+test('missing OTP result releases panel without replay', async t => {
+  const {service,publishes} = await setup(t);
+  const stamp = new Date().toISOString();
+  service.state.attempts.push({id:randomUUID(),requestId:randomUUID(),siteOtp:true,
+    status:'broker_accepted',createdAt:stamp,updatedAt:stamp,deadlineMs:Date.now()-1,
+    destination:'',message:'',receiptVerified:false,resultEventId:null});
+  await service.pumpQueue();
+  assert.equal(service.state.attempts[0].status,'outcome_unknown');
+  assert.equal(service.publicStatus({csrf:'test'}).canSubmit,true);
+  assert.equal(publishes.length,0);
+});
+
 async function setup(t, brokerReady = true, testDeviceUids = [DEVICE_UID]) {
   const directory = mkdtempSync(join(tmpdir(), 'smsrelay-admin-'));
   let service;

@@ -513,6 +513,28 @@ export class SmsRelayAdminService {
   }
 
   async pumpQueue() {
+    const now = Date.now();
+    let changed = false;
+    for (const item of this.state.attempts) {
+      if (item.siteOtp && DISPATCHED_STATUSES.has(item.status) &&
+          now >= Math.min(item.deadlineMs ?? Infinity, Date.parse(item.createdAt) + JOB_TIMEOUT_MS)) {
+        item.status = 'outcome_unknown';
+        item.updatedAt = new Date(now).toISOString();
+        changed = true;
+      }
+    }
+    if (this.state.attempts.length >= MAX_ATTEMPT_HISTORY - 100) {
+      const archive = this.state.attempts.filter(item =>
+        !ACTIVE_STATUSES.has(item.status) && item.status !== 'outcome_unknown' &&
+        Date.parse(item.updatedAt) < now - 86400000).slice(0, 2500);
+      if (archive.length) {
+        persistState(this.config.stateFile + '.' + randomUUID() + '.archive', { version:2, attempts:archive });
+        const archived = new Set(archive);
+        this.state.attempts = this.state.attempts.filter(item => !archived.has(item));
+        changed = true;
+      }
+    }
+    if (changed) this.save();
     const attempt = this.state.attempts.find((item) => item.status === 'waiting_device');
     if (!attempt || this.expireWaiting(attempt)) return;
     const deviceUid = attempt.deviceUid || this.config.deviceUid;
@@ -796,7 +818,7 @@ export class SmsRelayAdminService {
       const stamp = new Date().toISOString();
       const attempt = { id: body.requestId, requestId: randomUUID(), deviceUid, status: 'queued',
         destination: body.to, message: '', createdAt: stamp, updatedAt: stamp,
-        receiptVerified: false, resultEventId: null, siteOtp: true };
+        receiptVerified: false, resultEventId: null, siteOtp: true, deadlineMs:body.expiresAt };
       this.state.attempts.push(attempt);
       this.save();
       if (body.expiresAt <= Date.now()) {
@@ -806,7 +828,10 @@ export class SmsRelayAdminService {
       try {
         await mqtt.client.publishQos1(commandTopic(deviceUid), JSON.stringify({
           version: 1, command_id: body.requestId, type: 'sms.send', to: body.to,
-          text: (validOtpTemplate(this.state.otpTemplate) ? this.state.otpTemplate : DEFAULT_OTP_TEMPLATE).replace('{code}', body.code),
+          text: (validOtpTemplate(this.state.otpTemplate) ? this.state.otpTemplate : DEFAULT_OTP_TEMPLATE)
+            .replace('اعتبار کد ۵ دقیقه است.', 'اعتبار کد {minutes} دقیقه است.')
+            .replace('{minutes}', String(otpMinutes(this.state.otpMinutes)).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]))
+            .replace('{code}', body.code),
           expires_at: Math.floor(body.expiresAt / 1000),
         }));
       } catch {

@@ -143,3 +143,22 @@ The user reports that the ESP32/SIM800C wiring and power supply have been verifi
 7. Record sanitized attempt count, elapsed time, UART errors and parsed result, never raw replies/URCs. The diagnostic now checks SIM readiness, bounded network registration and signal status separately. Never submit a PIN automatically or log identifiers/location fields. A final PASS still does not prove SMS transmission or reception.
 
 The diagnostic is opt-in and separate from SAFE_BOOT. Its firmware build passed, but no image was flashed and no UART response was observed during implementation. Physical AT communication remains unverified until the user runs it and supplies the monitor output.
+
+## Two external status LEDs for the persistent device service
+
+These are separate from the proposed onboarding RGB indicator and modem NETLIGHT.
+Check the board labels and confirm both pins are free before wiring with power off.
+Use one 470 ohm resistor per low-current LED. The long lead is usually the anode.
+
+    GPIO18 (IO18) -- 470 ohm -- green LED anode (+) -> cathode (-) -- ESP32 GND
+    GPIO19 (IO19) -- 470 ohm -- amber LED anode (+) -> cathode (-) -- ESP32 GND
+
+Both outputs are active high at 3.3 V. Never connect them to 5 V or modem VBAT.
+Only the device-service build drives them. SAFE_BOOT leaves them untouched.
+Green indicates a station IP address. Amber requires green, a command subscription
+and a broker acknowledgement for a heartbeat within 90 seconds. It does not
+confirm cellular service, SMS delivery or database health.
+
+Bench test pending. Check both off without Wi-Fi, green alone with local Wi-Fi
+and broker unreachable, both on after broker acknowledgement, then disconnect
+the router and verify both clear and recover. Do not send an SMS for this test.

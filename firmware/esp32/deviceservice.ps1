@@ -45,6 +45,12 @@ function Set-SdkConfigEntry([System.Collections.Generic.List[string]]$Lines, [st
 $lines = [System.Collections.Generic.List[string]]::new()
 $lines.AddRange([string[]](Get-Content -LiteralPath $serviceConfig))
 $profile = @(
+    "# CONFIG_ESPTOOLPY_FLASHSIZE_2MB is not set",
+    "CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y",
+    "# CONFIG_PARTITION_TABLE_SINGLE_APP is not set",
+    "CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y",
+    "CONFIG_ESP_TASK_WDT_PANIC=y",
+    "CONFIG_ESP_TASK_WDT_TIMEOUT_S=60",
     "CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE=y",
     "CONFIG_MSGFLOW_BOARD_CONFIRMED=y",
     "CONFIG_MSGFLOW_MODEM_WIRING_VERIFIED=y",

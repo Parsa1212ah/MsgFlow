@@ -78,6 +78,24 @@ function cors(request, response) {
   if (origin && allowedOrigins.has(origin)) { response.setHeader('Access-Control-Allow-Origin', origin); response.setHeader('Access-Control-Allow-Credentials', 'true'); response.setHeader('Vary', 'Origin'); }
   return !origin || allowedOrigins.has(origin);
 }
+async function resolveSendKey(header) {
+  const match = /^Bearer (smsr_live_[A-Za-z0-9_-]{32})$/.exec(header);
+  if (!match) return null;
+  const digest = sha256(match[1]);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.request_key_hash',$1,true)", [digest.toString('hex')]);
+    const key = (await client.query(`SELECT created_by,organization_id FROM app.api_keys
+      WHERE key_hash=$1 AND revoked_at IS NULL AND scopes ? 'messages:write'`, [digest])).rows[0];
+    if (!key?.created_by) return null;
+    await client.query("SELECT set_config('app.user_id',$1,true)", [key.created_by]);
+    const member = (await client.query(`SELECT m.organization_id,m.role FROM app.organization_members m
+      JOIN app.users u ON u.id=m.user_id WHERE m.user_id=$1 AND m.organization_id=$2
+      AND u.disabled_at IS NULL AND u.profile_completed IS TRUE`, [key.created_by,key.organization_id])).rows[0];
+    return member ? { user:{ id:key.created_by }, membership:member, digest } : null;
+  } finally { await client.query('ROLLBACK').catch(() => {}); client.release(); }
+}
 async function resolveSession(request) {
   const token = cookies(request).smsrelay_session; if (!token) return null;
   const client = await pool.connect();
@@ -147,7 +165,10 @@ async function handle(request, response) {
     if (!user || user.disabled_at || !password || !verifyPassword(password, user.password_hash)) return error(response, 401, 'INVALID_CREDENTIALS');
     const client = await pool.connect(); try { await client.query('BEGIN'); await client.query("SELECT set_config('app.user_id',$1,true)", [user.id]); const membership = (await client.query('SELECT organization_id,role FROM app.organization_members WHERE user_id=$1 ORDER BY created_at LIMIT 1', [user.id])).rows[0]; if (!membership) { await client.query('ROLLBACK'); return error(response, 403, 'NO_ORGANIZATION'); } const token = await createSession(client, user.id); await client.query('COMMIT'); setSessionCookie(response, token); return json(response, 200, { user: publicUser(user, membership), mode: 'production' }); } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; } finally { client.release(); }
   }
-  const auth = await resolveSession(request);
+  const usingKey = request.headers.authorization !== undefined;
+  if (usingKey && !(path === '/api/v1/messages' && request.method === 'POST'))
+    return error(response,403,'KEY_SCOPE_FORBIDDEN');
+  const auth = usingKey ? await resolveSendKey(request.headers.authorization) : await resolveSession(request);
   if (path === '/api/v1/auth/logout' && request.method === 'POST') { if (auth) { await pool.query('UPDATE app.sessions SET revoked_at=now() WHERE token_hash=$1', [sha256(auth.token)]); } setSessionCookie(response, '', 0); return json(response, 200, { ok: true }); }
   if (path === '/api/v1/auth/me' && request.method === 'GET') { if (!auth) return error(response, 401, 'AUTH_REQUIRED'); return json(response, 200, authPayload(auth)); }
   if (!auth) return error(response, 401, 'AUTH_REQUIRED');
@@ -229,7 +250,14 @@ async function handle(request, response) {
   if (path === '/api/v1/messages' && request.method === 'POST') {
     if (!['owner', 'admin', 'operator'].includes(auth.membership.role)) return error(response, 403, 'ROLE_FORBIDDEN');
     const input = await body(request); const key = string(input.idempotency_key, 160); const recipient = normalizeRecipient(input.to || input.recipient_e164); const message = string(input.text || input.body, 512); const deviceId = string(input.device_id, 64); if (!key || key.length < 8 || !recipient || !validSmsBody(message) || !deviceId) return error(response, 400, 'INVALID_MESSAGE');
+    if (!UUID_RE.test(deviceId)) return error(response,400,'INVALID_DEVICE');
     const created = await transaction(auth, async (client) => {
+      if (auth.digest) {
+        const checked = await client.query(`UPDATE app.api_keys SET last_used_at=now()
+          WHERE key_hash=$1 AND organization_id=$2 AND revoked_at IS NULL AND scopes ? 'messages:write'`,
+          [auth.digest,auth.membership.organization_id]);
+        if (!checked.rowCount) throw Object.assign(new Error('AUTH_REQUIRED'), { status:401 });
+      }
       const device = (await client.query('SELECT id,device_uid,status FROM app.devices WHERE id=$1 AND organization_id=$2 FOR UPDATE', [deviceId, auth.membership.organization_id])).rows[0];
       if (!device || ['revoked', 'quarantined', 'claim_pending'].includes(device.status) || !validDeviceUid(device.device_uid)) throw Object.assign(new Error('DEVICE_NOT_AVAILABLE'), { status: 409 });
       const expiresAt = new Date(Date.now() + SMS_COMMAND_TTL_MS);

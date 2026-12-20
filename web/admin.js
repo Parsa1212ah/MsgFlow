@@ -427,7 +427,10 @@ function renderDashboard(status) {
         : (language === 'fa' ? 'ذخیره نشد. عددی بین ۱ تا ۵ وارد کنید.' : 'Save failed. Enter 1 to 5 minutes.');
     } catch { output.textContent = language === 'fa' ? 'خطا در ذخیره زمان.' : 'Unable to save duration.'; }
   });
-  const updateOtpPreview = () => { document.querySelector('#admin-otp-preview').textContent = otpInput.value.replace('{code}', '123456'); };
+  const duration = document.querySelector('#admin-otp-minutes');
+  otpInput.value = otpInput.value.replace('اعتبار کد ۵ دقیقه است.', 'اعتبار کد {minutes} دقیقه است.');
+  const updateOtpPreview = () => { document.querySelector('#admin-otp-preview').textContent = otpInput.value.replace('{code}', '123456').replace('{minutes}', Number(duration.value).toLocaleString('fa-IR')); };
+  duration.addEventListener('input', updateOtpPreview);
   otpInput.addEventListener('input', updateOtpPreview);
   updateOtpPreview();
   document.querySelector('#admin-otp-form').addEventListener('submit', async (event) => {

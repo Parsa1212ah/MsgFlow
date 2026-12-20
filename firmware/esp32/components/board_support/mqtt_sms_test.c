@@ -1,4 +1,7 @@
 #include "mqtt_sms_test.h"
+#include "driver/gpio.h"
+#include "esp_timer.h"
+#include "esp_task_wdt.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -99,6 +102,33 @@ static esp_err_t load_wifi_credentials(char ssid[33], char password[64])
     return err;
 }
 
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+#define WIFI_LED GPIO_NUM_18
+#define ONLINE_LED GPIO_NUM_19
+static bool leds_ready;
+static int64_t heartbeat_ack_us;
+
+static void set_heartbeat_ack(int64_t timestamp)
+{
+    portENTER_CRITICAL(&s_command_mux);
+    heartbeat_ack_us = timestamp;
+    portEXIT_CRITICAL(&s_command_mux);
+}
+
+static void update_leds(void)
+{
+    if (!leds_ready) return;
+    const EventBits_t bits = xEventGroupGetBits(s_events);
+    const bool wifi = (bits & WIFI_CONNECTED_BIT) != 0;
+    portENTER_CRITICAL(&s_command_mux);
+    const int64_t ack = heartbeat_ack_us;
+    portEXIT_CRITICAL(&s_command_mux);
+    gpio_set_level(WIFI_LED, wifi);
+    gpio_set_level(ONLINE_LED, wifi && (bits & MQTT_SUBSCRIBED_BIT) &&
+                   ack > 0 && esp_timer_get_time() - ack < 90000000LL);
+}
+#endif
+
 static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
@@ -109,9 +139,22 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         ESP_LOGW(TAG, "wifi_event=DISCONNECTED reconnect=automatic_retry_enabled credentials_logged=false");
         xEventGroupClearBits(s_events, WIFI_CONNECTED_BIT);
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+        set_heartbeat_ack(0);
+        update_leds();
+#endif
         (void)esp_wifi_connect();
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
+        xEventGroupClearBits(s_events, WIFI_CONNECTED_BIT);
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+        set_heartbeat_ack(0);
+        update_leds();
+#endif
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         xEventGroupSetBits(s_events, WIFI_CONNECTED_BIT);
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+        update_leds();
+#endif
         ESP_LOGI(TAG, "wifi_event=GOT_IP");
     }
 }
@@ -143,7 +186,7 @@ static esp_err_t init_wifi(void)
     err = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
         &wifi_event_handler, NULL, &s_wifi_handler);
     if (err != ESP_OK) goto done;
-    err = esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
+    err = esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID,
         &wifi_event_handler, NULL, &s_ip_handler);
     if (err != ESP_OK) goto done;
     wifi_config_t config = {0};
@@ -725,6 +768,9 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             s_result_msg_id = -1;
             xEventGroupSetBits(s_events, RESULT_PUBLISHED_BIT);
         } else if (event->msg_id == s_device_status_msg_id) {
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+            set_heartbeat_ack(esp_timer_get_time());
+#endif
             s_device_status_msg_id = -1;
             xEventGroupSetBits(s_events, DEVICE_STATUS_PUBLISHED_BIT);
             ESP_LOGI(TAG, "device_online_publish=BROKER_ACK not_backend_confirmation=true");
@@ -734,6 +780,9 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         }
         break;
     case MQTT_EVENT_DISCONNECTED:
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+        set_heartbeat_ack(0);
+#endif
         s_broker_connected = false;
         xEventGroupClearBits(s_events, MQTT_SUBSCRIBED_BIT);
         portENTER_CRITICAL(&s_command_mux);
@@ -773,6 +822,11 @@ static esp_err_t sync_time(void)
 
 static void run_persistent_service(void)
 {
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+    const bool watched = esp_task_wdt_add(NULL) == ESP_OK;
+    if (!watched) ESP_LOGW(TAG, "service_watchdog=unavailable");
+    int64_t next_check = esp_timer_get_time() + 90000000LL;
+#endif
     const TickType_t heartbeat_ticks = pdMS_TO_TICKS(DEVICE_HEARTBEAT_INTERVAL_MS);
     const TickType_t subscribe_retry_ticks = pdMS_TO_TICKS(MQTT_SUBSCRIBE_RETRY_INTERVAL_MS);
     TickType_t now = xTaskGetTickCount();
@@ -787,6 +841,26 @@ static void run_persistent_service(void)
             MQTT_FAILURE_BIT | MQTT_SUBSCRIPTION_CHANGED_BIT | RESULT_ACK_RECEIVED_BIT,
             pdTRUE, pdFALSE, pdMS_TO_TICKS(1000));
         now = xTaskGetTickCount();
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+        update_leds();
+        if (watched) (void)esp_task_wdt_reset();
+        const int64_t clock_us = esp_timer_get_time();
+        portENTER_CRITICAL(&s_command_mux);
+        const bool idle = !s_command_busy;
+        const int64_t ack_us = heartbeat_ack_us;
+        portEXIT_CRITICAL(&s_command_mux);
+        if (!s_broker_connected) {
+            next_check = clock_us + 90000000LL;
+        } else if (idle && clock_us >= next_check &&
+                   (!ack_us || clock_us - ack_us >= 90000000LL)) {
+            next_check = clock_us + 90000000LL;
+            ESP_LOGW(TAG, "heartbeat=STALE action=reconnect");
+            if (esp_mqtt_client_disconnect(s_client) == ESP_OK) {
+                vTaskDelay(pdMS_TO_TICKS(1000));
+            }
+            (void)esp_mqtt_client_reconnect(s_client);
+        }
+#endif
         if (bits & MQTT_FAILURE_BIT) {
             ESP_LOGW(TAG, "service=RECOVERING transport_or_subscription_error=true sms_commands_gated_until_ready=true");
         }
@@ -861,6 +935,16 @@ static esp_err_t msgflow_mqtt_sms_run(bool persistent)
 
     s_events = xEventGroupCreate();
     if (!s_events) return ESP_ERR_NO_MEM;
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+    const gpio_config_t led_config = {
+        .pin_bit_mask = (1ULL << WIFI_LED) | (1ULL << ONLINE_LED),
+        .mode = GPIO_MODE_OUTPUT
+    };
+    set_heartbeat_ack(0);
+    leds_ready = gpio_config(&led_config) == ESP_OK;
+    if (!leds_ready) ESP_LOGW(TAG, "status_leds=unavailable");
+    update_leds();
+#endif
     s_result_ack_queue = xQueueCreate(RESULT_ACK_QUEUE_CAPACITY, sizeof(panel_result_ack_t));
     if (!s_result_ack_queue) {
         err = ESP_ERR_NO_MEM;
@@ -1010,7 +1094,7 @@ cleanup_network:
         s_wifi_handler = NULL;
     }
     if (s_ip_handler) {
-        (void)esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, s_ip_handler);
+        (void)esp_event_handler_instance_unregister(IP_EVENT, ESP_EVENT_ANY_ID, s_ip_handler);
         s_ip_handler = NULL;
     }
     (void)esp_wifi_stop();
@@ -1018,6 +1102,12 @@ cleanup_network:
     if (s_netif) { esp_netif_destroy(s_netif); s_netif = NULL; }
     (void)esp_event_loop_delete_default();
 cleanup_events:
+#if defined(CONFIG_MSGFLOW_MQTT_DEVICE_SERVICE)
+    if (leds_ready) {
+        gpio_set_level(WIFI_LED, 0);
+        gpio_set_level(ONLINE_LED, 0);
+    }
+#endif
     portENTER_CRITICAL(&s_command_mux);
     s_session_open = false;
     s_accepting_commands = false;
