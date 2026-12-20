@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { phoneAuth, saveIdentity } from './production-phone-auth.mjs';
-import { turnstileConfigured } from './turnstile.mjs';
+import { makeHumanChallenge } from './altcha-check.mjs';
 
 const PORT = Number(process.env.SMSRELAY_API_PORT || 8110);
 const HOST = process.env.SMSRELAY_API_HOST || '127.0.0.1';
@@ -109,8 +109,10 @@ async function handle(request, response) {
   if (request.method === 'OPTIONS') { response.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS'); response.setHeader('Access-Control-Allow-Headers', 'content-type'); return send(response, 204, ''); }
   const path = new URL(request.url, 'http://localhost').pathname;
   if (!path.startsWith('/api/v1/')) return error(response, 404, 'NOT_FOUND');
-  if (path === '/api/v1/auth/human-check' && request.method === 'GET')
-    return json(response,200,{ enabled:turnstileConfigured(), site_key:turnstileConfigured() ? process.env.SMSRELAY_TURNSTILE_SITE_KEY : null });
+  if (path === '/api/v1/auth/altcha-challenge' && request.method === 'GET') {
+    if ((process.env.SMSRELAY_PHONE_OTP_SECRET || '').length < 32) return error(response,503,'HUMAN_CHECK_UNAVAILABLE');
+    return json(response,200,await makeHumanChallenge(process.env.SMSRELAY_PHONE_OTP_SECRET));
+  }
   if (['/api/v1/auth/phone/start','/api/v1/auth/phone/verify'].includes(path) && request.method === 'POST')
     return phoneAuth(request,response,path,{pool,body,json,error,createSession,setSessionCookie,resolveSession});
   if (path === '/api/v1/health' && request.method === 'GET') { await pool.query('SELECT 1'); return json(response, 200, { ok: true, service: 'smsrelay-api', database: 'ready' }); }

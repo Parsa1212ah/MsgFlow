@@ -53,34 +53,20 @@ let productionState = null;
 let presenceTimer = null;
 let presenceRefreshInFlight = false;
 let phoneChallenge = null;
-let humanToken = '';
-let turnstileWidget = null;
-let turnstileScript = null;
-
-async function setupHumanCheck(form) {
-  const config = await localApi('/api/v1/auth/human-check');
-  if (!form.isConnected || !config.ok || !config.data.enabled) return;
-  const container = document.createElement('div');
-  form.querySelector('button').before(container);
-  const button = form.querySelector('button'); button.disabled = true;
-  humanToken = '';
-  try {
-    turnstileScript ||= new Promise((resolve, reject) => {
-      if (window.turnstile) return resolve();
-      const script = document.createElement('script');
-      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      script.onload = resolve; script.onerror = reject; document.head.append(script);
-    });
-    await turnstileScript;
-    if (!form.isConnected) return;
-    turnstileWidget = window.turnstile.render(container, { sitekey:config.data.site_key, action:'phone_login',
-      callback: token => { humanToken = token; button.disabled = false; },
-      'expired-callback': () => { humanToken = ''; button.disabled = true; },
-      'error-callback': () => { humanToken = ''; button.disabled = true; }
-    });
-  } catch {
-    container.textContent = lang === 'fa' ? 'تأیید انسانی در دسترس نیست. صفحه را تازه‌سازی کنید.' : 'Human verification is unavailable. Refresh the page.';
-  }
+let altchaScript = null;
+function setupHumanCheck(form) {
+  const widget = document.createElement('altcha-widget');
+  widget.setAttribute('challenge','/api/v1/auth/altcha-challenge');
+  widget.setAttribute('language',lang);
+  widget.setAttribute('name','altcha');
+  form.querySelector('button').before(widget);
+  altchaScript ||= new Promise((resolve,reject) => {
+    if (customElements.get('altcha-widget')) return resolve();
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src='/altcha.min.js'; script.onload=resolve; script.onerror=reject; document.head.append(script);
+  });
+  altchaScript.catch(() => { widget.textContent = lang === 'fa' ? 'تأیید امنیتی در دسترس نیست. صفحه را تازه‌سازی کنید.' : 'Security check unavailable. Refresh the page.'; });
 }
 
 function emptyState() { return { user: null, device: null, devices: [], history: [], apiKey: '' }; }
@@ -247,7 +233,7 @@ function renderAuth(root, route) {
   const isFa = lang === 'fa';
   root.innerHTML = `<section class="auth"><div class="auth-card"><a class="brand" href="index.html"><span class="brand-mark">↗</span><span>SMSRelay</span></a><span class="local-badge">${modeLabel()}</span><h1>${isFa ? 'ورود و ثبت‌نام' : 'Sign in or register'}</h1><p class="muted-text">${isFa ? 'شمارهٔ موبایل خود را وارد کنید تا کد تأیید برایتان پیامک شود.' : 'Enter your mobile number to receive a verification code by SMS.'}</p><form id="auth-form"><label>${isFa ? 'شمارهٔ موبایل' : 'Mobile number'}<input required name="phone" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxxx" dir="ltr" value="${escapeHtml(phoneChallenge?.phone || '')}"></label><button class="btn" type="submit">${isFa ? 'دریافت کد تأیید' : 'Send code'}</button><p class="muted-text" id="auth-result" role="status" aria-live="polite"></p></form><form id="verify-form" ${phoneChallenge ? '' : 'hidden'}><label>${isFa ? 'کد شش‌رقمی' : 'Six-digit code'}<input required name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" dir="ltr"></label><button class="btn" type="submit">${isFa ? 'تأیید و ورود' : 'Verify and continue'}</button><p class="muted-text" id="verify-result" role="status" aria-live="polite"></p></form></div></section>`;
   const authForm = document.querySelector('#auth-form');
-  void setupHumanCheck(authForm);
+  setupHumanCheck(authForm);
   authForm.onsubmit = async (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -255,10 +241,8 @@ function renderAuth(root, route) {
     const button = event.currentTarget.querySelector('button'); button.disabled = true;
     try {
       const phone = String(form.get('phone') || '').trim();
-      const remote = await customerApi('/api/v1/auth/phone/start', '/api/local/auth/phone/start', { method: 'POST', body: JSON.stringify({ phone, human_token:humanToken }) });
-      if (turnstileWidget !== null && window.turnstile) {
-        humanToken = ''; window.turnstile.reset(turnstileWidget);
-      }
+      const remote = await customerApi('/api/v1/auth/phone/start', '/api/local/auth/phone/start', { method: 'POST', body: JSON.stringify({ phone, altcha:form.get('altcha') }) });
+      authForm.querySelector('altcha-widget')?.reset?.();
       if (remote.data.error === 'OTP_DELIVERY_UNCONFIRMED' && remote.data.challenge_id) {
         phoneChallenge = { phone, id: remote.data.challenge_id };
         document.querySelector('#verify-form').hidden = false;
