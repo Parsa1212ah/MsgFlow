@@ -399,9 +399,10 @@ function renderDashboard(status) {
             <form id="admin-share-form" class="admin-device-add-form">
               <label>${language === 'fa' ? 'شماره موبایل مشتری' : 'Customer mobile'}<input id="admin-share-phone" type="tel" dir="ltr" required placeholder="09123456789" autocomplete="off"></label>
               <button class="btn" type="submit" value="grant">${language === 'fa' ? 'دادن دسترسی' : 'Grant access'}</button>
-              <button class="btn btn-ghost" type="submit" value="revoke">${language === 'fa' ? 'لغو دسترسی' : 'Revoke access'}</button>
             </form>
             <p id="admin-share-status" role="status" aria-live="polite"></p>
+            <h3>${language === 'fa' ? 'حساب‌های دارای دسترسی به دستگاه اصلی' : 'Accounts with main device access'}</h3>
+            <div id="admin-share-list" aria-live="polite"></div>
           </section>
           <section class="admin-card admin-device-management" aria-labelledby="admin-site-device-title"><h2 id="admin-site-device-title">${t('siteDeviceTitle')}</h2><p class="admin-muted">${t('settingsNote')}</p><form id="admin-site-device-form" class="admin-device-add-form"><label>${t('deviceUidLabel')}<select id="admin-site-device-select"><option value="">${t('noSiteDevice')}</option></select></label><button class="btn" type="submit">${t('siteDeviceSave')}</button></form><p id="admin-site-device-status" class="admin-action-status" role="status" aria-live="polite"></p><div class="admin-settings-note"><span>${t('savedDevice')}</span><code id="admin-saved-site-device" dir="ltr"></code><small>${t('automaticPending')}</small></div></section>
         </section>
@@ -452,6 +453,36 @@ function renderDashboard(status) {
     } catch { output.textContent = language === 'fa' ? 'خطا در ذخیره قالب.' : 'Unable to save template.'; }
   });
   document.querySelector('#admin-site-device-form').addEventListener('submit', saveSiteDevice);
+  async function refreshShares() {
+    const list = document.querySelector('#admin-share-list');
+    const tr = (fa,en) => language === 'fa' ? fa : en;
+    try {
+      const {response,data} = await request('/api/admin/site-device-grants');
+      if (!response.ok) throw new Error();
+      list.replaceChildren();
+      if (!data.grants.length) { list.textContent = tr('هنوز دسترسی داده نشده است.','No accounts have access yet.'); return; }
+      for (const grant of data.grants) {
+        const row = document.createElement('p');
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'btn btn-small btn-ghost admin-danger';
+        button.textContent = tr('حذف دسترسی','Remove access');
+        row.append(document.createTextNode((grant.organization_name || '') + ' · ' + (grant.phone || '') + ' '),button);
+        button.onclick = async () => {
+          if (!confirm(tr('دسترسی این حساب لغو شود؟','Remove this account’s access?'))) return;
+          button.disabled = true;
+          try {
+            const {response} = await request('/api/admin/device-share',{method:'POST',
+              body:JSON.stringify({action:'revoke',organizationId:grant.organization_id})});
+            document.querySelector('#admin-share-status').textContent = response.ok
+              ? tr('دسترسی لغو شد.','Access removed.') : tr('لغو دسترسی ناموفق بود.','Removal failed.');
+            await refreshShares();
+          } catch { button.disabled = false; }
+        };
+        list.append(row);
+      }
+    } catch { list.textContent = tr('دریافت فهرست دسترسی‌ها ناموفق بود.','Unable to load access list.'); }
+  }
+  void refreshShares();
   document.querySelector('#admin-share-form').addEventListener('submit', async event => {
     event.preventDefault();
     const output = document.querySelector('#admin-share-status');
@@ -466,8 +497,7 @@ function renderDashboard(status) {
       output.textContent = tr('شماره معتبر و دستگاه سایت را بررسی کنید.','Check the mobile number and site device.');
       return;
     }
-    const action = event.submitter?.value;
-    if (!['grant','revoke'].includes(action)) return;
+    const action = 'grant';
     const buttons = [...event.currentTarget.querySelectorAll('button')];
     buttons.forEach(b => b.disabled = true);
     try {
@@ -476,6 +506,7 @@ function renderDashboard(status) {
       output.textContent = response.ok ? (action === 'grant' ? tr('دسترسی داده شد.','Access granted.') : tr('دسترسی لغو شد.','Access revoked.'))
         : data.error === 'ACCOUNT_OR_DEVICE_NOT_FOUND' ? tr('حساب تکمیل‌شده یا دستگاه پیدا نشد.','Completed account or device not found.')
         : tr('عملیات انجام نشد. وضعیت دستگاه و حساب را بررسی کنید.','Operation failed. Check the device and account.');
+      if (response.ok) await refreshShares();
     } catch { output.textContent = tr('ارتباط برقرار نشد.','Connection failed.'); }
     finally { buttons.forEach(b => b.disabled = false); }
   });
@@ -578,6 +609,9 @@ function scheduleStatusRefresh() {
 }
 
 function deviceManagementDescription(code) {
+  if (code === 'SITE_DEVICE_IN_USE') return language === 'fa'
+    ? 'ابتدا دستگاه سایت را تغییر دهید یا از تنظیمات سایت حذف کنید.'
+    : 'Change or unset the site device before removing it.';
   const keys = {
     DEVICE_CREDENTIALS_NOT_READY: 'deviceCredentialsNotReady',
     DEVICE_ACL_NOT_READY: 'deviceAclNotReady',

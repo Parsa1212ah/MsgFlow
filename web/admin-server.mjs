@@ -739,6 +739,8 @@ export class SmsRelayAdminService {
     if (!this.manageFactoryDevice) return { status: 503, error: 'DEVICE_MANAGER_UNAVAILABLE' };
     if (this.deviceManagementBusy) return { status: 409, error: 'DEVICE_CHANGE_IN_PROGRESS' };
     if (!FACTORY_DEVICE_UID.test(deviceUid)) return { status: 400, error: 'INVALID_DEVICE_UID' };
+    if (action === 'remove' && deviceUid === this.state.siteDeviceUid)
+      return { status: 409, error: 'SITE_DEVICE_IN_USE' };
     if (this.state.attempts.some((attempt) => ACTIVE_STATUSES.has(attempt.status))) {
       return { status: 409, error: 'ACTIVE_TEST_IN_PROGRESS' };
     }
@@ -961,12 +963,20 @@ export class SmsRelayAdminService {
       if (!session) return json(response,401,{error:'AUTH_REQUIRED'});
       if (!this.sameOrigin(request) || !this.csrfValid(request,session)) return json(response,403,{error:'CSRF_REJECTED'});
       const input = await readJson(request).catch(()=>null);
-      if (!input || input.deviceUid !== this.state.siteDeviceUid || !input.deviceUid ||
-          !['grant','revoke'].includes(input.action) || !/^\+989\d{9}$/.test(input.phone || ''))
+      if (!input || !['grant','revoke'].includes(input.action) ||
+          (input.action === 'grant' && (input.deviceUid !== this.state.siteDeviceUid || !input.deviceUid || !/^\+989\d{9}$/.test(input.phone || ''))) ||
+          (input.action === 'revoke' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.organizationId || '')))
         return json(response,400,{error:'INVALID_SHARE'});
       try { return json(response,200,await handoff(input,'device-share')); }
       catch (err) { return json(response,err.status === 404 ? 404 : 503,
         {error:err.status === 404 ? 'ACCOUNT_OR_DEVICE_NOT_FOUND' : 'SHARE_UNAVAILABLE'}); }
+    }
+    if (path === '/api/admin/site-device-grants' && request.method === 'GET') {
+      if (!session) return json(response,401,{error:'AUTH_REQUIRED'});
+      if (request.headers['sec-fetch-site'] && !['same-origin','none'].includes(request.headers['sec-fetch-site']))
+        return json(response,403,{error:'FORBIDDEN'});
+      try { return json(response,200,await handoff({},'site-device-grants')); }
+      catch { return json(response,503,{error:'SHARE_UNAVAILABLE'}); }
     }
     if (path === '/api/admin/handoff' && request.method === 'POST') {
       if (!session) return json(response,401,{error:'AUTH_REQUIRED'});
@@ -1012,9 +1022,17 @@ export class SmsRelayAdminService {
         if (!authorization?.ok) { json(response, 409, { error: 'DEVICE_AUTHORIZATION_CHANGED' }); return; }
       }
       const previous = this.state.siteDeviceUid || '';
+      if (process.env.SMSRELAY_SITE_OTP_TOKEN) {
+        try { await handoff({deviceUid:body.deviceUid},'site-device-binding'); }
+        catch { return json(response,503,{error:'SITE_DEVICE_BINDING_FAILED'}); }
+      }
       this.state.siteDeviceUid = body.deviceUid;
       try { this.save(); }
-      catch { this.state.siteDeviceUid = previous; json(response, 503, { error: 'SITE_DEVICE_SAVE_FAILED' }); return; }
+      catch {
+        this.state.siteDeviceUid = previous;
+        if (process.env.SMSRELAY_SITE_OTP_TOKEN) await handoff({deviceUid:previous},'site-device-binding').catch(()=>{});
+        json(response, 503, { error: 'SITE_DEVICE_SAVE_FAILED' }); return;
+      }
       json(response, 200, { ok: true, siteDeviceUid: body.deviceUid });
       return;
       } finally { this.handoffBusy=false; }
@@ -1368,6 +1386,10 @@ export async function startProductionService(env = process.env) {
     await connectMqtt();
   };
 
+  if (process.env.SMSRELAY_SITE_OTP_TOKEN) {
+    try { await handoff({deviceUid:admin.state.siteDeviceUid || ''},'site-device-binding'); }
+    catch { console.warn('[smsrelay-admin] site_device_binding_sync_failed'); }
+  }
   const server = admin.server;
   await new Promise((resolveListen, rejectListen) => {
     server.once('error', rejectListen);

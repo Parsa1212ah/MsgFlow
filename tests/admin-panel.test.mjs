@@ -20,6 +20,23 @@ const deviceTopic = (uid) => `smsrelay/v1/devices/${uid}/events/device`;
 const ADMIN_PASSWORD = 'admin-password-used-only-by-this-test';
 const WEB_ROOT = fileURLToPath(new URL('../web/', import.meta.url));
 
+test('main-device grant list and removal require an authenticated administrator', async t => {
+  const { url } = await setup(t);
+  assert.equal((await fetch(url + '/api/admin/site-device-grants')).status, 401);
+  const response = await fetch(url + '/api/admin/device-share', {
+    method:'POST', headers:{origin:ORIGIN,'content-type':'application/json'},
+    body:JSON.stringify({action:'revoke',organizationId:'c0a80123-0000-4000-8000-000000000030'})
+  });
+  assert.equal(response.status, 401);
+  const cookie = await login(url);
+  const { data } = await getStatus(url, cookie);
+  const invalid = await fetch(url + '/api/admin/device-share', {
+    method:'POST', headers:{origin:ORIGIN,cookie,'x-csrf-token':data.csrfToken,'content-type':'application/json'},
+    body:JSON.stringify({action:'revoke',organizationId:'invalid'})
+  });
+  assert.equal(invalid.status, 400);
+});
+
 test('site device sharing requires an admin session, CSRF and the selected device', async (t) => {
   const { service, url } = await setup(t);
   service.state.siteDeviceUid = DEVICE_UID;

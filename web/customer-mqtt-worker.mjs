@@ -179,8 +179,7 @@ export class CustomerMqttRepository {
                m.id AS message_id,m.recipient_e164,m.body,m.expires_at,d.device_uid
         FROM app.outbox_events e
         LEFT JOIN app.messages m ON e.aggregate_type='message' AND m.id=e.aggregate_id AND m.organization_id=e.organization_id
-        JOIN app.devices d ON (d.organization_id=e.organization_id OR EXISTS (
-          SELECT 1 FROM app.device_shares s WHERE s.device_id=d.id AND s.organization_id=e.organization_id AND s.revoked_at IS NULL)) AND (
+        JOIN app.devices d ON (d.organization_id=e.organization_id OR app.has_site_device_access(d.id,e.organization_id)) AND (
           (e.aggregate_type='message' AND d.id=m.device_id) OR
           (e.aggregate_type='device' AND d.id=e.aggregate_id)
         )

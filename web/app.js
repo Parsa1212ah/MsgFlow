@@ -592,7 +592,16 @@ function bindDashboardActions(route) {
         await refreshKeys();
       } finally { button.disabled = false; }
     };
-    copyKey.onclick = async () => { await navigator.clipboard.writeText(secret.textContent); };
+    copyKey.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(secret.textContent);
+        copyKey.textContent = fa ? 'کپی شد ✓' : 'Copied ✓';
+      } catch {
+        copyKey.textContent = fa ? 'کپی ناموفق بود' : 'Copy failed';
+      }
+      clearTimeout(copyKey.copyTimer);
+      copyKey.copyTimer = setTimeout(() => { copyKey.textContent = fa ? 'کپی کلید' : 'Copy key'; }, 2500);
+    };
   }
   const generate = document.querySelector('[data-generate-key]');
   if (generate) generate.onclick = async () => {
