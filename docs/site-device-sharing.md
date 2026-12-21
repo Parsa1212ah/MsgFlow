@@ -18,3 +18,25 @@ Sharing is restricted to the configured site device and requires an
 authenticated administrator and CSRF validation. The internal bridge accepts
 authenticated loopback requests only. Device credentials are never shared.
 The customer must have completed account setup before access can be granted.
+
+## Sending with a website API key
+
+For `POST https://smsrelay.ir/api/v1/messages`, send the key in the
+`Authorization: Bearer <API_KEY>` header and a JSON body such as
+
+```json
+{
+  "to": "09123456789",
+  "text": "سلام",
+  "idempotency_key": "unique-order-event-123"
+}
+```
+
+The server resolves the device from the key. A device-scoped key may omit
+`device_id`; if supplied, it must match the key's device. Shared main-device
+keys always use the current main device. Legacy keys without a device and
+session-authenticated requests still require a device UUID.
+
+Use a unique idempotency key per intended message and reuse it for retries
+of that same request. A queued response does not confirm handset delivery.
+Keep the API key on the server and never commit it to source control.

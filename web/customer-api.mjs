@@ -307,7 +307,16 @@ async function handle(request, response) {
   if (path === '/api/v1/messages' && request.method === 'GET') return json(response, 200, { messages: await transaction(auth, (client) => client.query('SELECT id,device_id,recipient_e164,body,encoding,status,error_code,created_at,updated_at FROM app.messages WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 100', [auth.membership.organization_id]).then((r) => r.rows)), mode: 'production' });
   if (path === '/api/v1/messages' && request.method === 'POST') {
     if (!['owner', 'admin', 'operator'].includes(auth.membership.role)) return error(response, 403, 'ROLE_FORBIDDEN');
-    const input = await body(request); const key = string(input.idempotency_key, 160); const recipient = normalizeRecipient(input.to || input.recipient_e164); const message = string(input.text || input.body, 512); const deviceId = auth.siteDeviceKey ? auth.deviceId : string(input.device_id, 64); if (!key || key.length < 8 || !recipient || !validSmsBody(message) || !deviceId) return error(response, 400, 'INVALID_MESSAGE');
+    const input = await body(request);
+    const key = string(input.idempotency_key, 160);
+    const recipient = normalizeRecipient(input.to || input.recipient_e164);
+    const message = string(input.text || input.body, 512);
+    // A device-scoped key already identifies its device. Site keys always follow
+    // the current main device, even if an older device ID was supplied.
+    const deviceId = auth.siteDeviceKey ? auth.deviceId :
+      input.device_id == null ? auth.deviceId : string(input.device_id, 64);
+    if (!key || key.length < 8 || !recipient || !validSmsBody(message) || !deviceId)
+      return error(response, 400, 'INVALID_MESSAGE');
     if (!UUID_RE.test(deviceId)) return error(response,400,'INVALID_DEVICE');
     if (auth.deviceId && auth.deviceId !== deviceId) return error(response,403,'DEVICE_SCOPE_FORBIDDEN');
     const created = await transaction(auth, async (client) => {

@@ -38,9 +38,10 @@ test('message POST writes tenant message and device command in one transaction',
   const messageId = 'c0a80123-0000-4000-8000-000000000013';
   const deviceUid = 'esp32-test-device';
   const calls = [];
+  let followsSiteDevice = false;
   const authClient = {
     async query(sql) {
-      if (sql.includes('FROM app.api_keys')) return { rows:[{ created_by:userId, organization_id:organizationId }] };
+      if (sql.includes('FROM app.api_keys')) return { rows:[{ created_by:userId, organization_id:organizationId, device_id:deviceId, follows_site_device:followsSiteDevice }] };
       if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
       if (sql.includes('FROM app.sessions s JOIN app.users')) return { rows: [{ user_id: userId, id: userId, email: 'owner@example.test', display_name: 'Owner', disabled_at: null }], rowCount: 1 };
       if (sql.includes('FROM app.organization_members')) return { rows: [{ organization_id: organizationId, role: 'owner' }], rowCount: 1 };
@@ -101,6 +102,21 @@ test('message POST writes tenant message and device command in one transaction',
     connection = 0;
     await handle(request,response);
     assert.equal(response.status,202);
+    delete payload.device_id;
+    connection = 0;
+    await handle(request,response);
+    assert.equal(response.status,202);
+    assert.equal(JSON.parse(response.body).message.device_id, deviceId);
+    payload.device_id = 'c0a80123-0000-4000-8000-000000000099';
+    connection = 0;
+    await handle(request,response);
+    assert.equal(response.status,403);
+    followsSiteDevice = true;
+    connection = 0;
+    await handle(request,response);
+    assert.equal(response.status,202);
+    assert.equal(JSON.parse(response.body).message.device_id,deviceId);
+    delete payload.device_id;
     request.url = '/api/v1/devices';
     await handle(request,response);
     assert.equal(response.status,403);
