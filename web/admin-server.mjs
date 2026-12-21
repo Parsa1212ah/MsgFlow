@@ -204,14 +204,14 @@ function readJson(request) {
   });
 }
 
-async function handoff(input) {
+async function handoff(input, endpoint = 'handoff') {
   const token = process.env.SMSRELAY_SITE_OTP_TOKEN;
   if (!token || !/^http:\/\/127\.0\.0\.1:\d+$/.test(CUSTOMER_API_ORIGIN)) throw new Error('HANDOFF_UNAVAILABLE');
-  const response = await fetch(CUSTOMER_API_ORIGIN+'/api/internal/handoff', {
+  const response = await fetch(CUSTOMER_API_ORIGIN+'/api/internal/'+endpoint, {
     method:'POST', redirect:'error', signal:AbortSignal.timeout(4000),
     headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(input)
   });
-  if (!response.ok) throw new Error('HANDOFF_UNAVAILABLE');
+  if (!response.ok) throw Object.assign(new Error('HANDOFF_UNAVAILABLE'), {status:response.status});
   return response.json();
 }
 
@@ -957,6 +957,17 @@ export class SmsRelayAdminService {
       json(response, 200, { ok: true }); return;
     }
 
+    if (path === '/api/admin/device-share' && request.method === 'POST') {
+      if (!session) return json(response,401,{error:'AUTH_REQUIRED'});
+      if (!this.sameOrigin(request) || !this.csrfValid(request,session)) return json(response,403,{error:'CSRF_REJECTED'});
+      const input = await readJson(request).catch(()=>null);
+      if (!input || input.deviceUid !== this.state.siteDeviceUid || !input.deviceUid ||
+          !['grant','revoke'].includes(input.action) || !/^\+989\d{9}$/.test(input.phone || ''))
+        return json(response,400,{error:'INVALID_SHARE'});
+      try { return json(response,200,await handoff(input,'device-share')); }
+      catch (err) { return json(response,err.status === 404 ? 404 : 503,
+        {error:err.status === 404 ? 'ACCOUNT_OR_DEVICE_NOT_FOUND' : 'SHARE_UNAVAILABLE'}); }
+    }
     if (path === '/api/admin/handoff' && request.method === 'POST') {
       if (!session) return json(response,401,{error:'AUTH_REQUIRED'});
       if (!this.sameOrigin(request) || !this.csrfValid(request,session)) return json(response,403,{error:'CSRF_REJECTED'});

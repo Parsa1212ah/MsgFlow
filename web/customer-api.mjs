@@ -127,6 +127,40 @@ async function handle(request, response) {
   if (!cors(request, response)) return error(response, 403, 'ORIGIN_NOT_ALLOWED');
   if (request.method === 'OPTIONS') { response.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS'); response.setHeader('Access-Control-Allow-Headers', 'content-type'); return send(response, 204, ''); }
   const path = new URL(request.url, 'http://localhost').pathname;
+  if (path === '/api/internal/device-share' && request.method === 'POST') {
+    if (!bridgeAllowed(request, process.env.SMSRELAY_SITE_OTP_TOKEN)) return error(response,403,'FORBIDDEN');
+    const input = await body(request);
+    if (!/^esp32-[a-f0-9]{12}$/.test(input.deviceUid || '') ||
+        !/^\+989\d{9}$/.test(input.phone || '') || !['grant','revoke'].includes(input.action))
+      return error(response,400,'INVALID_SHARE');
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query("SELECT set_config('app.device_uid',$1,true)",[input.deviceUid]);
+      const target = (await c.query(`SELECT d.id,d.organization_id AS owner_id,app.share_target_org($2) AS organization_id FROM app.devices d
+        WHERE d.device_uid=$1 AND d.revoked_at IS NULL AND d.status IN ('online','offline')
+          AND app.share_target_org($2) IS NOT NULL`,[input.deviceUid,input.phone])).rows[0];
+      if (!target) { await c.query('ROLLBACK'); return error(response,404,'ACCOUNT_OR_DEVICE_NOT_FOUND'); }
+      if (target.owner_id === target.organization_id) { await c.query('ROLLBACK'); return error(response,409,'ALREADY_OWNER'); }
+      if (input.action === 'grant') await c.query(`INSERT INTO app.device_shares(device_id,organization_id)
+        VALUES($1,$2) ON CONFLICT(device_id,organization_id) DO UPDATE SET revoked_at=NULL`,[target.id,target.organization_id]);
+      else {
+        const revoked = await c.query('UPDATE app.device_shares SET revoked_at=now() WHERE device_id=$1 AND organization_id=$2 AND revoked_at IS NULL',[target.id,target.organization_id]);
+        if (!revoked.rowCount) { await c.query('ROLLBACK'); return error(response,404,'SHARE_NOT_FOUND'); }
+        await c.query("SELECT set_config('app.org_id',$1,true)",[target.organization_id]);
+        await c.query('UPDATE app.api_keys SET revoked_at=now() WHERE device_id=$1 AND organization_id=$2 AND revoked_at IS NULL',[target.id,target.organization_id]);
+        await c.query(`WITH stopped AS (
+          UPDATE app.outbox_events e SET status='dead_letter',last_error='SHARE_REVOKED'
+          FROM app.messages m WHERE e.aggregate_type='message' AND e.aggregate_id=m.id
+            AND e.organization_id=$2 AND m.organization_id=$2 AND m.device_id=$1
+            AND e.status='pending' AND m.status='queued' RETURNING m.id
+        ) UPDATE app.messages SET status='cancelled',error_code='SHARE_REVOKED',completed_at=now(),updated_at=now()
+          WHERE id IN (SELECT id FROM stopped) AND status='queued'`,[target.id,target.organization_id]);
+      }
+      await c.query('COMMIT');
+      return json(response,200,{ok:true});
+    } finally { await c.query('ROLLBACK').catch(()=>{}); c.release(); }
+  }
   if (path === '/api/internal/handoff' && request.method === 'POST') {
     if (!bridgeAllowed(request, process.env.SMSRELAY_SITE_OTP_TOKEN)) return error(response,403,'FORBIDDEN');
     const result = await manageHandoff(pool,await body(request));
@@ -189,7 +223,8 @@ async function handle(request, response) {
       return json(response, 200, { user: publicUser(user, auth.membership), mode: 'production' });
     } catch (err) { if (err.code === '23505') return error(response, 409, 'EMAIL_IN_USE'); throw err; }
   }
-  if (path === '/api/v1/devices' && request.method === 'GET') return json(response, 200, { devices: await transaction(auth, (client) => client.query('SELECT id,device_uid,name,status,hardware_model,firmware_version,last_seen_at,claimed_at FROM app.devices WHERE organization_id=$1 ORDER BY created_at DESC', [auth.membership.organization_id]).then((r) => r.rows)), mode: 'production' });
+  if (path === '/api/v1/devices' && request.method === 'GET') return json(response, 200, { devices: await transaction(auth, (client) => client.query(`SELECT id,device_uid,name,status,hardware_model,firmware_version,last_seen_at,claimed_at FROM app.devices d
+    WHERE organization_id=$1 OR EXISTS(SELECT 1 FROM app.device_shares s WHERE s.device_id=d.id AND s.organization_id=$1 AND s.revoked_at IS NULL) ORDER BY created_at DESC`, [auth.membership.organization_id]).then((r) => r.rows)), mode: 'production' });
   if (path === '/api/v1/devices/ping' && request.method === 'POST') {
     if (!['owner', 'admin', 'operator'].includes(auth.membership.role)) return error(response, 403, 'ROLE_FORBIDDEN');
     const input = await body(request); const deviceId = string(input.device_id, 64);
@@ -198,8 +233,9 @@ async function handle(request, response) {
     const expiresAt = new Date(Date.now() + SMS_COMMAND_TTL_MS);
     const result = await transaction(auth, async (client) => {
       const device = (await client.query(`
-        SELECT id,device_uid,status,last_seen_at FROM app.devices
-        WHERE id=$1 AND organization_id=$2 AND revoked_at IS NULL FOR UPDATE
+        SELECT id,device_uid,status,last_seen_at FROM app.devices d
+        WHERE id=$1 AND revoked_at IS NULL AND (organization_id=$2 OR EXISTS (
+          SELECT 1 FROM app.device_shares s WHERE s.device_id=d.id AND s.organization_id=$2 AND s.revoked_at IS NULL))
       `, [deviceId, auth.membership.organization_id])).rows[0];
       if (!device || device.status !== 'online' || !device.last_seen_at ||
           Date.now() - new Date(device.last_seen_at).getTime() > DEVICE_ONLINE_WINDOW_MS) {
@@ -230,13 +266,9 @@ async function handle(request, response) {
     if (!UUID_RE.test(commandId) || !UUID_RE.test(deviceId)) return error(response, 400, 'INVALID_COMMAND');
     const status = await transaction(auth, async (client) => (await client.query(`
       SELECT e.status,
-        EXISTS (
-          SELECT 1 FROM app.device_events de
-          WHERE de.device_id=d.id AND de.event_type='device.ping.result'
-            AND de.payload->>'command_id'=e.id::text AND de.payload->>'status'='PONG'
-        ) AS device_received
+        app.shared_ping_received(e.id,d.id) AS device_received
       FROM app.outbox_events e
-      JOIN app.devices d ON d.id=e.aggregate_id AND d.organization_id=e.organization_id
+      JOIN app.devices d ON d.id=e.aggregate_id
       WHERE e.id=$1 AND e.aggregate_id=$2 AND e.aggregate_type='device'
         AND e.event_type='device.ping' AND e.organization_id=$3
     `, [commandId, deviceId, auth.membership.organization_id])).rows[0]);
@@ -267,7 +299,8 @@ async function handle(request, response) {
           [auth.digest,auth.membership.organization_id]);
         if (!checked.rowCount) throw Object.assign(new Error('AUTH_REQUIRED'), { status:401 });
       }
-      const device = (await client.query('SELECT id,device_uid,status FROM app.devices WHERE id=$1 AND organization_id=$2 FOR UPDATE', [deviceId, auth.membership.organization_id])).rows[0];
+      const device = (await client.query(`SELECT id,device_uid,status FROM app.devices d WHERE id=$1 AND
+        (organization_id=$2 OR EXISTS(SELECT 1 FROM app.device_shares s WHERE s.device_id=d.id AND s.organization_id=$2 AND s.revoked_at IS NULL))`, [deviceId, auth.membership.organization_id])).rows[0];
       if (!device || ['revoked', 'quarantined', 'claim_pending'].includes(device.status) || !validDeviceUid(device.device_uid)) throw Object.assign(new Error('DEVICE_NOT_AVAILABLE'), { status: 409 });
       const expiresAt = new Date(Date.now() + SMS_COMMAND_TTL_MS);
       const row = (await client.query("INSERT INTO app.messages(organization_id,device_id,created_by,idempotency_key,recipient_e164,body,status,expires_at) VALUES($1,$2,$3,$4,$5,$6,'queued',$7) ON CONFLICT (organization_id,idempotency_key) DO NOTHING RETURNING id,device_id,recipient_e164,body,encoding,status,created_at,updated_at,expires_at", [auth.membership.organization_id, device.id, auth.user.id, key, recipient, message, expiresAt])).rows[0];
@@ -302,7 +335,8 @@ async function handle(request, response) {
     if (!name || !UUID_RE.test(deviceId || '')) return error(response,400,'INVALID_KEY');
     const raw = `smsr_live_${randomBytes(24).toString('base64url')}`;
     const row = await transaction(auth,async c=>{
-      const device = (await c.query("SELECT id FROM app.devices WHERE id=$1 AND organization_id=$2 AND revoked_at IS NULL AND status IN ('online','offline') FOR UPDATE",[deviceId,auth.membership.organization_id])).rows[0];
+      const device = (await c.query(`SELECT id FROM app.devices d WHERE id=$1 AND revoked_at IS NULL AND status IN ('online','offline')
+        AND (organization_id=$2 OR EXISTS(SELECT 1 FROM app.device_shares s WHERE s.device_id=d.id AND s.organization_id=$2 AND s.revoked_at IS NULL))`,[deviceId,auth.membership.organization_id])).rows[0];
       if (!device) throw Object.assign(new Error('DEVICE_NOT_AVAILABLE'),{status:409});
       return (await c.query('INSERT INTO app.api_keys(organization_id,created_by,name,key_prefix,key_hash,device_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,key_prefix,device_id,created_at',[auth.membership.organization_id,auth.user.id,name,raw.slice(0,16),sha256(raw),deviceId])).rows[0];
     });

@@ -180,7 +180,7 @@ test('device ping status reports a device PONG separately from broker queue stat
   const statusClient = {
     async query(sql, params = []) {
       if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql) || sql.includes('set_config')) return { rows: [] };
-      if (sql.includes('FROM app.outbox_events e') && sql.includes('device.ping.result')) {
+      if (sql.includes('FROM app.outbox_events e') && sql.includes('app.shared_ping_received')) {
         assert.deepEqual(params, [commandId, deviceId, organizationId]);
         return { rows: [{ status: 'published', device_received: true }], rowCount: 1 };
       }

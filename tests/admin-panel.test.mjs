@@ -20,6 +20,20 @@ const deviceTopic = (uid) => `smsrelay/v1/devices/${uid}/events/device`;
 const ADMIN_PASSWORD = 'admin-password-used-only-by-this-test';
 const WEB_ROOT = fileURLToPath(new URL('../web/', import.meta.url));
 
+test('site device sharing requires an admin session, CSRF and the selected device', async (t) => {
+  const { service, url } = await setup(t);
+  service.state.siteDeviceUid = DEVICE_UID;
+  const body = JSON.stringify({ action:'grant', deviceUid:SECOND_DEVICE_UID, phone:'+989121234567' });
+  const send = headers => fetch(url + '/api/admin/device-share', {
+    method:'POST', headers:{ 'content-type':'application/json', ...headers }, body
+  });
+  assert.equal((await send({ origin:ORIGIN })).status, 401);
+  const cookie = await login(url);
+  const { data } = await getStatus(url, cookie);
+  assert.equal((await send({ origin:ORIGIN, cookie })).status, 403);
+  assert.equal((await send({ origin:ORIGIN, cookie, 'x-csrf-token':data.csrfToken })).status, 400);
+});
+
 test('site OTP uses the selected online device once and hides its text from admin history', async (t) => {
   const { service, url, publishes } = await setup(t);
   const previous = process.env.SMSRELAY_SITE_OTP_TOKEN;
