@@ -405,6 +405,20 @@ async function sendFingerprint(payload) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 function renderApi(state) {
+  if (backendMode === 'production') {
+    const fa = lang === 'fa';
+    const devices = (state.devices || []).filter(d=>['online','offline'].includes(d.status));
+    return `<div class="panel"><h2>${fa ? 'کلیدهای سایت‌ها' : 'Website API keys'}</h2>
+      <p>${fa ? 'برای هر سایت یک کلید با دسترسی به یک دستگاه بسازید.' : 'Create one device-scoped key per website.'}</p>
+      <form id="site-key-form" class="send-form">
+        <label>${fa ? 'نام سایت' : 'Website name'}<input name="name" required maxlength="120"></label>
+        <label>${fa ? 'دستگاه' : 'Device'}<select name="device_id" required><option value="">—</option>
+        ${devices.map(d=>`<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join('')}</select></label>
+        <button class="btn" type="submit">${fa ? 'ساخت کلید' : 'Create key'}</button>
+      </form><p id="site-key-result" role="status"></p><code id="new-site-key" dir="ltr"></code>
+      <button type="button" class="btn btn-small" id="copy-site-key" hidden>${fa ? 'کپی کلید' : 'Copy key'}</button>
+      <div id="site-key-list"></div></div>`;
+  }
   const key = state.apiKey || '—';
   return `<div class="panel"><h2>${t('apiTitle')}</h2><p class="muted-text">${t('apiText')}</p><div class="api-key"><code id="local-api-key">${escapeHtml(key)}</code><button class="btn btn-small btn-ghost" data-generate-key>${t('generate')}</button>${key !== '—' ? `<button class="btn btn-small btn-ghost" data-copy-key>${t('copy')}</button>` : ''}</div><p class="muted-text" id="api-result" role="status" aria-live="polite"></p></div>`;
 }
@@ -531,6 +545,55 @@ function bindDashboardActions(route) {
     state.user = remote.ok ? remote.data.user : { name: values.get('name'), email: values.get('email') }; saveState(state);
     document.querySelector('#settings-result').textContent = t('localSaved');
   };
+  const siteKeyForm = document.querySelector('#site-key-form');
+  if (siteKeyForm) {
+    const fa = lang === 'fa';
+    const output = document.querySelector('#site-key-result');
+    const secret = document.querySelector('#new-site-key');
+    const copyKey = document.querySelector('#copy-site-key');
+    async function refreshKeys() {
+      const {ok,data} = await customerApi('/api/v1/api-keys','/api/local/api-keys');
+      const list = document.querySelector('#site-key-list');
+      if (!list) return;
+      if (!ok) { list.textContent = fa ? 'دریافت کلیدها ناموفق بود.' : 'Unable to load keys.'; return; }
+      list.replaceChildren();
+      for (const key of data.keys) {
+        const row = document.createElement('p');
+        row.textContent = key.name + ' · ' + key.key_prefix + ' · ' + (key.revoked_at ? (fa?'لغوشده':'Revoked') : (fa?'فعال':'Active'));
+        if (!key.revoked_at) {
+          const button = document.createElement('button');
+          button.className = 'btn btn-small btn-ghost';
+          button.textContent = fa?'لغو دسترسی':'Revoke';
+          button.onclick = async () => {
+            if (!confirm(fa?'دسترسی این سایت لغو شود؟':'Revoke this website key?')) return;
+            const result = await customerApi('/api/v1/api-keys/revoke','/api/local/api-keys', {method:'POST',body:JSON.stringify({id:key.id})});
+            output.textContent = result.ok ? (fa?'دسترسی لغو شد.':'Key revoked.') : (fa?'لغو ناموفق بود.':'Revocation failed.');
+            await refreshKeys();
+          };
+          row.append(' ',button);
+        }
+        list.append(row);
+      }
+    }
+    void refreshKeys();
+    siteKeyForm.onsubmit = async event => {
+      event.preventDefault();
+      const button = siteKeyForm.querySelector('button');
+      if (button.disabled) return;
+      button.disabled = true; secret.textContent = ''; copyKey.hidden = true;
+      try {
+        const values = new FormData(siteKeyForm);
+        const result = await customerApi('/api/v1/api-keys','/api/local/api-keys', {method:'POST',
+          body:JSON.stringify({name:values.get('name'),device_id:values.get('device_id')})});
+        if (!result.ok || !result.data.key) { output.textContent = fa?'ساخت کلید ناموفق بود.':'Key creation failed.'; return; }
+        secret.textContent = result.data.key;
+        copyKey.hidden = false;
+        output.textContent = fa?'کلید را اکنون کپی و امن نگهداری کنید. فقط یک بار نمایش داده می‌شود.':'Copy and securely store this key now. It is shown once.';
+        await refreshKeys();
+      } finally { button.disabled = false; }
+    };
+    copyKey.onclick = async () => { await navigator.clipboard.writeText(secret.textContent); };
+  }
   const generate = document.querySelector('[data-generate-key]');
   if (generate) generate.onclick = async () => {
     const remote = await customerApi('/api/v1/api-keys', '/api/local/api-keys', { method: 'POST', body: JSON.stringify({ name: 'Web dashboard key' }) });

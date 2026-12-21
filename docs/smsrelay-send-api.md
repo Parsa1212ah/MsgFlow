@@ -1,6 +1,10 @@
 # SMSRelay website integration
 
-Create a separate key in the customer dashboard for each website. Keep it on
+Create a separate key in the customer dashboard for each website. Select the
+same owned device for each key. New keys are restricted to that device.
+Use the dashboard to revoke individual keys. Existing keys created before
+migration 010 retain organization-wide access until revoked. Rotate them
+to device-scoped keys. Keep each key on
 the application server in a secret store. Use the organization's device UUID
 from the dashboard's authenticated device list (field `id`). The hardware UID
 and MAC address cannot be used in its place.

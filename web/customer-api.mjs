@@ -87,14 +87,14 @@ async function resolveSendKey(header) {
   try {
     await client.query('BEGIN');
     await client.query("SELECT set_config('app.request_key_hash',$1,true)", [digest.toString('hex')]);
-    const key = (await client.query(`SELECT created_by,organization_id FROM app.api_keys
+    const key = (await client.query(`SELECT created_by,organization_id,device_id FROM app.api_keys
       WHERE key_hash=$1 AND revoked_at IS NULL AND scopes ? 'messages:write'`, [digest])).rows[0];
     if (!key?.created_by) return null;
     await client.query("SELECT set_config('app.user_id',$1,true)", [key.created_by]);
     const member = (await client.query(`SELECT m.organization_id,m.role FROM app.organization_members m
       JOIN app.users u ON u.id=m.user_id WHERE m.user_id=$1 AND m.organization_id=$2
       AND u.disabled_at IS NULL AND u.profile_completed IS TRUE`, [key.created_by,key.organization_id])).rows[0];
-    return member ? { user:{ id:key.created_by }, membership:member, digest } : null;
+    return member ? { user:{ id:key.created_by }, membership:member, digest, deviceId:key.device_id } : null;
   } finally { await client.query('ROLLBACK').catch(() => {}); client.release(); }
 }
 async function resolveSession(request) {
@@ -259,6 +259,7 @@ async function handle(request, response) {
     if (!['owner', 'admin', 'operator'].includes(auth.membership.role)) return error(response, 403, 'ROLE_FORBIDDEN');
     const input = await body(request); const key = string(input.idempotency_key, 160); const recipient = normalizeRecipient(input.to || input.recipient_e164); const message = string(input.text || input.body, 512); const deviceId = string(input.device_id, 64); if (!key || key.length < 8 || !recipient || !validSmsBody(message) || !deviceId) return error(response, 400, 'INVALID_MESSAGE');
     if (!UUID_RE.test(deviceId)) return error(response,400,'INVALID_DEVICE');
+    if (auth.deviceId && auth.deviceId !== deviceId) return error(response,403,'DEVICE_SCOPE_FORBIDDEN');
     const created = await transaction(auth, async (client) => {
       if (auth.digest) {
         const checked = await client.query(`UPDATE app.api_keys SET last_used_at=now()
@@ -283,7 +284,30 @@ async function handle(request, response) {
     });
     return json(response, created.existing ? 200 : 202, { ...created, mode: 'production', dispatched: false });
   }
-  if (path === '/api/v1/api-keys' && request.method === 'POST') { const input = await body(request); const name = string(input.name, 120) || 'Default API key'; const raw = `smsr_live_${randomBytes(24).toString('base64url')}`; const row = await transaction(auth, (client) => client.query('INSERT INTO app.api_keys(organization_id,created_by,name,key_prefix,key_hash) VALUES($1,$2,$3,$4,$5) RETURNING id,name,key_prefix,created_at', [auth.membership.organization_id, auth.user.id, name, raw.slice(0, 16), sha256(raw)]).then((r) => r.rows[0])); return json(response, 201, { key: raw, metadata: row, warning: 'Store this key now; it will not be shown again.' }); }
+  if (path === '/api/v1/api-keys' && request.method === 'GET') {
+    const keys = await transaction(auth,c=>c.query('SELECT id,name,key_prefix,device_id,created_at,last_used_at,revoked_at FROM app.api_keys WHERE organization_id=$1 ORDER BY created_at DESC',[auth.membership.organization_id]).then(r=>r.rows));
+    return json(response,200,{keys});
+  }
+  if (path === '/api/v1/api-keys/revoke' && request.method === 'POST') {
+    if (!['owner','admin'].includes(auth.membership.role)) return error(response,403,'ROLE_FORBIDDEN');
+    const input = await body(request);
+    if (!UUID_RE.test(input.id || '')) return error(response,400,'INVALID_KEY');
+    const count = await transaction(auth,c=>c.query('UPDATE app.api_keys SET revoked_at=now() WHERE id=$1 AND organization_id=$2 AND revoked_at IS NULL',[input.id,auth.membership.organization_id]).then(r=>r.rowCount));
+    return count ? json(response,200,{ok:true}) : error(response,404,'KEY_NOT_FOUND');
+  }
+  if (path === '/api/v1/api-keys' && request.method === 'POST') {
+    if (!['owner','admin'].includes(auth.membership.role)) return error(response,403,'ROLE_FORBIDDEN');
+    const input = await body(request);
+    const name = string(input.name,120), deviceId = string(input.device_id,64);
+    if (!name || !UUID_RE.test(deviceId || '')) return error(response,400,'INVALID_KEY');
+    const raw = `smsr_live_${randomBytes(24).toString('base64url')}`;
+    const row = await transaction(auth,async c=>{
+      const device = (await c.query("SELECT id FROM app.devices WHERE id=$1 AND organization_id=$2 AND revoked_at IS NULL AND status IN ('online','offline') FOR UPDATE",[deviceId,auth.membership.organization_id])).rows[0];
+      if (!device) throw Object.assign(new Error('DEVICE_NOT_AVAILABLE'),{status:409});
+      return (await c.query('INSERT INTO app.api_keys(organization_id,created_by,name,key_prefix,key_hash,device_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,key_prefix,device_id,created_at',[auth.membership.organization_id,auth.user.id,name,raw.slice(0,16),sha256(raw),deviceId])).rows[0];
+    });
+    return json(response,201,{key:raw,metadata:row});
+  }
   return error(response, 404, 'NOT_FOUND');
 }
 
